@@ -2,6 +2,8 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended", "group:all"],
   "minimumReleaseAge": "1 day",
+  "platformAutomerge": false,
+  "ignoreTests": false,
   "lockFileMaintenance": {
     "enabled": true,
     "groupName": "All dependency lockfiles",
@@ -48,6 +50,12 @@
     }
   ],
   "packageRules": [
+    {
+      "description": "Automerge non-major updates after passing CI",
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "automerge": true,
+      "automergeType": "pr"
+    },
     {
       "description": "Require review for workflow tool versions updated by regex managers",
       "matchManagers": ["custom.regex"],
