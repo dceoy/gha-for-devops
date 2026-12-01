@@ -76,4 +76,4 @@ jobs:
       actions: read
     uses: dceoy/pi-action/.github/workflows/pi-review.yml@f946fc9216ab34b69f9fadeb6dd54c815cb6577f  # v0.2.0
     secrets:
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      SAKURA_AI_ENGINE_API_KEY: ${{ secrets.SAKURA_AI_ENGINE_API_KEY }}
