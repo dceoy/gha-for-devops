@@ -67,7 +67,8 @@ setup() {
   [ "$(jq -r '.extends | index("group:all") != null' "${config}")" = true ]
   [ "$(jq -r '.lockFileMaintenance.groupName' "${config}")" = 'All dependency lockfiles' ]
   [ "$(jq -r '.lockFileMaintenance.schedule | join(",")' "${config}")" = 'at any time' ]
-  jq -e '.packageRules | any(.[]; .matchUpdateTypes == ["lockFileMaintenance"] and .automerge == false and .minimumReleaseAge == null)' "${config}" > /dev/null
+  jq -e '.packageRules | any(.[]; .matchUpdateTypes == ["minor", "patch", "digest", "lockFileMaintenance"] and .automerge == true and .automergeType == "pr")' "${config}" > /dev/null
+  jq -e '.packageRules | any(.[]; .matchUpdateTypes == ["lockFileMaintenance"] and .minimumReleaseAge == null and (has("automerge") | not))' "${config}" > /dev/null
   jq -e '[.packageRules[] | select(.enabled == false and ((.matchManagers // []) | any(. == "npm" or . == "pep621" or . == "mise")))] | length == 0' "${config}" > /dev/null
 }
 

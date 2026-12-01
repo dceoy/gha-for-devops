@@ -2,6 +2,8 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended", "group:all"],
   "minimumReleaseAge": "1 day",
+  "platformAutomerge": false,
+  "ignoreTests": false,
   "lockFileMaintenance": {
     "enabled": true,
     "groupName": "All dependency lockfiles",
@@ -49,14 +51,10 @@
   ],
   "packageRules": [
     {
-      "description": "Require review for workflow tool versions updated by regex managers",
-      "matchManagers": ["custom.regex"],
-      "automerge": false
-    },
-    {
-      "description": "Require review for mise-managed tool versions",
-      "matchManagers": ["mise"],
-      "automerge": false
+      "description": "Automerge non-major updates and lockfile maintenance after passing CI",
+      "matchUpdateTypes": ["minor", "patch", "digest", "lockFileMaintenance"],
+      "automerge": true,
+      "automergeType": "pr"
     },
     {
       "description": "Allow GHCR Docker digest updates without release timestamps",
@@ -71,10 +69,9 @@
       "enabled": false
     },
     {
-      "description": "Lockfile cooldown is enforced by mise, pnpm, and uv",
+      "description": "Lockfile cooldown is enforced by package managers",
       "matchUpdateTypes": ["lockFileMaintenance"],
-      "minimumReleaseAge": null,
-      "automerge": false
+      "minimumReleaseAge": null
     }
   ]
 }
