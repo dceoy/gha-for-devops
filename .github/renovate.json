@@ -51,20 +51,10 @@
   ],
   "packageRules": [
     {
-      "description": "Automerge non-major updates after passing CI",
-      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "description": "Automerge non-major updates and lockfile maintenance after passing CI",
+      "matchUpdateTypes": ["minor", "patch", "digest", "lockFileMaintenance"],
       "automerge": true,
       "automergeType": "pr"
-    },
-    {
-      "description": "Require review for workflow tool versions updated by regex managers",
-      "matchManagers": ["custom.regex"],
-      "automerge": false
-    },
-    {
-      "description": "Require review for mise-managed tool versions",
-      "matchManagers": ["mise"],
-      "automerge": false
     },
     {
       "description": "Allow GHCR Docker digest updates without release timestamps",
@@ -79,10 +69,9 @@
       "enabled": false
     },
     {
-      "description": "Lockfile cooldown is enforced by mise, pnpm, and uv",
+      "description": "Lockfile cooldown is enforced by package managers",
       "matchUpdateTypes": ["lockFileMaintenance"],
-      "minimumReleaseAge": null,
-      "automerge": false
+      "minimumReleaseAge": null
     }
   ]
 }
