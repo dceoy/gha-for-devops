@@ -16,7 +16,7 @@ workflows:
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
         - 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d'
-        - 'bridgecrewio/checkov-action@83b08f51b20950f791f5caadcc92e336b371eb12'
+        - 'bridgecrewio/checkov-action@db08ff1b79b9dd4f867e4326eb31be5d7000023a'
     '.github/workflows/aws-codebuild-run.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'aws-actions/aws-codebuild-run-build@7e46c3fa1c1f217e26a73712796b1f78938b534b'
@@ -39,11 +39,11 @@ workflows:
         - 'pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1'
     '.github/workflows/claude-code-bot.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67'
+        - 'anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b'
         - 'aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd'
     '.github/workflows/claude-code-review.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67'
+        - 'anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b'
         - 'aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd'
     '.github/workflows/container-security.yml':
         - 'docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550'
@@ -198,7 +198,7 @@ workflows:
         - 'r-lib/actions@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05'
     '.github/workflows/renovate.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'renovatebot/github-action@acdd6bda8b035c99ce59d5675816af2aa65a1774'
+        - 'renovatebot/github-action@ebcbb513d07ead4d9c0c2139064301db05e84a3e'
     '.github/workflows/scorecard-assessment.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
@@ -213,7 +213,7 @@ workflows:
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
         - 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d'
-        - 'bridgecrewio/checkov-action@83b08f51b20950f791f5caadcc92e336b371eb12'
+        - 'bridgecrewio/checkov-action@db08ff1b79b9dd4f867e4326eb31be5d7000023a'
         - 'jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78'
     '.github/workflows/syft-grype-scan.yml':
         - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
@@ -377,9 +377,9 @@ dependencies:
         repo_id: 496012378
         uses:
             - 'actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f'
-    'anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67':
-        ref: 'v1.0.286'
-        commit: 'sha1-acfe7992852970efb4fee683d63d628e3e52df67'
+    'anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b':
+        ref: 'v1.0.289'
+        commit: 'sha1-eb56b6666facdbd501035f4a0269d8caee2e7a8b'
         owner_id: 76263028
         repo_id: 986421638
         uses:
@@ -427,9 +427,9 @@ dependencies:
         repo_id: 735298439
         uses:
             - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-    'bridgecrewio/checkov-action@83b08f51b20950f791f5caadcc92e336b371eb12':
-        ref: 'v12.3143.0'
-        commit: 'sha1-83b08f51b20950f791f5caadcc92e336b371eb12'
+    'bridgecrewio/checkov-action@db08ff1b79b9dd4f867e4326eb31be5d7000023a':
+        ref: 'v12.3145.0'
+        commit: 'sha1-db08ff1b79b9dd4f867e4326eb31be5d7000023a'
         owner_id: 48174253
         repo_id: 256738016
     'dceoy/setup-terragrunt@1cbef4029fa29d03260e3572cd1df1d45fd3f290':
@@ -573,9 +573,9 @@ dependencies:
             - 'actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae'
             - 'quarto-dev/quarto-actions@8a96df13519ee81fd526f2dfca5962811136661b'
             - 'r-lib/actions@9f58233a78a2a9fd874714be10f8bba627233339'
-    'renovatebot/github-action@acdd6bda8b035c99ce59d5675816af2aa65a1774':
-        ref: 'v46.3.14'
-        commit: 'sha1-acdd6bda8b035c99ce59d5675816af2aa65a1774'
+    'renovatebot/github-action@ebcbb513d07ead4d9c0c2139064301db05e84a3e':
+        ref: 'v46.3.15'
+        commit: 'sha1-ebcbb513d07ead4d9c0c2139064301db05e84a3e'
         owner_id: 38656520
         repo_id: 252754603
     'sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532':
