@@ -306,14 +306,14 @@ wheels = [
 
 [[package]]
 name = "bc-python-hcl2"
-version = "0.4.3"
+version = "0.4.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "lark" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/60/43/8ee6ea8a19952045c15e6c9b164a9f88c2575b4bb86655c6da861b874986/bc_python_hcl2-0.4.3.tar.gz", hash = "sha256:fae62b2a41a675ad330d134d82576526db755f72bbd0e5a850de3d85fc24c40e", size = 12366, upload-time = "2025-07-14T11:09:37.448Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c5/b8/dadd3aa0e56723b8e1af7772131ae300da28fe800d5c7179608b0cee4cfa/bc_python_hcl2-0.4.5.tar.gz", hash = "sha256:62a2cab872757c0183fd92270c5ea013820c197de889a195ab107148406c8e27", size = 12470, upload-time = "2026-11-23T12:08:59.63Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/81/f7/e064b2e767c094ac26512ddf5242b63a0cbca11678bf551545cd45d4f500/bc_python_hcl2-0.4.3-py3-none-any.whl", hash = "sha256:b0cce4cea16823f7da7fefa0f8177dfb91f51a1befe64ef59d8fe4d5ac616eec", size = 15015, upload-time = "2025-07-14T11:09:36.289Z" },
+    { url = "https://files.pythonhosted.org/packages/3d/0b/3f1c7a4f7a8e721d9343707c124ead49ae12dad5f7bedcf7068464d24c1a/bc_python_hcl2-0.4.5-py3-none-any.whl", hash = "sha256:b5df1c92ec504f8964e7123fa79eda23f6f1a4d025ea1b964d304f162a3154cb", size = 15520, upload-time = "2026-11-23T12:08:58.43Z" },
 ]
 
 [[package]]
@@ -667,7 +667,7 @@ wheels = [
 
 [[package]]
 name = "checkov"
-version = "3.4.7"
+version = "3.4.9"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiodns" },
@@ -715,9 +715,9 @@ dependencies = [
     { name = "urllib3" },
     { name = "yarl" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8a/47/44eb31abd56b9088446884def9d2b5662e82f8ac8723f1b5bbb36b98773c/checkov-3.4.7.tar.gz", hash = "sha256:c63c6180e6fce7ecaec9cad92f6234ae0f6224d8d4ebae798c0d531dde41ea9b", size = 1019416, upload-time = "2026-11-23T13:14:12.76Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fd/fd/8b8406f6af004b565450efdf8534111d3d0b1842daa987912fabbb871a0d/checkov-3.4.9.tar.gz", hash = "sha256:4802478a7d6e2f0f82b5030044484b6adeb8c85d2bcab599838a3d6e134410a3", size = 1019035, upload-time = "2026-11-24T11:32:51.672Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a8/02/0f06d9d84c253108f6a1cbf4fa1ec84e6c73a890db3dc114081953aab8bd/checkov-3.4.7-py3-none-any.whl", hash = "sha256:89397fbdffd2243d83b455f17dc5d974a40f2f4b0da4de77d6669d4294a15b4d", size = 2333112, upload-time = "2026-11-23T13:14:10.27Z" },
+    { url = "https://files.pythonhosted.org/packages/2f/7d/2cfd3472e030973b74d1d90fde4e4ad060a6637955c56f2c36a2fc14b8f3/checkov-3.4.9-py3-none-any.whl", hash = "sha256:269a7129343bb72b93eb963fd16be71ed84048483e0fdcf85f6beee81f28d07a", size = 2333113, upload-time = "2026-11-24T11:32:49.162Z" },
 ]
 
 [[package]]
