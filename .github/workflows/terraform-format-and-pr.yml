@@ -77,7 +77,7 @@ jobs:
           tflint_version: latest
       - name: Install Terragrunt
         if: inputs.terragrunt-version != null
-        uses: dceoy/setup-terragrunt@1cbef4029fa29d03260e3572cd1df1d45fd3f290  # v2.0.0
+        uses: dceoy/setup-terragrunt@06beff886a867a93a2db8af2ae93421e725a614d  # v2.0.1
         with:
           terragrunt-version: ${{ inputs.terragrunt-version }}
       - name: Format the code using terraform fmt
