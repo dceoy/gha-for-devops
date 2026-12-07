@@ -1,5 +1,9 @@
 ---
 name: Upgrade of Terraform lock files
+# HOLD (2026-12-08): HashiCorp release signing credentials were stolen on 2026-12-05
+# (Aikido disclosure). The init invocations below intentionally omit -upgrade so
+# provider locks stay at their pre-incident versions until HashiCorp confirms
+# credential rotation and remediation; restore -upgrade when the hold is lifted.
 on:
   workflow_call:
     inputs:
@@ -97,8 +101,8 @@ jobs:
           TERRAGRUNT_WORKING_DIRECTORIES: ${{ inputs.terragrunt-working-directories }}
           TERRAGRUNT_LOCKFILE_ROOT: ${{ inputs.terraform-working-directories }}
           TERRAFORM_WORKING_DIRECTORIES: ${{ inputs.terraform-working-directories }}
-          TERRAFORM_INIT: terraform init -backend=false -upgrade -reconfigure && terraform validate && rm -rf .terraform
-          TERRAGRUNT_INIT: terragrunt init --non-interactive -backend=false -upgrade -reconfigure && terragrunt validate && rm -rf .terragrunt-cache
+          TERRAFORM_INIT: terraform init -backend=false -reconfigure && terraform validate && rm -rf .terraform
+          TERRAGRUNT_INIT: terragrunt init --non-interactive -backend=false -reconfigure && terragrunt validate && rm -rf .terragrunt-cache
         run: |
           if [[ -n "${TERRAFORM_WORKING_DIRECTORY_TO_VERSION_TF_JSON}" ]]; then
             jq -r 'to_entries[] | [.key, .value] | @tsv' <<< "${TERRAFORM_WORKING_DIRECTORY_TO_VERSION_TF_JSON}" \
@@ -106,7 +110,7 @@ jobs:
                   cp "${version_tf}" "${working_dir}"
                   (
                     cd "${working_dir}"
-                    terraform init -backend=false -upgrade -reconfigure
+                    terraform init -backend=false -reconfigure
                     terraform validate
                     rm -rf .terraform
                     rm -f "$(basename "${version_tf}")"
@@ -149,7 +153,7 @@ jobs:
                     }
                   ' terragrunt.hcl.orig > terragrunt.hcl
                   sed -i 's/copy_terraform_lock_file[[:space:]]*=[[:space:]]*false/copy_terraform_lock_file = true/' terragrunt.hcl
-                  terragrunt init --non-interactive -backend=false -upgrade -reconfigure
+                  terragrunt init --non-interactive -backend=false -reconfigure
                   terragrunt validate
                   cp .terraform.lock.hcl "${GITHUB_WORKSPACE}/${lockfile}"
                   rm -rf .terragrunt-cache
@@ -184,7 +188,7 @@ jobs:
                       }
                     }
                   ' terragrunt.hcl.orig > terragrunt.hcl
-                  terragrunt init --non-interactive -backend=false -upgrade -reconfigure
+                  terragrunt init --non-interactive -backend=false -reconfigure
                   terragrunt validate
                   rm -rf .terragrunt-cache
                   mv terragrunt.hcl.orig terragrunt.hcl
@@ -192,7 +196,7 @@ jobs:
               else
                 (
                   cd "${d}"
-                  terraform init -backend=false -upgrade -reconfigure
+                  terraform init -backend=false -reconfigure
                   terraform validate
                   rm -rf .terraform
                 )

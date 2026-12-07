@@ -76,7 +76,9 @@
     {
       "description": "Hold HashiCorp Terraform updates: HashiCorp release signing credentials were stolen on 2026-12-05 (Aikido disclosure). Terraform is pinned in mise.toml; Renovate must not automerge Terraform updates until HashiCorp confirms credential rotation and remediation.",
       "matchManagers": ["mise"],
-      "matchPackageNames": ["/terraform/"],
+      "matchPackageNames": ["/^terraform$/"],
+      "groupName": "HashiCorp Terraform (hold)",
+      "groupSlug": "hashicorp-terraform-hold",
       "automerge": false
     }
   ]
