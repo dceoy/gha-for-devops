@@ -12,7 +12,7 @@ on:
         required: false
         type: string
         description: Terraform version to use
-        default: latest
+        default: 1.17.2
       lint-before-pr:
         required: false
         type: boolean
