@@ -72,6 +72,12 @@
       "description": "Lockfile cooldown is enforced by package managers",
       "matchUpdateTypes": ["lockFileMaintenance"],
       "minimumReleaseAge": null
+    },
+    {
+      "description": "Hold HashiCorp Terraform updates: HashiCorp release signing credentials were stolen on 2026-12-05 (Aikido disclosure). Do not adopt Terraform releases published after the incident until HashiCorp confirms credential rotation and remediation.",
+      "matchManagers": ["mise"],
+      "matchPackageNames": ["/terraform/"],
+      "enabled": false
     }
   ]
 }
