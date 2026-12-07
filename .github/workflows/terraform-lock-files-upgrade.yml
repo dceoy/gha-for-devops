@@ -95,14 +95,14 @@ jobs:
         uses: dceoy/setup-terragrunt@06beff886a867a93a2db8af2ae93421e725a614d  # v2.0.1
         with:
           terragrunt-version: ${{ inputs.terragrunt-version }}
+      - name: Notice - HashiCorp hold in effect
+        run: echo "::warning::HashiCorp hold in effect (release signing credentials stolen on 2026-12-05): provider lock upgrades are paused, init runs without -upgrade, and existing .terraform.lock.hcl selections are kept until HashiCorp confirms credential rotation and remediation."
       - name: Upgrade and validate Terraform lock files
         env:
           TERRAFORM_WORKING_DIRECTORY_TO_VERSION_TF_JSON: ${{ inputs.terraform-working-directory-to-version-tf-json }}
           TERRAGRUNT_WORKING_DIRECTORIES: ${{ inputs.terragrunt-working-directories }}
           TERRAGRUNT_LOCKFILE_ROOT: ${{ inputs.terraform-working-directories }}
           TERRAFORM_WORKING_DIRECTORIES: ${{ inputs.terraform-working-directories }}
-          TERRAFORM_INIT: terraform init -backend=false -reconfigure && terraform validate && rm -rf .terraform
-          TERRAGRUNT_INIT: terragrunt init --non-interactive -backend=false -reconfigure && terragrunt validate && rm -rf .terragrunt-cache
         run: |
           if [[ -n "${TERRAFORM_WORKING_DIRECTORY_TO_VERSION_TF_JSON}" ]]; then
             jq -r 'to_entries[] | [.key, .value] | @tsv' <<< "${TERRAFORM_WORKING_DIRECTORY_TO_VERSION_TF_JSON}" \

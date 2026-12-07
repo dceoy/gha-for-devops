@@ -79,6 +79,7 @@
       "matchPackageNames": ["/^terraform$/"],
       "groupName": "HashiCorp Terraform (hold)",
       "groupSlug": "hashicorp-terraform-hold",
+      "allowedVersions": "<=1.17.2",
       "automerge": false
     }
   ]
