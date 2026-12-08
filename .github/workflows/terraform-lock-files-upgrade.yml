@@ -96,7 +96,7 @@ jobs:
         with:
           terragrunt-version: ${{ inputs.terragrunt-version }}
       - name: Notice - HashiCorp hold in effect
-        run: echo "::warning::HashiCorp hold in effect (release signing credentials stolen on 2026-12-05): provider lock upgrades are paused, init runs without -upgrade, and existing .terraform.lock.hcl selections are kept until HashiCorp confirms credential rotation and remediation."
+        run: 'echo "::warning::HashiCorp hold in effect (release signing credentials stolen on 2026-12-05): provider lock upgrades are paused, init runs without -upgrade, and existing .terraform.lock.hcl selections are kept until HashiCorp confirms credential rotation and remediation."'
       - name: Upgrade and validate Terraform lock files
         env:
           TERRAFORM_WORKING_DIRECTORY_TO_VERSION_TF_JSON: ${{ inputs.terraform-working-directory-to-version-tf-json }}
