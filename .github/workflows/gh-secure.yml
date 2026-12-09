@@ -171,6 +171,21 @@ jobs:
             fi
           done < <(awk '$1 == "branch-protection" { print $4 }' "${calls_file}")
 
+          # GITHUB_TOKEN default workflow permissions (read only, never changed). Compliant baseline:
+          # default_workflow_permissions=read and can_approve_pull_request_reviews=false.
+          if ! token_perms="$(gh api "repos/${TARGET_REPO}/actions/permissions/workflow" --jq '"\(.default_workflow_permissions) \(.can_approve_pull_request_reviews)"' 2>/dev/null </dev/null)" || [[ ! "${token_perms}" =~ ^(read|write)\ (true|false)$ ]]; then
+            echo "::error::Cannot read the default workflow permissions of '${TARGET_REPO}'; its GITHUB_TOKEN status cannot be trusted."
+            exit 1
+          fi
+          default_workflow_permissions="${token_perms% *}"
+          can_approve_pull_request_reviews="${token_perms#* }"
+          token_perms_status="compliant"
+          if [[ "${default_workflow_permissions}" != "read" || "${can_approve_pull_request_reviews}" != "false" ]]; then
+            token_perms_status="NON-COMPLIANT (expected default_workflow_permissions: read, can_approve_pull_request_reviews: false)"
+            echo "::error::GITHUB_TOKEN default workflow permissions of '${TARGET_REPO}' are not compliant: default_workflow_permissions=${default_workflow_permissions}, can_approve_pull_request_reviews=${can_approve_pull_request_reviews}."
+            status=1
+          fi
+
           {
             echo "## GitHub repository security (\`gh secure\`)"
             echo
@@ -180,6 +195,12 @@ jobs:
             echo '```text'
             cat "${LOG_FILE}"
             echo '```'
+            echo
+            echo "### GITHUB_TOKEN default workflow permissions"
+            echo
+            echo "- default_workflow_permissions: \`${default_workflow_permissions}\`"
+            echo "- can_approve_pull_request_reviews: \`${can_approve_pull_request_reviews}\`"
+            echo "- Status: ${token_perms_status}"
           } >> "${GITHUB_STEP_SUMMARY}"
 
           exit "${status}"
