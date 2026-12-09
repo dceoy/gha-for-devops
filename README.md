@@ -101,7 +101,7 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | Container releases             | `container-security.yml` | Trivy, optional Syft + Grype, then Cosign verification                    |
 | Trusted source depth scan      | `dep-scan.yml`           | OWASP dep-scan reachability and VDR/CSAF (opt-in)                         |
 | Authorized staging/API testing | `web-dast-scan.yml`      | OWASP ZAP                                                                 |
-| Repository security baseline   | `gh-secure.yml`           | `gh secure` (branch protection, PVR, secret scanning, Dependabot, CodeQL) |
+| Repository security baseline   | `gh-secure.yml`          | `gh secure` (branch protection, PVR, secret scanning, Dependabot, CodeQL) |
 
 PR checks need `contents: read`. Audits skip PR events; set `codeql-languages` and grant `contents: read`, `actions: read`, and `security-events: write` for the default jobs. Enable Joern with `use-joern: true`.
 
