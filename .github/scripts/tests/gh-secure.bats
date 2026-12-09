@@ -61,20 +61,37 @@ run_run() {
   [ "${status}" -ne 0 ]
 }
 
-@test "run step invokes gh secure status and writes the summary" {
+write_feature_mock() {
+  # Mock gh: the repository preflight read succeeds. `gh secure status` performs the five feature reads through
+  # PATH (i.e. the run-step shim) like the real extension; the read matching MOCK_FAIL_ENDPOINT returns HTTP MOCK_FAIL_CODE.
   cat > "${MOCK_BIN}/gh" << 'EOF2'
 #!/usr/bin/env bash
-set -euo pipefail
 if [[ "${1:-}" == "api" ]]; then
-  [[ "$*" == *--include* ]] && printf 'HTTP/2.0 200 OK\n\n{}\n' || printf 'main\n'
+  if [[ "${2:-}" =~ ^repos/[^/]+/[^/]+$ ]]; then
+    printf 'main\n'
+    exit 0
+  fi
+  code='200 OK'
+  [[ -n "${MOCK_FAIL_ENDPOINT:-}" && "${2:-}" == *"${MOCK_FAIL_ENDPOINT}"* ]] && code="${MOCK_FAIL_CODE}"
+  [[ -n "${GH_DEBUG:-}" ]] && printf '< HTTP/2.0 %s\n' "${code}" >&2
+  [[ "${code}" == 2* ]] || exit 1
+  printf '{}\n'
   exit 0
 fi
-printf 'ARGS=%s\n' "$*"
 if [[ "${1:-}" == "secure" ]]; then
+  for endpoint in branches/main/protection private-vulnerability-reporting vulnerability-alerts automated-security-fixes code-scanning/default-setup; do
+    gh api "repos/${4}/${endpoint}" --jq '.enabled' > /dev/null 2>&1 || true
+  done
+  printf 'ARGS=%s\n' "$*"
   printf '  ✓ 6/6 features enabled\n'
+  exit "${MOCK_SECURE_EXIT:-0}"
 fi
 EOF2
   chmod +x "${MOCK_BIN}/gh"
+}
+
+@test "run step invokes gh secure status and writes the summary" {
+  write_feature_mock
 
   run_run octo-org/demo-repo false
   [ "${status}" -eq 0 ]
@@ -89,16 +106,9 @@ EOF2
 }
 
 @test "run step propagates gh secure failure" {
-  cat > "${MOCK_BIN}/gh" << 'EOF2'
-#!/usr/bin/env bash
-[[ "${1:-}" == "secure" ]] && exit 3
-[[ "$*" == *--include* ]] && printf 'HTTP/2.0 200 OK\n\n'
-[[ "$*" != *--include* ]] && printf 'main\n'
-exit 0
-EOF2
-  chmod +x "${MOCK_BIN}/gh"
+  write_feature_mock
 
-  run_run octo-org/demo-repo true
+  MOCK_SECURE_EXIT=3 run_run octo-org/demo-repo true
   [ "${status}" -eq 3 ]
 }
 
@@ -119,49 +129,40 @@ EOF2
   [[ "${output}" != *"ARGS=secure status"* ]]
 }
 
-write_feature_mock() {
-  # Mock gh: the feature read matching MOCK_FAIL_ENDPOINT returns HTTP MOCK_FAIL_CODE; all other reads succeed
-  cat > "${MOCK_BIN}/gh" << 'EOF2'
-#!/usr/bin/env bash
-if [[ "${1:-}" == "api" ]]; then
-  if [[ "$*" != *--include* ]]; then
-    printf 'main\n'
-    exit 0
-  fi
-  if [[ "$*" == *"${MOCK_FAIL_ENDPOINT}"* ]]; then
-    printf 'HTTP/2.0 %s\n\n{}\n' "${MOCK_FAIL_CODE}"
-    exit 1
-  fi
-  printf 'HTTP/2.0 200 OK\n\n{}\n'
-  exit 0
-fi
-printf 'ARGS=%s\n' "$*"
-printf '  ✓ 6/6 features enabled\n'
-EOF2
-  chmod +x "${MOCK_BIN}/gh"
-}
-
-@test "run step fails without a summary when a feature read errors after a successful repository preflight" {
+@test "run step fails without a summary when the extension's own feature read errors after a successful preflight" {
   write_feature_mock
   for endpoint in branches/main/protection private-vulnerability-reporting vulnerability-alerts automated-security-fixes code-scanning/default-setup; do
     : > "${GITHUB_STEP_SUMMARY}"
     MOCK_FAIL_ENDPOINT="${endpoint}" MOCK_FAIL_CODE='503 Service Unavailable' run_run octo-org/demo-repo true
     [ "${status}" -eq 1 ]
-    [[ "${output}" == *"Feature read '${endpoint}'"*"HTTP 503"* ]]
-    [[ "${output}" != *"ARGS=secure status"* ]]
+    [[ "${output}" == *"::error::Feature read '"*"HTTP 503"* ]]
     [ ! -s "${GITHUB_STEP_SUMMARY}" ]
   done
 }
 
-@test "run step treats a 404 feature read as confirmed disabled and still reports status" {
+@test "run step treats a 404 as confirmed disabled only for endpoints where 404 means disabled" {
   write_feature_mock
-  MOCK_FAIL_ENDPOINT=code-scanning/default-setup MOCK_FAIL_CODE='404 Not Found' run_run octo-org/demo-repo true
-  [ "${status}" -eq 0 ]
-  [[ "${output}" == *"ARGS=secure status --repo octo-org/demo-repo"* ]]
-  grep -Fq "Repository: \`octo-org/demo-repo\`" "${GITHUB_STEP_SUMMARY}"
+  for endpoint in branches/main/protection vulnerability-alerts automated-security-fixes; do
+    : > "${GITHUB_STEP_SUMMARY}"
+    MOCK_FAIL_ENDPOINT="${endpoint}" MOCK_FAIL_CODE='404 Not Found' run_run octo-org/demo-repo true
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"ARGS=secure status --repo octo-org/demo-repo"* ]]
+    grep -Fq "Repository: \`octo-org/demo-repo\`" "${GITHUB_STEP_SUMMARY}"
+  done
 }
 
-@test "run step fails when a feature read is forbidden or returns no response" {
+@test "run step fails on a 404 from CodeQL default setup or private vulnerability reporting" {
+  write_feature_mock
+  for pair in code-scanning/default-setup:code-scanning-default-setup private-vulnerability-reporting:private-vulnerability-reporting; do
+    : > "${GITHUB_STEP_SUMMARY}"
+    MOCK_FAIL_ENDPOINT="${pair%%:*}" MOCK_FAIL_CODE='404 Not Found' run_run octo-org/demo-repo true
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"Feature read '${pair#*:}'"*"HTTP 404"* ]]
+    [ ! -s "${GITHUB_STEP_SUMMARY}" ]
+  done
+}
+
+@test "run step fails when a feature read is forbidden or returns no status" {
   write_feature_mock
   MOCK_FAIL_ENDPOINT=vulnerability-alerts MOCK_FAIL_CODE='403 Forbidden' run_run octo-org/demo-repo true
   [ "${status}" -eq 1 ]
@@ -169,4 +170,18 @@ EOF2
 
   MOCK_FAIL_ENDPOINT=vulnerability-alerts MOCK_FAIL_CODE='' run_run octo-org/demo-repo true
   [ "${status}" -eq 1 ]
+  [[ "${output}" == *"HTTP none"* ]]
+}
+
+@test "run step fails when gh secure status does not perform the guarded feature reads" {
+  cat > "${MOCK_BIN}/gh" << 'EOF2'
+#!/usr/bin/env bash
+[[ "${1:-}" == "api" ]] && printf 'main\n'
+exit 0
+EOF2
+  chmod +x "${MOCK_BIN}/gh"
+
+  run_run octo-org/demo-repo true
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"did not read"* ]]
 }

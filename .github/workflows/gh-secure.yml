@@ -85,27 +85,63 @@ jobs:
             exit 1
           fi
 
-          # gh secure maps any API error on these feature reads to "not enabled".
-          # Only 2xx (enabled/configured) and 404 (confirmed disabled) are trusted;
-          # anything else (5xx, 403, network failure) must fail instead of publishing a wrong status.
-          for endpoint in \
-            "branches/${default_branch}/protection" \
-            private-vulnerability-reporting \
-            vulnerability-alerts \
-            automated-security-fixes \
-            code-scanning/default-setup; do
-            response="$(gh api --include "repos/${TARGET_REPO}/${endpoint}" 2>/dev/null </dev/null || true)"
-            http_code="$(awk 'NR == 1 { print $2; exit }' <<< "${response}")"
-            if [[ ! "${http_code}" =~ ^(2[0-9]{2}|404)$ ]]; then
-              echo "::error::Feature read '${endpoint}' for '${TARGET_REPO}' failed (HTTP ${http_code:-none}); gh secure status would report it as not enabled instead of failing."
-              exit 1
-            fi
-          done
+          # gh secure maps any API error on its feature reads to "not enabled". Record the HTTP
+          # status of the extension's own reads through a gh shim and fail on anything not
+          # documented as a valid state for that endpoint (GitHub REST docs):
+          #   branch protection, vulnerability alerts, Dependabot security updates: 2xx or 404 (disabled)
+          #   private vulnerability reporting, CodeQL default setup: 2xx only (disabled is a 200 body; 404 is unknown)
+          shim_dir="$(mktemp -d)"
+          trap 'rm -rf "${shim_dir}"' EXIT
+          calls_file="${shim_dir}/calls"
+          : > "${calls_file}"
+          cat > "${shim_dir}/gh" << 'SHIM'
+          #!/usr/bin/env bash
+          if [[ "${1:-}" != "api" ]]; then
+            exec "${REAL_GH}" "$@"
+          fi
+          case "${2:-}" in
+            repos/*/branches/*/protection) key=branch-protection ;;
+            repos/*/private-vulnerability-reporting) key=private-vulnerability-reporting ;;
+            repos/*/vulnerability-alerts) key=vulnerability-alerts ;;
+            repos/*/automated-security-fixes) key=automated-security-fixes ;;
+            repos/*/code-scanning/default-setup) key=code-scanning-default-setup ;;
+            *) exec "${REAL_GH}" "$@" ;;
+          esac
+          debug_file="$(mktemp)"
+          rc=0
+          GH_DEBUG=api "${REAL_GH}" "$@" 2> "${debug_file}" || rc=$?
+          printf '%s %s\n' "${key}" "$(awk '/^< HTTP\// { code = $3 } END { print code }' "${debug_file}")" >> "${CALLS_FILE}"
+          rm -f "${debug_file}"
+          exit "${rc}"
+          SHIM
+          chmod +x "${shim_dir}/gh"
 
           set +e
-          gh secure status --repo "${TARGET_REPO}" < /dev/null 2>&1 | tee "${LOG_FILE}"
+          REAL_GH="$(command -v gh)" CALLS_FILE="${calls_file}" PATH="${shim_dir}:${PATH}" \
+            gh secure status --repo "${TARGET_REPO}" < /dev/null 2>&1 | tee "${LOG_FILE}"
           status=$?
           set -e
+
+          for spec in \
+            'branch-protection=^(2[0-9]{2}|404)$' \
+            'private-vulnerability-reporting=^2[0-9]{2}$' \
+            'vulnerability-alerts=^(2[0-9]{2}|404)$' \
+            'automated-security-fixes=^(2[0-9]{2}|404)$' \
+            'code-scanning-default-setup=^2[0-9]{2}$'; do
+            key="${spec%%=*}"
+            allowed="${spec#*=}"
+            codes="$(awk -v key="${key}" '$1 == key { print ($2 == "" ? "none" : $2) }' "${calls_file}")"
+            if [[ -z "${codes}" ]]; then
+              echo "::error::gh secure status did not read '${key}' for '${TARGET_REPO}'; its result cannot be trusted."
+              exit 1
+            fi
+            while read -r code; do
+              if [[ ! "${code}" =~ ${allowed} ]]; then
+                echo "::error::Feature read '${key}' for '${TARGET_REPO}' returned HTTP ${code} (accepted: ${allowed}); gh secure status would report it as not enabled instead of failing."
+                exit 1
+              fi
+            done <<< "${codes}"
+          done
 
           {
             echo "## GitHub repository security (\`gh secure\`)"
