@@ -30,6 +30,15 @@
     },
     {
       "customType": "regex",
+      "description": "Track the default branch HEAD for SHA-pinned git repositories in workflow env blocks without downgrading to older tags",
+      "managerFilePatterns": ["/^\\.github\\/workflows\\/.+\\.ya?ml$/"],
+      "matchStrings": [
+        "[ \\t]*# renovate: datasource=git-refs depName=(?<depName>https://[A-Za-z0-9_./-]+) branch=(?<currentValue>[A-Za-z0-9_./-]+)[ \\t]*\\r?\\n[ \\t]*[A-Z][A-Z0-9_]*_SHA:[ \\t]*['\"]?(?<currentDigest>[a-f0-9]{40})['\"]?[ \\t]*(?:\\r\\n|\\r|\\n|$)"
+      ],
+      "datasourceTemplate": "git-refs"
+    },
+    {
+      "customType": "regex",
       "description": "Update digest-pinned Docker image variables in GitHub Actions workflows",
       "managerFilePatterns": ["/^\\.github\\/workflows\\/.+\\.ya?ml$/"],
       "matchStrings": [
@@ -62,6 +71,12 @@
       "matchPackageNames": ["ghcr.io/**"],
       "minimumReleaseAge": "1 day",
       "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
+      "description": "Never automerge SHA-pinned git refs tracked at branch HEAD; git digests have no release timestamps",
+      "matchDatasources": ["git-refs"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional",
+      "automerge": false
     },
     {
       "description": "GitHub Actions dependencies are managed by Dependabot",
