@@ -68,10 +68,27 @@ jobs:
             echo "::notice::Running gh secure status with GITHUB_TOKEN; pass secrets.GH_TOKEN with administration read access for complete status checks."
           fi
 
-          if ! gh api "repos/${TARGET_REPO}" >/dev/null 2>&1 </dev/null; then
+          if ! default_branch="$(gh api "repos/${TARGET_REPO}" --jq '.default_branch' 2>/dev/null </dev/null)" || [[ -z "${default_branch}" ]]; then
             echo "::error::Cannot access repository '${TARGET_REPO}' with the configured token; gh secure status would report features as disabled instead of failing."
             exit 1
           fi
+
+          # gh secure maps any API error on these feature reads to "not enabled".
+          # Only 2xx (enabled/configured) and 404 (confirmed disabled) are trusted;
+          # anything else (5xx, 403, network failure) must fail instead of publishing a wrong status.
+          for endpoint in \
+            "branches/${default_branch}/protection" \
+            private-vulnerability-reporting \
+            vulnerability-alerts \
+            automated-security-fixes \
+            code-scanning/default-setup; do
+            response="$(gh api --include "repos/${TARGET_REPO}/${endpoint}" 2>/dev/null </dev/null || true)"
+            http_code="$(awk 'NR == 1 { print $2; exit }' <<< "${response}")"
+            if [[ ! "${http_code}" =~ ^(2[0-9]{2}|404)$ ]]; then
+              echo "::error::Feature read '${endpoint}' for '${TARGET_REPO}' failed (HTTP ${http_code:-none}); gh secure status would report it as not enabled instead of failing."
+              exit 1
+            fi
+          done
 
           set +e
           gh secure status --repo "${TARGET_REPO}" < /dev/null 2>&1 | tee "${LOG_FILE}"
