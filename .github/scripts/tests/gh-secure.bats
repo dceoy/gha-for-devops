@@ -56,6 +56,12 @@ run_validate() {
   grep -Fxq 'target-repo=octo-org/other.repo' "${GITHUB_OUTPUT}"
   grep -Fxq 'features=bp dependabot code-scanning' "${GITHUB_OUTPUT}"
 
+  TEST_MODE=apply TEST_REPO='octo-org/other.repo' TEST_FEATURES=$'bp\ndependabot, code-scanning' run_validate
+  [ "${status}" -eq 0 ]
+  grep -Fxq 'mode=apply' "${GITHUB_OUTPUT}"
+  grep -Fxq 'target-repo=octo-org/other.repo' "${GITHUB_OUTPUT}"
+  grep -Fxq 'features=bp dependabot code-scanning' "${GITHUB_OUTPUT}"
+
   TEST_MODE=status TEST_HAS_TOKEN=false run_validate
   [ "${status}" -eq 0 ]
   grep -Fxq 'mode=status' "${GITHUB_OUTPUT}"

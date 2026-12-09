@@ -127,7 +127,7 @@ jobs:
               echo "::error::features input cannot be combined with mode=status."
               exit 1
             fi
-            read -r -a raw_features <<< "$(tr ',' ' ' <<< "${INPUT_FEATURES}")"
+            read -r -a raw_features <<< "$(tr ',\r\n' '   ' <<< "${INPUT_FEATURES}")"
             for feature in "${raw_features[@]}"; do
               case "${feature}" in
                 branch-protection | bp | vulnerability-reporting | vr | secret-scanning | ss | dependabot | dep | code-scanning | cs)
