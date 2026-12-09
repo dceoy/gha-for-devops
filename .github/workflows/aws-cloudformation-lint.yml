@@ -102,7 +102,7 @@ jobs:
         with:
           python-version: ${{ inputs.python-version }}
       - name: Setup uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       - name: Execute yamllint
         if: inputs.use-yamllint
         env:
@@ -120,7 +120,7 @@ jobs:
           | xargs -0 -r -t uvx --from cfn-lint cfn-lint
       - name: Run Checkov
         if: inputs.use-checkov
-        uses: bridgecrewio/checkov-action@b782b35c8411ff565b881fba67ceebdb426d7dc4  # v12.3147.0
+        uses: bridgecrewio/checkov-action@fbad74212186c2f7e34d7c9ca11520926da12d14  # v12.3150.0
         with:
           directory: ${{ inputs.search-path }}
           framework: ${{ inputs.checkov-framework }}
