@@ -106,7 +106,7 @@ EOF2
 }
 
 write_feature_mock() {
-  # ${1}: endpoint suffix whose feature read gets HTTP status ${2}; other reads succeed 
+  # Mock gh: the feature read matching MOCK_FAIL_ENDPOINT returns HTTP MOCK_FAIL_CODE; all other reads succeed
   cat > "${MOCK_BIN}/gh" << 'EOF2'
 #!/usr/bin/env bash
 if [[ "${1:-}" == "api" ]]; then
