@@ -105,6 +105,14 @@ run_validate() {
   TEST_MODE=status TEST_FEATURES='dependabot' run_validate
   [ "${status}" -ne 0 ]
   [[ "${output}" == *"features input cannot be combined with mode=status"* ]]
+
+  TEST_MODE=apply TEST_FEATURES=',' run_validate
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"features input is nonempty but names no supported feature"* ]]
+
+  TEST_MODE=dry-run TEST_FEATURES=' , , ' run_validate
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"features input is nonempty but names no supported feature"* ]]
 }
 
 @test "run step invokes gh secure with expected flags, stdin answer, and summary" {
@@ -173,6 +181,35 @@ EOF
   [ "${status}" -eq 0 ]
   [[ "${output}" == *"ARGS=secure status --repo octo-org/demo-repo"* ]]
   [[ "${output}" == *"::notice::Running gh secure status with GITHUB_TOKEN"* ]]
+}
+
+@test "run step fails status mode without invoking gh secure when the repository is inaccessible" {
+  cat > "${MOCK_BIN}/gh" << 'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+printf 'ARGS=%s\n' "$*"
+if [[ "${1:-}" == "api" ]]; then
+  exit 1
+fi
+printf '  ✓ 6/6 features enabled\n'
+EOF
+  chmod +x "${MOCK_BIN}/gh"
+
+  run env \
+    PATH="${MOCK_BIN}:${PATH}" \
+    GITHUB_STEP_SUMMARY="${GITHUB_STEP_SUMMARY}" \
+    LOG_FILE="${BATS_TEST_TMPDIR}/status-inaccessible.log" \
+    MODE=status \
+    TARGET_REPO='octo-org/missing-repo' \
+    FEATURES='' \
+    GH_SECURE_REF='a04d1c144f5d1b63a8aa5cd7946e8ceafa709a2a' \
+    ALLOW_LEGACY_BP=false \
+    FAIL_ON_SKIPPED_OR_FAILED=false \
+    HAS_CUSTOM_GH_TOKEN=true \
+    bash -euo pipefail "${RUN_SCRIPT}"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"Cannot access repository 'octo-org/missing-repo'"* ]]
+  [[ "${output}" != *"ARGS=secure status"* ]]
 }
 
 @test "run step fails when fail-on-skipped-or-failed is true and features are skipped" {

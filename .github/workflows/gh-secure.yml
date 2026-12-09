@@ -139,6 +139,10 @@ jobs:
                   ;;
               esac
             done
+            if [[ ${#normalized_features[@]} -eq 0 ]]; then
+              echo "::error::features input is nonempty but names no supported feature; provide at least one feature or leave features empty to select all features."
+              exit 1
+            fi
           fi
 
           {
@@ -176,6 +180,13 @@ jobs:
         run: |
           if [[ "${MODE}" == "status" && "${HAS_CUSTOM_GH_TOKEN}" != "true" ]]; then
             echo "::notice::Running gh secure status with GITHUB_TOKEN; pass secrets.GH_TOKEN with administration read access for complete status checks."
+          fi
+
+          if [[ "${MODE}" == "status" ]]; then
+            if ! gh api "repos/${TARGET_REPO}" >/dev/null 2>&1 </dev/null; then
+              echo "::error::Cannot access repository '${TARGET_REPO}' with the configured token; gh secure status would report features as disabled instead of failing."
+              exit 1
+            fi
           fi
 
           cmd=(gh secure)
