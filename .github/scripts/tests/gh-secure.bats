@@ -31,6 +31,20 @@ run_run() {
   [ "$(yq -r '.jobs."gh-secure".permissions.contents' "${WORKFLOW}")" = read ]
   [ "$(yq -r '.on.workflow_call.inputs | keys | join(",")' "${WORKFLOW}")" = "repository,runs-on" ]
   [ "$(yq -r '.on.workflow_call.secrets.GH_TOKEN.required' "${WORKFLOW}")" = false ]
+}
+
+@test "workflow supports workflow_dispatch with null repository default and executing-repo fallback" {
+  [ "$(yq -r '.on | has("workflow_dispatch")' "${WORKFLOW}")" = true ]
+  [ "$(yq -r '.on.workflow_dispatch.inputs | keys | join(",")' "${WORKFLOW}")" = "repository,runs-on" ]
+  for trigger in workflow_call workflow_dispatch; do
+    [ "$(yq -r ".on.${trigger}.inputs.repository.type" "${WORKFLOW}")" = string ]
+    [ "$(yq -r ".on.${trigger}.inputs.repository.default | tag" "${WORKFLOW}")" = '!!null' ]
+    [ "$(yq -r ".on.${trigger}.inputs.repository.description | contains(\"executing repository\")" "${WORKFLOW}")" = true ]
+    [ "$(yq -r ".on.${trigger}.inputs.runs-on.default" "${WORKFLOW}")" = ubuntu-slim ]
+  done
+  [ "$(yq -r '.jobs."gh-secure".env.TARGET_REPO' "${WORKFLOW}")" = "\${{ inputs.repository || github.repository }}" ]
+  [ "$(yq -r '.jobs."gh-secure".concurrency.group' "${WORKFLOW}")" = "gh-secure-\${{ inputs.repository || github.repository }}" ]
+  [ "$(yq -r '.jobs."gh-secure".runs-on' "${WORKFLOW}")" = "\${{ inputs.runs-on || 'ubuntu-slim' }}" ]
   yq -r '.jobs."gh-secure".env.GH_SECURE_SHA' "${WORKFLOW}" | grep -Eq '^[0-9a-f]{40}$'
   [ "$(yq -r '.jobs."gh-secure".steps[] | select(.name == "Install gh-secure extension") | .env.GH_TOKEN' "${WORKFLOW}")" = "\${{ github.token }}" ]
 }

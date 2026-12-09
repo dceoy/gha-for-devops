@@ -6,8 +6,8 @@ on:
       repository:
         required: false
         type: string
-        default: ""
-        description: Target repository in owner/repo format; defaults to github.repository
+        default: null
+        description: Target repository in owner/repo format; when null or empty, the executing repository (github.repository) is used
       runs-on:
         required: false
         type: string
@@ -17,6 +17,18 @@ on:
       GH_TOKEN:
         required: false
         description: Token with repository administration (read) permission for complete status checks; defaults to GITHUB_TOKEN
+  workflow_dispatch:
+    inputs:
+      repository:
+        required: false
+        type: string
+        default: null
+        description: Target repository in owner/repo format; when null or empty, the executing repository (github.repository) is used
+      runs-on:
+        required: false
+        type: string
+        default: ubuntu-slim
+        description: Runner to use
 permissions: {}
 env:
   GH_TELEMETRY: 'false'
