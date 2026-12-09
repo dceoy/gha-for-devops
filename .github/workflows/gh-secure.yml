@@ -16,7 +16,7 @@ on:
     secrets:
       GH_TOKEN:
         required: false
-        description: Token with repository administration (read) permission for complete status checks; defaults to GITHUB_TOKEN
+        description: Token with repository administration (read) permission; required because GITHUB_TOKEN cannot read the administration endpoints used by gh secure status
   workflow_dispatch:
     inputs:
       repository:
@@ -77,7 +77,8 @@ jobs:
           LOG_FILE: ${{ runner.temp }}/gh-secure.log
         run: |
           if [[ "${HAS_CUSTOM_GH_TOKEN}" != "true" ]]; then
-            echo "::notice::Running gh secure status with GITHUB_TOKEN; pass secrets.GH_TOKEN with administration read access for complete status checks."
+            echo "::error::secrets.GH_TOKEN is required: gh secure status reads administration endpoints that GITHUB_TOKEN cannot access. Provide a token with repository administration read permission."
+            exit 1
           fi
 
           if ! default_branch="$(gh api "repos/${TARGET_REPO}" --jq '.default_branch' 2>/dev/null </dev/null)" || [[ -z "${default_branch}" ]]; then

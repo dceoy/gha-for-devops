@@ -44,7 +44,7 @@ See each workflow for inputs, secrets, permissions, and defaults.
 
 PR checks need `contents: read`. Audits skip PR events; set `codeql-languages` and grant `contents: read`, `actions: read`, and `security-events: write` for the default jobs. Enable Joern with `use-joern: true`.
 
-`gh-secure.yml` runs GitHub Security Lab's pinned `gh secure status` to report repository security settings. Inputs are optional (`repository`, `runs-on`); pass `secrets.GH_TOKEN` with repository administration read access for complete results, otherwise `GITHUB_TOKEN` is used. It can also be run manually (`workflow_dispatch`) with the same inputs; `repository` defaults to `null`, so manual runs target the executing repository unless `repository` is set.
+`gh-secure.yml` runs GitHub Security Lab's pinned `gh secure status` to report repository security settings. Inputs are optional (`repository`, `runs-on`); `secrets.GH_TOKEN` with repository administration read access is required, because `GITHUB_TOKEN` cannot read the administration endpoints and the run fails without it. It can also be run manually (`workflow_dispatch`) with the same inputs; `repository` defaults to `null`, so manual runs target the executing repository unless `repository` is set.
 
 Container verification needs digest-pinned `image-refs-json` and either `certificate-identity` or `certificate-identity-regexp`. For scans without signature verification, set `verify-signatures: false`. Use ZAP only for explicitly authorized non-production targets.
 

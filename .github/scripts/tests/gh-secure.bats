@@ -102,16 +102,22 @@ EOF2
 @test "run step invokes gh secure status and writes the summary" {
   write_feature_mock
 
-  run_run octo-org/demo-repo false
+  run_run octo-org/demo-repo true
   [ "${status}" -eq 0 ]
   [[ "${output}" == *"ARGS=secure status --repo octo-org/demo-repo"* ]]
-  [[ "${output}" == *"::notice::Running gh secure status with GITHUB_TOKEN"* ]]
   grep -Fq "Repository: \`octo-org/demo-repo\`" "${GITHUB_STEP_SUMMARY}"
   grep -Fq "Pinned ref: \`a04d1c144f5d1b63a8aa5cd7946e8ceafa709a2a\`" "${GITHUB_STEP_SUMMARY}"
 
   run_run octo-org/demo-repo true
   [ "${status}" -eq 0 ]
   [[ "${output}" != *"::notice::"* ]]
+}
+
+@test "run step fails with a clear message when secrets.GH_TOKEN is not provided" {
+  run_run octo-org/demo-repo false
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"secrets.GH_TOKEN is required"* ]]
+  [ ! -s "${GITHUB_STEP_SUMMARY}" ]
 }
 
 @test "run step propagates gh secure failure" {
