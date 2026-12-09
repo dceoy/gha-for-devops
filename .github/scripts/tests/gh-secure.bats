@@ -4,11 +4,11 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   REPO_ROOT="$(git -C "${BATS_TEST_DIRNAME}" rev-parse --show-toplevel)"
-  WORKFLOW="${REPO_ROOT}/.github/workflows/github-repo-secure.yml"
+  WORKFLOW="${REPO_ROOT}/.github/workflows/gh-secure.yml"
   VALIDATE_SCRIPT="${BATS_TEST_TMPDIR}/validate.sh"
   RUN_SCRIPT="${BATS_TEST_TMPDIR}/run.sh"
-  yq -r '.jobs."github-repo-secure".steps[] | select(.id == "validate") | .run' "${WORKFLOW}" > "${VALIDATE_SCRIPT}"
-  yq -r '.jobs."github-repo-secure".steps[] | select(.name == "Run gh secure") | .run' "${WORKFLOW}" > "${RUN_SCRIPT}"
+  yq -r '.jobs."gh-secure".steps[] | select(.id == "validate") | .run' "${WORKFLOW}" > "${VALIDATE_SCRIPT}"
+  yq -r '.jobs."gh-secure".steps[] | select(.name == "Run gh secure") | .run' "${WORKFLOW}" > "${RUN_SCRIPT}"
   export GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output"
   export GITHUB_STEP_SUMMARY="${BATS_TEST_TMPDIR}/summary"
   : > "${GITHUB_OUTPUT}"
@@ -33,14 +33,14 @@ run_validate() {
 
 @test "workflow enforces least-privilege permissions, dry-run default, and pinned ref" {
   [ "$(yq -r '.permissions | length' "${WORKFLOW}")" = 0 ]
-  [ "$(yq -r '.jobs."github-repo-secure".permissions.contents' "${WORKFLOW}")" = read ]
+  [ "$(yq -r '.jobs."gh-secure".permissions.contents' "${WORKFLOW}")" = read ]
   [ "$(yq -r '.on.workflow_call.inputs.mode.default' "${WORKFLOW}")" = dry-run ]
   [ "$(yq -r '.on.workflow_call.inputs."allow-legacy-branch-protection-with-rulesets".default' "${WORKFLOW}")" = false ]
   [ "$(yq -r '.on.workflow_call.inputs."fail-on-skipped-or-failed".default' "${WORKFLOW}")" = false ]
   yq -r '.on.workflow_call.inputs."gh-secure-ref".default' "${WORKFLOW}" \
     | grep -Eq '^[0-9a-f]{40}$'
   [ "$(yq -r '.on.workflow_call.secrets.GH_TOKEN.required' "${WORKFLOW}")" = false ]
-  [ "$(yq -r '.jobs."github-repo-secure".steps[] | select(.name == "Install gh-secure extension") | .env.GH_TOKEN' "${WORKFLOW}")" = "\${{ github.token }}" ]
+  [ "$(yq -r '.jobs."gh-secure".steps[] | select(.name == "Install gh-secure extension") | .env.GH_TOKEN' "${WORKFLOW}")" = "\${{ github.token }}" ]
 }
 
 @test "validate accepts default dry-run, apply, and status inputs" {

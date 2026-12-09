@@ -71,11 +71,11 @@ defaults:
     shell: bash -euo pipefail {0}
     working-directory: .
 jobs:
-  github-repo-secure:
+  gh-secure:
     permissions:
       contents: read
     concurrency:
-      group: github-repo-secure-${{ inputs.repository || github.repository }}-${{ inputs.mode || 'dry-run' }}
+      group: gh-secure-${{ inputs.repository || github.repository }}-${{ inputs.mode || 'dry-run' }}
       cancel-in-progress: false
       queue: max
     runs-on: ${{ inputs.runs-on || 'ubuntu-slim' }}

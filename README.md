@@ -44,6 +44,7 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | [docker-pull-from-aws.yml](.github/workflows/docker-pull-from-aws.yml)                                           | Docker image pull from AWS                                        |
 | [docker-save-and-terraform-deploy-to-aws.yml](.github/workflows/docker-save-and-terraform-deploy-to-aws.yml)     | Docker image save and resource deployment to AWS using Terraform  |
 | [gcloud-infra-manager-deployments.yml](.github/workflows/gcloud-infra-manager-deployments.yml)                   | Deployment of Google Cloud resources using Infrastructure Manager |
+| [gh-secure.yml](.github/workflows/gh-secure.yml)                                                                 | GitHub repository security configuration with gh secure           |
 | [git-secret-scan.yml](.github/workflows/git-secret-scan.yml)                                                     | Git history secret scan                                           |
 | [github-action-release-pins.yml](.github/workflows/github-action-release-pins.yml)                               | GitHub Actions release pin updates                                |
 | [github-actions-lint-and-scan.yml](.github/workflows/github-actions-lint-and-scan.yml)                           | GitHub Actions workflow and action lint and security scan         |
@@ -52,7 +53,6 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | [github-pages-deploy.yml](.github/workflows/github-pages-deploy.yml)                                             | GitHub Pages artifact deployment                                  |
 | [github-pr-branch-aggregation.yml](.github/workflows/github-pr-branch-aggregation.yml)                           | Aggregation of open pull request branches                         |
 | [github-release.yml](.github/workflows/github-release.yml)                                                       | GitHub release                                                    |
-| [github-repo-secure.yml](.github/workflows/github-repo-secure.yml)                                               | GitHub repository security configuration with gh secure           |
 | [go-package-lint-and-scan.yml](.github/workflows/go-package-lint-and-scan.yml)                                   | Go lint and security scan                                         |
 | [go-package-release-on-github.yml](.github/workflows/go-package-release-on-github.yml)                           | Go package release on GitHub                                      |
 | [go-package-test.yml](.github/workflows/go-package-test.yml)                                                     | Go package tests                                                  |
@@ -101,11 +101,11 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | Container releases             | `container-security.yml` | Trivy, optional Syft + Grype, then Cosign verification                    |
 | Trusted source depth scan      | `dep-scan.yml`           | OWASP dep-scan reachability and VDR/CSAF (opt-in)                         |
 | Authorized staging/API testing | `web-dast-scan.yml`      | OWASP ZAP                                                                 |
-| Repository security baseline   | `github-repo-secure.yml` | `gh secure` (branch protection, PVR, secret scanning, Dependabot, CodeQL) |
+| Repository security baseline   | `gh-secure.yml`           | `gh secure` (branch protection, PVR, secret scanning, Dependabot, CodeQL) |
 
 PR checks need `contents: read`. Audits skip PR events; set `codeql-languages` and grant `contents: read`, `actions: read`, and `security-events: write` for the default jobs. Enable Joern with `use-joern: true`.
 
-`github-repo-secure.yml` runs GitHub Security Lab's pinned `gh secure` CLI extension to inspect or configure repository security settings. It defaults to `mode: dry-run` (set `mode: apply` to enable settings or `mode: status` to inspect them), blocks `mode: apply` on pull request events, and requires `secrets.GH_TOKEN` with repository administration and security events write permissions for `dry-run` and `apply` modes.
+`gh-secure.yml` runs GitHub Security Lab's pinned `gh secure` CLI extension to inspect or configure repository security settings. It defaults to `mode: dry-run` (set `mode: apply` to enable settings or `mode: status` to inspect them), blocks `mode: apply` on pull request events, and requires `secrets.GH_TOKEN` with repository administration and security events write permissions for `dry-run` and `apply` modes.
 
 Container verification needs digest-pinned `image-refs-json` and either `certificate-identity` or `certificate-identity-regexp`. For scans without signature verification, set `verify-signatures: false`. Use ZAP only for explicitly authorized non-production targets.
 
