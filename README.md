@@ -52,6 +52,7 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | [github-pages-deploy.yml](.github/workflows/github-pages-deploy.yml)                                             | GitHub Pages artifact deployment                                  |
 | [github-pr-branch-aggregation.yml](.github/workflows/github-pr-branch-aggregation.yml)                           | Aggregation of open pull request branches                         |
 | [github-release.yml](.github/workflows/github-release.yml)                                                       | GitHub release                                                    |
+| [github-repo-secure.yml](.github/workflows/github-repo-secure.yml)                                               | GitHub repository security configuration with gh secure           |
 | [go-package-lint-and-scan.yml](.github/workflows/go-package-lint-and-scan.yml)                                   | Go lint and security scan                                         |
 | [go-package-release-on-github.yml](.github/workflows/go-package-release-on-github.yml)                           | Go package release on GitHub                                      |
 | [go-package-test.yml](.github/workflows/go-package-test.yml)                                                     | Go package tests                                                  |
@@ -93,15 +94,18 @@ See each workflow for inputs, secrets, permissions, and defaults.
 
 ## Security Workflows
 
-| Use case                       | Workflow                 | Checks                                                      |
-| ------------------------------ | ------------------------ | ----------------------------------------------------------- |
-| Pull requests                  | `security-pr.yml`        | OSV-Scanner, Trivy, Semgrep, TruffleHog commit range        |
-| Scheduled/manual audits        | `security-audit.yml`     | Source scan, Git history, CodeQL, Scorecard; optional Joern |
-| Container releases             | `container-security.yml` | Trivy, optional Syft + Grype, then Cosign verification      |
-| Trusted source depth scan      | `dep-scan.yml`           | OWASP dep-scan reachability and VDR/CSAF (opt-in)           |
-| Authorized staging/API testing | `web-dast-scan.yml`      | OWASP ZAP                                                   |
+| Use case                       | Workflow                 | Checks                                                                    |
+| ------------------------------ | ------------------------ | ------------------------------------------------------------------------- |
+| Pull requests                  | `security-pr.yml`        | OSV-Scanner, Trivy, Semgrep, TruffleHog commit range                      |
+| Scheduled/manual audits        | `security-audit.yml`     | Source scan, Git history, CodeQL, Scorecard; optional Joern               |
+| Container releases             | `container-security.yml` | Trivy, optional Syft + Grype, then Cosign verification                    |
+| Trusted source depth scan      | `dep-scan.yml`           | OWASP dep-scan reachability and VDR/CSAF (opt-in)                         |
+| Authorized staging/API testing | `web-dast-scan.yml`      | OWASP ZAP                                                                 |
+| Repository security baseline   | `github-repo-secure.yml` | `gh secure` (branch protection, PVR, secret scanning, Dependabot, CodeQL) |
 
 PR checks need `contents: read`. Audits skip PR events; set `codeql-languages` and grant `contents: read`, `actions: read`, and `security-events: write` for the default jobs. Enable Joern with `use-joern: true`.
+
+`github-repo-secure.yml` runs GitHub Security Lab's pinned `gh secure` CLI extension to inspect or configure repository security settings. It defaults to `mode: dry-run` (set `mode: apply` to enable settings or `mode: status` to inspect them), blocks `mode: apply` on pull request events, and requires `secrets.GH_TOKEN` with repository administration and security events write permissions for `dry-run` and `apply` modes.
 
 Container verification needs digest-pinned `image-refs-json` and either `certificate-identity` or `certificate-identity-regexp`. For scans without signature verification, set `verify-signatures: false`. Use ZAP only for explicitly authorized non-production targets.
 

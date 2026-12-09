@@ -1,0 +1,230 @@
+---
+# Reusable workflow to inspect or enable core GitHub repository security settings
+# using GitHub Security Lab's `gh secure` CLI extension:
+# - https://github.com/GitHubSecurityLab/gh-secure
+# - https://blog.github.com/security/secure-your-repository-in-two-minutes-gh-secure/
+#
+# Security features managed by `gh secure`:
+# 1. Branch protection (branch-protection / bp)
+# 2. Private vulnerability reporting (vulnerability-reporting / vr)
+# 3. Secret scanning push protection (secret-scanning / ss)
+# 4. Dependabot alerts and security updates (dependabot / dep)
+# 5. Code scanning with CodeQL default setup (code-scanning / cs)
+#
+# Notes:
+# - Defaults to `mode: dry-run` so callers preview changes before mutating settings.
+# - `GITHUB_TOKEN` cannot administer repository settings; pass a GitHub App
+#   installation token or fine-grained PAT with repository Administration (write)
+#   and Security events (write) permissions as `secrets.GH_TOKEN`.
+# - `mode: apply` is blocked on pull_request and pull_request_target events.
+# - When active rulesets already exist, `gh secure` prompts before enabling legacy
+#   branch protection even with `--yes`; this workflow answers `n` by default unless
+#   `allow-legacy-branch-protection-with-rulesets: true` is set.
+name: GitHub repository security configuration with gh secure
+on:
+  workflow_call:
+    inputs:
+      mode:
+        required: false
+        type: string
+        default: dry-run
+        description: Execution mode (dry-run, apply, or status)
+      repository:
+        required: false
+        type: string
+        default: ""
+        description: Target repository in owner/repo format; defaults to github.repository
+      features:
+        required: false
+        type: string
+        default: ""
+        description: Optional whitespace- or comma-separated feature names or shorthands (branch-protection/bp, vulnerability-reporting/vr, secret-scanning/ss, dependabot/dep, code-scanning/cs); empty selects all features
+      allow-legacy-branch-protection-with-rulesets:
+        required: false
+        type: boolean
+        default: false
+        description: Answer yes if gh secure prompts to enable legacy branch protection when active rulesets exist
+      fail-on-skipped-or-failed:
+        required: false
+        type: boolean
+        default: false
+        description: Fail the job if gh secure reports skipped or failed features in apply or dry-run mode
+      gh-secure-ref:
+        required: false
+        type: string
+        default: a04d1c144f5d1b63a8aa5cd7946e8ceafa709a2a
+        description: Full 40-character commit SHA of GitHubSecurityLab/gh-secure to install with gh extension install --pin
+      runs-on:
+        required: false
+        type: string
+        default: ubuntu-slim
+        description: Runner to use
+    secrets:
+      GH_TOKEN:
+        required: false
+        description: Token with repository administration (write) and security events (write) permissions; required for dry-run and apply modes, optional for status mode
+permissions: {}
+env:
+  GH_TELEMETRY: 'false'
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+    working-directory: .
+jobs:
+  github-repo-secure:
+    permissions:
+      contents: read
+    concurrency:
+      group: github-repo-secure-${{ inputs.repository || github.repository }}-${{ inputs.mode || 'dry-run' }}
+      cancel-in-progress: false
+      queue: max
+    runs-on: ${{ inputs.runs-on || 'ubuntu-slim' }}
+    steps:
+      - name: Validate inputs
+        id: validate
+        env:
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_REPOSITORY: ${{ inputs.repository }}
+          INPUT_FEATURES: ${{ inputs.features }}
+          INPUT_GH_SECURE_REF: ${{ inputs.gh-secure-ref }}
+          HAS_CUSTOM_GH_TOKEN: ${{ secrets.GH_TOKEN != '' }}
+          EVENT_NAME: ${{ github.event_name }}
+          DEFAULT_REPOSITORY: ${{ github.repository }}
+        run: |
+          mode="${INPUT_MODE:-dry-run}"
+          case "${mode}" in
+            dry-run | apply | status) ;;
+            *)
+              echo "::error::Unsupported mode '${mode}'. Expected one of: dry-run, apply, status."
+              exit 1
+              ;;
+          esac
+
+          if [[ "${mode}" == "apply" ]] && [[ "${EVENT_NAME}" == "pull_request" || "${EVENT_NAME}" == "pull_request_target" ]]; then
+            echo "::error::mode=apply is not allowed on ${EVENT_NAME} events."
+            exit 1
+          fi
+
+          if [[ "${mode}" != "status" && "${HAS_CUSTOM_GH_TOKEN}" != "true" ]]; then
+            echo "::error::secrets.GH_TOKEN is required for mode=${mode} because GITHUB_TOKEN lacks repository administration permissions."
+            exit 1
+          fi
+
+          target_repo="${INPUT_REPOSITORY:-${DEFAULT_REPOSITORY}}"
+          if [[ ! "${target_repo}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::repository must be in 'owner/repo' format, got: ${target_repo}"
+            exit 1
+          fi
+
+          if [[ ! "${INPUT_GH_SECURE_REF}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::gh-secure-ref must be a full 40-character lowercase hexadecimal commit SHA."
+            exit 1
+          fi
+
+          normalized_features=()
+          if [[ -n "${INPUT_FEATURES}" ]]; then
+            if [[ "${mode}" == "status" ]]; then
+              echo "::error::features input cannot be combined with mode=status."
+              exit 1
+            fi
+            read -r -a raw_features <<< "$(tr ',' ' ' <<< "${INPUT_FEATURES}")"
+            for feature in "${raw_features[@]}"; do
+              case "${feature}" in
+                branch-protection | bp | vulnerability-reporting | vr | secret-scanning | ss | dependabot | dep | code-scanning | cs)
+                  normalized_features+=("${feature}")
+                  ;;
+                *)
+                  echo "::error::Unsupported feature '${feature}'. Allowed: branch-protection (bp), vulnerability-reporting (vr), secret-scanning (ss), dependabot (dep), code-scanning (cs)."
+                  exit 1
+                  ;;
+              esac
+            done
+          fi
+
+          {
+            echo "mode=${mode}"
+            echo "target-repo=${target_repo}"
+            echo "features=${normalized_features[*]:-}"
+          } >> "${GITHUB_OUTPUT}"
+      - name: Install gh-secure extension
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN || github.token }}
+          GH_SECURE_REF: ${{ inputs.gh-secure-ref }}
+          XDG_DATA_HOME: ${{ runner.temp }}/gh-data
+        run: |
+          mkdir -p "${XDG_DATA_HOME}"
+          gh extension install GitHubSecurityLab/gh-secure --force --pin "${GH_SECURE_REF}"
+          ext_dir="${XDG_DATA_HOME}/gh/extensions/gh-secure"
+          actual_sha="$(git -C "${ext_dir}" rev-parse HEAD)"
+          if [[ "${actual_sha}" != "${GH_SECURE_REF}" ]]; then
+            echo "::error::Installed gh-secure commit (${actual_sha}) does not match pinned ref (${GH_SECURE_REF})."
+            exit 1
+          fi
+          gh secure --version
+      - name: Run gh secure
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN || github.token }}
+          XDG_DATA_HOME: ${{ runner.temp }}/gh-data
+          MODE: ${{ steps.validate.outputs.mode }}
+          TARGET_REPO: ${{ steps.validate.outputs.target-repo }}
+          FEATURES: ${{ steps.validate.outputs.features }}
+          GH_SECURE_REF: ${{ inputs.gh-secure-ref }}
+          ALLOW_LEGACY_BP: ${{ inputs.allow-legacy-branch-protection-with-rulesets }}
+          FAIL_ON_SKIPPED_OR_FAILED: ${{ inputs.fail-on-skipped-or-failed }}
+          HAS_CUSTOM_GH_TOKEN: ${{ secrets.GH_TOKEN != '' }}
+          LOG_FILE: ${{ runner.temp }}/gh-secure.log
+        run: |
+          if [[ "${MODE}" == "status" && "${HAS_CUSTOM_GH_TOKEN}" != "true" ]]; then
+            echo "::notice::Running gh secure status with GITHUB_TOKEN; pass secrets.GH_TOKEN with administration read access for complete status checks."
+          fi
+
+          cmd=(gh secure)
+          if [[ "${MODE}" == "status" ]]; then
+            cmd+=(status --repo "${TARGET_REPO}")
+          else
+            cmd+=(--repo "${TARGET_REPO}" --yes)
+            if [[ "${MODE}" == "dry-run" ]]; then
+              cmd+=(--dry-run)
+            fi
+            if [[ -n "${FEATURES}" ]]; then
+              read -r -a feature_args <<< "${FEATURES}"
+              cmd+=("${feature_args[@]}")
+            fi
+          fi
+
+          ruleset_answer='n'
+          if [[ "${ALLOW_LEGACY_BP}" == "true" ]]; then
+            ruleset_answer='y'
+          fi
+
+          set +e
+          if [[ "${MODE}" == "status" ]]; then
+            "${cmd[@]}" < /dev/null 2>&1 | tee "${LOG_FILE}"
+          else
+            printf '%s\n' "${ruleset_answer}" | "${cmd[@]}" 2>&1 | tee "${LOG_FILE}"
+          fi
+          status=$?
+          set -e
+
+          {
+            echo "## GitHub repository security (\`gh secure\`)"
+            echo
+            echo "- Repository: \`${TARGET_REPO}\`"
+            echo "- Mode: \`${MODE}\`"
+            echo "- Features: \`${FEATURES:-all}\`"
+            echo "- Pinned ref: \`${GH_SECURE_REF}\`"
+            echo
+            echo '```text'
+            cat "${LOG_FILE}"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+          if [[ "${status}" -ne 0 ]]; then
+            exit "${status}"
+          fi
+
+          if [[ "${MODE}" != "status" && "${FAIL_ON_SKIPPED_OR_FAILED}" == "true" ]] \
+            && grep -Fq 'Skipped / failed:' "${LOG_FILE}"; then
+            echo "::error::gh secure reported skipped or failed security features."
+            exit 1
+          fi
