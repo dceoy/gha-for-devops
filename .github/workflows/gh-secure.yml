@@ -1,0 +1,185 @@
+---
+name: GitHub repository security status with gh secure
+on:
+  workflow_call:
+    inputs:
+      repository:
+        required: false
+        type: string
+        default: null
+        description: Target repository in owner/repo format; when null or empty, the executing repository (github.repository) is used
+      runs-on:
+        required: false
+        type: string
+        default: ubuntu-slim
+        description: Runner to use
+    secrets:
+      GH_TOKEN:
+        required: false
+        description: Token with repository administration (read) permission; required because GITHUB_TOKEN cannot read the administration endpoints used by gh secure status
+  workflow_dispatch:
+    inputs:
+      repository:
+        required: false
+        type: string
+        default: null
+        description: Target repository in owner/repo format; when null or empty, the executing repository (github.repository) is used
+      runs-on:
+        required: false
+        type: string
+        default: ubuntu-slim
+        description: Runner to use
+permissions: {}
+env:
+  GH_TELEMETRY: 'false'
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+    working-directory: .
+jobs:
+  gh-secure:
+    permissions:
+      contents: read
+    concurrency:
+      group: gh-secure-${{ inputs.repository || github.repository }}
+      cancel-in-progress: false
+      queue: max
+    runs-on: ${{ inputs.runs-on || 'ubuntu-slim' }}
+    env:
+      # renovate: datasource=git-refs depName=https://github.com/GitHubSecurityLab/gh-secure branch=main
+      GH_SECURE_SHA: a04d1c144f5d1b63a8aa5cd7946e8ceafa709a2a
+      TARGET_REPO: ${{ inputs.repository || github.repository }}
+    steps:
+      - name: Validate inputs
+        run: |
+          if [[ ! "${TARGET_REPO}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::repository must be in 'owner/repo' format, got: ${TARGET_REPO}"
+            exit 1
+          fi
+      - name: Install gh-secure extension
+        env:
+          GH_TOKEN: ${{ github.token }}
+          XDG_DATA_HOME: ${{ runner.temp }}/gh-data
+        run: |
+          mkdir -p "${XDG_DATA_HOME}"
+          gh extension install GitHubSecurityLab/gh-secure --force --pin "${GH_SECURE_SHA}"
+          actual_sha="$(git -C "${XDG_DATA_HOME}/gh/extensions/gh-secure" rev-parse HEAD)"
+          if [[ "${actual_sha}" != "${GH_SECURE_SHA}" ]]; then
+            echo "::error::Installed gh-secure commit (${actual_sha}) does not match pinned ref (${GH_SECURE_SHA})."
+            exit 1
+          fi
+          gh secure --version
+      - name: Run gh secure status
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN || github.token }}
+          XDG_DATA_HOME: ${{ runner.temp }}/gh-data
+          HAS_CUSTOM_GH_TOKEN: ${{ secrets.GH_TOKEN != '' }}
+          LOG_FILE: ${{ runner.temp }}/gh-secure.log
+        run: |
+          if [[ "${HAS_CUSTOM_GH_TOKEN}" != "true" ]]; then
+            echo "::error::secrets.GH_TOKEN is required: gh secure status reads administration endpoints that GITHUB_TOKEN cannot access. Provide a token with repository administration read permission."
+            exit 1
+          fi
+
+          if ! default_branch="$(gh api "repos/${TARGET_REPO}" --jq '.default_branch' 2>/dev/null </dev/null)" || [[ -z "${default_branch}" ]]; then
+            echo "::error::Cannot access repository '${TARGET_REPO}' with the configured token; gh secure status would report features as disabled instead of failing."
+            exit 1
+          fi
+
+          # gh secure maps any API error on its status reads to "not enabled" or a default. Record the
+          # HTTP status and gh exit code of every read that feeds a reported feature state through a
+          # gh shim, and fail on anything not documented as a valid state for that endpoint (GitHub
+          # REST docs). gh exits 0 on 2xx and 1 on an HTTP error, so each accepted result is a
+          # "<status> <exit code>" pair: a 2xx with a non-zero exit (e.g. malformed JSON for --jq) fails.
+          #   repository default branch lookup, push protection read (repository metadata),
+          #   private vulnerability reporting, CodeQL default setup: 2xx with exit 0 only
+          #   branch protection, vulnerability alerts, Dependabot security updates: 2xx with exit 0, or 404 with exit 1 (disabled)
+          # Branch protection must also be read for the real default branch found by the preflight.
+          # The extension's rulesets read only adds an informational line and feeds no feature state.
+          shim_dir="$(mktemp -d)"
+          trap 'rm -rf "${shim_dir}"' EXIT
+          calls_file="${shim_dir}/calls"
+          : > "${calls_file}"
+          cat > "${shim_dir}/gh" << 'SHIM'
+          #!/usr/bin/env bash
+          if [[ "${1:-}" != "api" ]]; then
+            exec "${REAL_GH}" "$@"
+          fi
+          case "${2:-}" in
+            repos/*/branches/*/protection) key=branch-protection ;;
+            repos/*/private-vulnerability-reporting) key=private-vulnerability-reporting ;;
+            repos/*/vulnerability-alerts) key=vulnerability-alerts ;;
+            repos/*/automated-security-fixes) key=automated-security-fixes ;;
+            repos/*/code-scanning/default-setup) key=code-scanning-default-setup ;;
+            "repos/${TARGET_REPO}")
+              case "$*" in
+                *default_branch*) key=repo-default-branch ;;
+                *secret_scanning_push_protection*) key=repo-push-protection ;;
+                *) key=repo-metadata-unrecognized ;;
+              esac ;;
+            *) exec "${REAL_GH}" "$@" ;;
+          esac
+          debug_file="$(mktemp)"
+          rc=0
+          GH_DEBUG=api "${REAL_GH}" "$@" 2> "${debug_file}" || rc=$?
+          code="$(awk '/^< HTTP\// { code = $3 } END { print code }' "${debug_file}")"
+          printf '%s %s %s %s\n' "${key}" "${code:-none}" "${rc}" "${2}" >> "${CALLS_FILE}"
+          rm -f "${debug_file}"
+          exit "${rc}"
+          SHIM
+          chmod +x "${shim_dir}/gh"
+
+          set +e
+          REAL_GH="$(command -v gh)" CALLS_FILE="${calls_file}" PATH="${shim_dir}:${PATH}" \
+            gh secure status --repo "${TARGET_REPO}" < /dev/null 2>&1 | tee "${LOG_FILE}"
+          status=$?
+          set -e
+
+          if grep -q '^repo-metadata-unrecognized ' "${calls_file}"; then
+            echo "::error::gh secure status made an unrecognized repository metadata read for '${TARGET_REPO}'; its result cannot be trusted."
+            exit 1
+          fi
+
+          for spec in \
+            'repo-default-branch=^2[0-9]{2} 0$' \
+            'repo-push-protection=^2[0-9]{2} 0$' \
+            'branch-protection=^(2[0-9]{2} 0|404 1)$' \
+            'private-vulnerability-reporting=^2[0-9]{2} 0$' \
+            'vulnerability-alerts=^(2[0-9]{2} 0|404 1)$' \
+            'automated-security-fixes=^(2[0-9]{2} 0|404 1)$' \
+            'code-scanning-default-setup=^2[0-9]{2} 0$'; do
+            key="${spec%%=*}"
+            allowed="${spec#*=}"
+            codes="$(awk -v key="${key}" '$1 == key { print $2 " " $3 }' "${calls_file}")"
+            if [[ -z "${codes}" ]]; then
+              echo "::error::gh secure status did not read '${key}' for '${TARGET_REPO}'; its result cannot be trusted."
+              exit 1
+            fi
+            while read -r code; do
+              if [[ ! "${code}" =~ ${allowed} ]]; then
+                echo "::error::Feature read '${key}' for '${TARGET_REPO}' returned HTTP ${code% *} with gh exit code ${code#* } (accepted: ${allowed}); gh secure status would report it as not enabled instead of failing."
+                exit 1
+              fi
+            done <<< "${codes}"
+          done
+
+          expected_path="repos/${TARGET_REPO}/branches/${default_branch}/protection"
+          while read -r path; do
+            if [[ "${path}" != "${expected_path}" ]]; then
+              echo "::error::gh secure status checked branch protection at '${path}' instead of '${expected_path}' (the repository default branch); its result cannot be trusted."
+              exit 1
+            fi
+          done < <(awk '$1 == "branch-protection" { print $4 }' "${calls_file}")
+
+          {
+            echo "## GitHub repository security (\`gh secure\`)"
+            echo
+            echo "- Repository: \`${TARGET_REPO}\`"
+            echo "- Pinned ref: \`${GH_SECURE_SHA}\`"
+            echo
+            echo '```text'
+            cat "${LOG_FILE}"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+          exit "${status}"

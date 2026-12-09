@@ -44,6 +44,7 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | [docker-pull-from-aws.yml](.github/workflows/docker-pull-from-aws.yml)                                           | Docker image pull from AWS                                        |
 | [docker-save-and-terraform-deploy-to-aws.yml](.github/workflows/docker-save-and-terraform-deploy-to-aws.yml)     | Docker image save and resource deployment to AWS using Terraform  |
 | [gcloud-infra-manager-deployments.yml](.github/workflows/gcloud-infra-manager-deployments.yml)                   | Deployment of Google Cloud resources using Infrastructure Manager |
+| [gh-secure.yml](.github/workflows/gh-secure.yml)                                                                 | GitHub repository security status with gh secure                  |
 | [git-secret-scan.yml](.github/workflows/git-secret-scan.yml)                                                     | Git history secret scan                                           |
 | [github-action-release-pins.yml](.github/workflows/github-action-release-pins.yml)                               | GitHub Actions release pin updates                                |
 | [github-actions-lint-and-scan.yml](.github/workflows/github-actions-lint-and-scan.yml)                           | GitHub Actions workflow and action lint and security scan         |
@@ -93,15 +94,18 @@ See each workflow for inputs, secrets, permissions, and defaults.
 
 ## Security Workflows
 
-| Use case                       | Workflow                 | Checks                                                      |
-| ------------------------------ | ------------------------ | ----------------------------------------------------------- |
-| Pull requests                  | `security-pr.yml`        | OSV-Scanner, Trivy, Semgrep, TruffleHog commit range        |
-| Scheduled/manual audits        | `security-audit.yml`     | Source scan, Git history, CodeQL, Scorecard; optional Joern |
-| Container releases             | `container-security.yml` | Trivy, optional Syft + Grype, then Cosign verification      |
-| Trusted source depth scan      | `dep-scan.yml`           | OWASP dep-scan reachability and VDR/CSAF (opt-in)           |
-| Authorized staging/API testing | `web-dast-scan.yml`      | OWASP ZAP                                                   |
+| Use case                       | Workflow                 | Checks                                                                    |
+| ------------------------------ | ------------------------ | ------------------------------------------------------------------------- |
+| Pull requests                  | `security-pr.yml`        | OSV-Scanner, Trivy, Semgrep, TruffleHog commit range                      |
+| Scheduled/manual audits        | `security-audit.yml`     | Source scan, Git history, CodeQL, Scorecard; optional Joern               |
+| Container releases             | `container-security.yml` | Trivy, optional Syft + Grype, then Cosign verification                    |
+| Trusted source depth scan      | `dep-scan.yml`           | OWASP dep-scan reachability and VDR/CSAF (opt-in)                         |
+| Authorized staging/API testing | `web-dast-scan.yml`      | OWASP ZAP                                                                 |
+| Repository security baseline   | `gh-secure.yml`          | `gh secure` (branch protection, PVR, secret scanning, Dependabot, CodeQL) |
 
 PR checks need `contents: read`. Audits skip PR events; set `codeql-languages` and grant `contents: read`, `actions: read`, and `security-events: write` for the default jobs. Enable Joern with `use-joern: true`.
+
+`gh-secure.yml` runs GitHub Security Lab's pinned `gh secure status` to report repository security settings. Inputs are optional (`repository`, `runs-on`); `secrets.GH_TOKEN` with repository administration read access is required, because `GITHUB_TOKEN` cannot read the administration endpoints and the run fails without it. It can also be run manually (`workflow_dispatch`) with the same inputs; `repository` defaults to `null`, so manual runs target the executing repository unless `repository` is set.
 
 Container verification needs digest-pinned `image-refs-json` and either `certificate-identity` or `certificate-identity-regexp`. For scans without signature verification, set `verify-signatures: false`. Use ZAP only for explicitly authorized non-production targets.
 
