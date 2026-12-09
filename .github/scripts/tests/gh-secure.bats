@@ -62,24 +62,33 @@ run_run() {
 }
 
 write_feature_mock() {
-  # Mock gh: the repository preflight read succeeds. `gh secure status` performs the five feature reads through
-  # PATH (i.e. the run-step shim) like the real extension; the read matching MOCK_FAIL_ENDPOINT returns HTTP MOCK_FAIL_CODE.
+  # Mock gh: the repository preflight read succeeds. `gh secure status` performs its reads through PATH (i.e. the
+  # run-step shim) like the real extension: the default-branch and push-protection repository metadata reads plus the
+  # five feature reads. The read whose command line contains MOCK_FAIL_ENDPOINT returns HTTP MOCK_FAIL_CODE; with a
+  # 2xx code, MOCK_FAIL_RC makes gh exit non-zero anyway (e.g. malformed JSON for --jq). MOCK_DEFAULT_BRANCH is the real
+  # default branch and MOCK_SECURE_BRANCH forces the branch the extension checks.
   cat > "${MOCK_BIN}/gh" << 'EOF2'
 #!/usr/bin/env bash
 if [[ "${1:-}" == "api" ]]; then
-  if [[ "${2:-}" =~ ^repos/[^/]+/[^/]+$ ]]; then
-    printf 'main\n'
+  if [[ -z "${GH_DEBUG:-}" && "${2:-}" =~ ^repos/[^/]+/[^/]+$ ]]; then
+    printf '%s\n' "${MOCK_DEFAULT_BRANCH:-main}"
     exit 0
   fi
   code='200 OK'
-  [[ -n "${MOCK_FAIL_ENDPOINT:-}" && "${2:-}" == *"${MOCK_FAIL_ENDPOINT}"* ]] && code="${MOCK_FAIL_CODE}"
+  [[ -n "${MOCK_FAIL_ENDPOINT:-}" && "$*" == *"${MOCK_FAIL_ENDPOINT}"* ]] && code="${MOCK_FAIL_CODE}"
   [[ -n "${GH_DEBUG:-}" ]] && printf '< HTTP/2.0 %s\n' "${code}" >&2
   [[ "${code}" == 2* ]] || exit 1
+  [[ -n "${MOCK_FAIL_ENDPOINT:-}" && "$*" == *"${MOCK_FAIL_ENDPOINT}"* && -n "${MOCK_FAIL_RC:-}" ]] && exit "${MOCK_FAIL_RC}"
+  [[ "$*" == *default_branch* ]] && printf '%s\n' "${MOCK_DEFAULT_BRANCH:-main}" && exit 0
   printf '{}\n'
   exit 0
 fi
 if [[ "${1:-}" == "secure" ]]; then
-  for endpoint in branches/main/protection private-vulnerability-reporting vulnerability-alerts automated-security-fixes code-scanning/default-setup; do
+  branch="$(gh api "repos/${4}" --jq '.default_branch' 2> /dev/null || echo main)"
+  branch="${MOCK_SECURE_BRANCH:-${branch}}"
+  gh api "repos/${4}/branches/${branch}/protection" --jq '.enabled' > /dev/null 2>&1 || true
+  gh api "repos/${4}" --jq '.security_and_analysis.secret_scanning_push_protection.status' > /dev/null 2>&1 || true
+  for endpoint in private-vulnerability-reporting vulnerability-alerts automated-security-fixes code-scanning/default-setup; do
     gh api "repos/${4}/${endpoint}" --jq '.enabled' > /dev/null 2>&1 || true
   done
   printf 'ARGS=%s\n' "$*"
@@ -131,13 +140,44 @@ EOF2
 
 @test "run step fails without a summary when the extension's own feature read errors after a successful preflight" {
   write_feature_mock
-  for endpoint in branches/main/protection private-vulnerability-reporting vulnerability-alerts automated-security-fixes code-scanning/default-setup; do
+  for endpoint in default_branch secret_scanning_push_protection branches/main/protection private-vulnerability-reporting vulnerability-alerts automated-security-fixes code-scanning/default-setup; do
     : > "${GITHUB_STEP_SUMMARY}"
     MOCK_FAIL_ENDPOINT="${endpoint}" MOCK_FAIL_CODE='503 Service Unavailable' run_run octo-org/demo-repo true
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"::error::Feature read '"*"HTTP 503"* ]]
     [ ! -s "${GITHUB_STEP_SUMMARY}" ]
   done
+}
+
+@test "run step fails when a read exits non-zero despite HTTP 200" {
+  write_feature_mock
+  for endpoint in default_branch secret_scanning_push_protection branches/main/protection private-vulnerability-reporting vulnerability-alerts automated-security-fixes code-scanning/default-setup; do
+    : > "${GITHUB_STEP_SUMMARY}"
+    MOCK_FAIL_ENDPOINT="${endpoint}" MOCK_FAIL_CODE='200 OK' MOCK_FAIL_RC=1 run_run octo-org/demo-repo true
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"::error::Feature read '"*"HTTP 200 with gh exit code 1"* ]]
+    [ ! -s "${GITHUB_STEP_SUMMARY}" ]
+  done
+}
+
+@test "run step fails when the repository metadata reads return 404" {
+  write_feature_mock
+  MOCK_FAIL_ENDPOINT=secret_scanning_push_protection MOCK_FAIL_CODE='404 Not Found' run_run octo-org/demo-repo true
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"Feature read 'repo-push-protection'"*"HTTP 404"* ]]
+}
+
+@test "run step requires branch protection to be read for the real default branch" {
+  write_feature_mock
+
+  MOCK_DEFAULT_BRANCH=trunk run_run octo-org/demo-repo true
+  [ "${status}" -eq 0 ]
+
+  : > "${GITHUB_STEP_SUMMARY}"
+  MOCK_DEFAULT_BRANCH=trunk MOCK_SECURE_BRANCH=main run_run octo-org/demo-repo true
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"checked branch protection at 'repos/octo-org/demo-repo/branches/main/protection' instead of 'repos/octo-org/demo-repo/branches/trunk/protection'"* ]]
+  [ ! -s "${GITHUB_STEP_SUMMARY}" ]
 }
 
 @test "run step treats a 404 as confirmed disabled only for endpoints where 404 means disabled" {

@@ -85,11 +85,16 @@ jobs:
             exit 1
           fi
 
-          # gh secure maps any API error on its feature reads to "not enabled". Record the HTTP
-          # status of the extension's own reads through a gh shim and fail on anything not
-          # documented as a valid state for that endpoint (GitHub REST docs):
-          #   branch protection, vulnerability alerts, Dependabot security updates: 2xx or 404 (disabled)
-          #   private vulnerability reporting, CodeQL default setup: 2xx only (disabled is a 200 body; 404 is unknown)
+          # gh secure maps any API error on its status reads to "not enabled" or a default. Record the
+          # HTTP status and gh exit code of every read that feeds a reported feature state through a
+          # gh shim, and fail on anything not documented as a valid state for that endpoint (GitHub
+          # REST docs). gh exits 0 on 2xx and 1 on an HTTP error, so each accepted result is a
+          # "<status> <exit code>" pair: a 2xx with a non-zero exit (e.g. malformed JSON for --jq) fails.
+          #   repository default branch lookup, push protection read (repository metadata),
+          #   private vulnerability reporting, CodeQL default setup: 2xx with exit 0 only
+          #   branch protection, vulnerability alerts, Dependabot security updates: 2xx with exit 0, or 404 with exit 1 (disabled)
+          # Branch protection must also be read for the real default branch found by the preflight.
+          # The extension's rulesets read only adds an informational line and feeds no feature state.
           shim_dir="$(mktemp -d)"
           trap 'rm -rf "${shim_dir}"' EXIT
           calls_file="${shim_dir}/calls"
@@ -105,12 +110,19 @@ jobs:
             repos/*/vulnerability-alerts) key=vulnerability-alerts ;;
             repos/*/automated-security-fixes) key=automated-security-fixes ;;
             repos/*/code-scanning/default-setup) key=code-scanning-default-setup ;;
+            "repos/${TARGET_REPO}")
+              case "$*" in
+                *default_branch*) key=repo-default-branch ;;
+                *secret_scanning_push_protection*) key=repo-push-protection ;;
+                *) key=repo-metadata-unrecognized ;;
+              esac ;;
             *) exec "${REAL_GH}" "$@" ;;
           esac
           debug_file="$(mktemp)"
           rc=0
           GH_DEBUG=api "${REAL_GH}" "$@" 2> "${debug_file}" || rc=$?
-          printf '%s %s\n' "${key}" "$(awk '/^< HTTP\// { code = $3 } END { print code }' "${debug_file}")" >> "${CALLS_FILE}"
+          code="$(awk '/^< HTTP\// { code = $3 } END { print code }' "${debug_file}")"
+          printf '%s %s %s %s\n' "${key}" "${code:-none}" "${rc}" "${2}" >> "${CALLS_FILE}"
           rm -f "${debug_file}"
           exit "${rc}"
           SHIM
@@ -122,26 +134,41 @@ jobs:
           status=$?
           set -e
 
+          if grep -q '^repo-metadata-unrecognized ' "${calls_file}"; then
+            echo "::error::gh secure status made an unrecognized repository metadata read for '${TARGET_REPO}'; its result cannot be trusted."
+            exit 1
+          fi
+
           for spec in \
-            'branch-protection=^(2[0-9]{2}|404)$' \
-            'private-vulnerability-reporting=^2[0-9]{2}$' \
-            'vulnerability-alerts=^(2[0-9]{2}|404)$' \
-            'automated-security-fixes=^(2[0-9]{2}|404)$' \
-            'code-scanning-default-setup=^2[0-9]{2}$'; do
+            'repo-default-branch=^2[0-9]{2} 0$' \
+            'repo-push-protection=^2[0-9]{2} 0$' \
+            'branch-protection=^(2[0-9]{2} 0|404 1)$' \
+            'private-vulnerability-reporting=^2[0-9]{2} 0$' \
+            'vulnerability-alerts=^(2[0-9]{2} 0|404 1)$' \
+            'automated-security-fixes=^(2[0-9]{2} 0|404 1)$' \
+            'code-scanning-default-setup=^2[0-9]{2} 0$'; do
             key="${spec%%=*}"
             allowed="${spec#*=}"
-            codes="$(awk -v key="${key}" '$1 == key { print ($2 == "" ? "none" : $2) }' "${calls_file}")"
+            codes="$(awk -v key="${key}" '$1 == key { print $2 " " $3 }' "${calls_file}")"
             if [[ -z "${codes}" ]]; then
               echo "::error::gh secure status did not read '${key}' for '${TARGET_REPO}'; its result cannot be trusted."
               exit 1
             fi
             while read -r code; do
               if [[ ! "${code}" =~ ${allowed} ]]; then
-                echo "::error::Feature read '${key}' for '${TARGET_REPO}' returned HTTP ${code} (accepted: ${allowed}); gh secure status would report it as not enabled instead of failing."
+                echo "::error::Feature read '${key}' for '${TARGET_REPO}' returned HTTP ${code% *} with gh exit code ${code#* } (accepted: ${allowed}); gh secure status would report it as not enabled instead of failing."
                 exit 1
               fi
             done <<< "${codes}"
           done
+
+          expected_path="repos/${TARGET_REPO}/branches/${default_branch}/protection"
+          while read -r path; do
+            if [[ "${path}" != "${expected_path}" ]]; then
+              echo "::error::gh secure status checked branch protection at '${path}' instead of '${expected_path}' (the repository default branch); its result cannot be trusted."
+              exit 1
+            fi
+          done < <(awk '$1 == "branch-protection" { print $4 }' "${calls_file}")
 
           {
             echo "## GitHub repository security (\`gh secure\`)"
