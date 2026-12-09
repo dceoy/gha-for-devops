@@ -4,296 +4,297 @@
 version: 'v0.0.3'
 workflows:
     '.github/workflows/agent-skills-package.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
-        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/download-artifact@v8.0.2'
+        - 'actions/upload-artifact@v7.0.2'
     '.github/workflows/ai-agents.yml': []
     '.github/workflows/ansible-lint.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
-        - 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-python@v7.1.0'
+        - 'astral-sh/setup-uv@v10.4.0'
     '.github/workflows/aws-cloudformation-lint.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
-        - 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d'
-        - 'bridgecrewio/checkov-action@b782b35c8411ff565b881fba67ceebdb426d7dc4'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-python@v7.1.0'
+        - 'astral-sh/setup-uv@v10.4.0'
+        - 'bridgecrewio/checkov-action@v12.3147.0'
     '.github/workflows/aws-codebuild-run.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'aws-actions/aws-codebuild-run-build@7e46c3fa1c1f217e26a73712796b1f78938b534b'
-        - 'aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5'
+        - 'actions/checkout@v7.0.1'
+        - 'aws-actions/aws-codebuild-run-build@v1.0.19'
+        - 'aws-actions/configure-aws-credentials@v6.3.1'
     '.github/workflows/aws-parameter-store-update.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5'
+        - 'actions/checkout@v7.0.1'
+        - 'aws-actions/configure-aws-credentials@v6.3.1'
     '.github/workflows/bats-test.yml':
-        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d'
-        - 'bats-core/bats-action@3566550e0f594451ac0f58fcbfdeca93aa29a45e'
-        - 'pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1'
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'astral-sh/setup-uv@v10.4.0'
+        - 'bats-core/bats-action@4.1.0'
+        - 'pnpm/setup@v3.2.0'
     '.github/workflows/ci.yml':
-        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
-        - 'bats-core/bats-action@3566550e0f594451ac0f58fcbfdeca93aa29a45e'
-        - 'jdx/mise-action@3277a0f272901982804abc53abd93520db809be4'
-        - 'pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1'
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-go@v7.1.0'
+        - 'bats-core/bats-action@4.1.0'
+        - 'jdx/mise-action@v5.4.0'
+        - 'pnpm/setup@v3.2.0'
     '.github/workflows/claude-code-bot.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c'
-        - 'aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5'
+        - 'actions/checkout@v7.0.1'
+        - 'anthropics/claude-code-action@v1.0.290'
+        - 'aws-actions/configure-aws-credentials@v6.3.1'
     '.github/workflows/claude-code-review.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c'
-        - 'aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5'
+        - 'actions/checkout@v7.0.1'
+        - 'anthropics/claude-code-action@v1.0.290'
+        - 'aws-actions/configure-aws-credentials@v6.3.1'
     '.github/workflows/container-security.yml':
-        - 'docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550'
-        - 'sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab'
+        - 'docker/login-action@v4.8.0'
+        - 'sigstore/cosign-installer@v4.1.4'
     '.github/workflows/dep-scan.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
     '.github/workflows/dependabot-auto-merge.yml':
-        - 'dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98'
+        - 'dependabot/fetch-metadata@v3.1.0'
     '.github/workflows/docker-build-and-push.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc'
-        - 'docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550'
-        - 'docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302'
-        - 'docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069'
-        - 'docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1'
-        - 'sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'docker/build-push-action@v7.4.0'
+        - 'docker/login-action@v4.8.0'
+        - 'docker/metadata-action@v6.2.0'
+        - 'docker/setup-buildx-action@v4.4.1'
+        - 'docker/setup-qemu-action@v4.4.0'
+        - 'sigstore/cosign-installer@v4.1.4'
     '.github/workflows/docker-build-with-multi-targets.yml':
-        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
-        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+        - 'actions/download-artifact@v8.0.2'
+        - 'actions/upload-artifact@v7.0.2'
     '.github/workflows/docker-buildx-bake.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e'
-        - 'docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550'
-        - 'docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069'
-        - 'docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'docker/bake-action@v7.5.0'
+        - 'docker/login-action@v4.8.0'
+        - 'docker/setup-buildx-action@v4.4.1'
+        - 'docker/setup-qemu-action@v4.4.0'
     '.github/workflows/docker-lint-and-scan.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387'
+        - 'actions/checkout@v7.0.1'
+        - 'hadolint/hadolint-action@v3.5.0'
     '.github/workflows/docker-pull-from-aws.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783'
-        - 'aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'aws-actions/amazon-ecr-login@v2.2.0'
+        - 'aws-actions/configure-aws-credentials@v6.3.1'
     '.github/workflows/docker-save-and-terraform-deploy-to-aws.yml': []
     '.github/workflows/gcloud-infra-manager-deployments.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093'
-        - 'google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db'
+        - 'actions/checkout@v7.0.1'
+        - 'google-github-actions/auth@v3.0.0'
+        - 'google-github-actions/setup-gcloud@v3.0.1'
     '.github/workflows/git-secret-scan.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/github-action-release-pins.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1'
+        - 'actions/checkout@v7.0.1'
+        - 'peter-evans/create-pull-request@v8.1.3'
     '.github/workflows/github-actions-lint-and-scan.yml':
-        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
-        - 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d'
-        - 'zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1'
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-python@v7.1.0'
+        - 'astral-sh/setup-uv@v10.4.0'
+        - 'zizmorcore/zizmor-action@v0.9.2'
     '.github/workflows/github-codeql-analysis.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
-        - 'github/codeql-action@915412ff23e8b7659517e607487dbeae018f2934'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-go@v7.1.0'
+        - 'github/codeql-action@v4.39.5'
     '.github/workflows/github-major-version-tag.yml': []
     '.github/workflows/github-pages-deploy.yml':
-        - 'actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346'
+        - 'actions/deploy-pages@v5.0.1'
     '.github/workflows/github-pr-branch-aggregation.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/github-release.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/checkout@v7.0.1'
+    '.github/workflows/github-repo-secure.yml': []
     '.github/workflows/go-package-lint-and-scan.yml':
-        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
-        - 'github/codeql-action@915412ff23e8b7659517e607487dbeae018f2934'
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-go@v7.1.0'
+        - 'github/codeql-action@v4.39.5'
     '.github/workflows/go-package-release-on-github.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
-        - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
-        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/download-artifact@v8.0.2'
+        - 'actions/setup-go@v7.1.0'
+        - 'actions/upload-artifact@v7.0.2'
     '.github/workflows/go-package-test.yml':
-        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
-        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-go@v7.1.0'
+        - 'actions/upload-artifact@v7.0.2'
     '.github/workflows/html-lint-and-scan.yml':
-        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
-        - 'pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115'
-        - 'pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1'
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-node@v7.1.0'
+        - 'pnpm/action-setup@v6.1.1'
+        - 'pnpm/setup@v3.2.0'
     '.github/workflows/hugo-deploy-to-gh-pages.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d'
-        - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
-        - 'actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9'
-        - 'peaceiris/actions-hugo@d1c81a15d4e6dca7086a17b9c2565cb70fd576bf'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/configure-pages@v6.0.0'
+        - 'actions/setup-go@v7.1.0'
+        - 'actions/upload-pages-artifact@v5.0.0'
+        - 'peaceiris/actions-hugo@v3.3.0'
     '.github/workflows/joern-scan.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/json-lint.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/json-schema-validation.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1'
+        - 'actions/checkout@v7.0.1'
+        - 'pnpm/setup@v3.2.0'
     '.github/workflows/maintenance.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
-        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'bats-core/bats-action@3566550e0f594451ac0f58fcbfdeca93aa29a45e'
-        - 'github/codeql-action@915412ff23e8b7659517e607487dbeae018f2934'
-        - 'jdx/mise-action@3277a0f272901982804abc53abd93520db809be4'
-        - 'ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-go@v7.1.0'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'bats-core/bats-action@4.1.0'
+        - 'github/codeql-action@v4.39.5'
+        - 'jdx/mise-action@v5.4.0'
+        - 'ossf/scorecard-action@v2.6.0'
     '.github/workflows/markdown-format-and-pr.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'jdx/mise-action@3277a0f272901982804abc53abd93520db809be4'
-        - 'peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1'
-        - 'pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1'
+        - 'actions/checkout@v7.0.1'
+        - 'jdx/mise-action@v5.4.0'
+        - 'peter-evans/create-pull-request@v8.1.3'
+        - 'pnpm/setup@v3.2.0'
     '.github/workflows/markdown-lint.yml':
-        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1'
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'pnpm/setup@v3.2.0'
     '.github/workflows/python-package-format-and-pr.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
-        - 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d'
-        - 'peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-python@v7.1.0'
+        - 'astral-sh/setup-uv@v10.4.0'
+        - 'peter-evans/create-pull-request@v8.1.3'
     '.github/workflows/python-package-lint-and-scan.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
-        - 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-python@v7.1.0'
+        - 'astral-sh/setup-uv@v10.4.0'
     '.github/workflows/python-package-mkdocs-gh-deploy.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
-        - 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d'
-        - 'peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-python@v7.1.0'
+        - 'astral-sh/setup-uv@v10.4.0'
+        - 'peaceiris/actions-gh-pages@v4.1.0'
     '.github/workflows/python-package-release-on-pypi-and-github.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
-        - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
-        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d'
-        - 'pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086'
-        - 'sigstore/gh-action-sigstore-python@790bc6befb9d733738f18d8f895854b453640ec9'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/download-artifact@v8.0.2'
+        - 'actions/setup-python@v7.1.0'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'astral-sh/setup-uv@v10.4.0'
+        - 'pypa/gh-action-pypi-publish@v1.14.3'
+        - 'sigstore/gh-action-sigstore-python@v3.5.0'
     '.github/workflows/python-package-test.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
-        - 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-python@v7.1.0'
+        - 'astral-sh/setup-uv@v10.4.0'
     '.github/workflows/python-pyinstaller.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
-        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-python@v7.1.0'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'astral-sh/setup-uv@v10.4.0'
     '.github/workflows/r-package-format-and-pr.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1'
-        - 'r-lib/actions@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05'
+        - 'actions/checkout@v7.0.1'
+        - 'peter-evans/create-pull-request@v8.1.3'
+        - 'r-lib/actions@v2.14.0'
     '.github/workflows/r-package-lint.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'r-lib/actions@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05'
+        - 'actions/checkout@v7.0.1'
+        - 'r-lib/actions@v2.14.0'
     '.github/workflows/renovate.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5'
+        - 'actions/checkout@v7.0.1'
+        - 'renovatebot/github-action@v48.0.1'
     '.github/workflows/scorecard-assessment.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'ossf/scorecard-action@v2.6.0'
     '.github/workflows/security-audit.yml': []
     '.github/workflows/security-pr.yml': []
     '.github/workflows/shell-lint.yml':
-        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/source-security-scan.yml':
-        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
-        - 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d'
-        - 'bridgecrewio/checkov-action@b782b35c8411ff565b881fba67ceebdb426d7dc4'
-        - 'jdx/mise-action@3277a0f272901982804abc53abd93520db809be4'
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-go@v7.1.0'
+        - 'astral-sh/setup-uv@v10.4.0'
+        - 'bridgecrewio/checkov-action@v12.3147.0'
+        - 'jdx/mise-action@v5.4.0'
     '.github/workflows/syft-grype-scan.yml':
-        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
-        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550'
-        - 'jdx/mise-action@3277a0f272901982804abc53abd93520db809be4'
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/download-artifact@v8.0.2'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'docker/login-action@v4.8.0'
+        - 'jdx/mise-action@v5.4.0'
     '.github/workflows/terraform-deploy-to-aws.yml':
-        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
-        - 'aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5'
-        - 'dceoy/setup-terragrunt@06beff886a867a93a2db8af2ae93421e725a614d'
-        - 'docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302'
-        - 'docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069'
-        - 'docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1'
-        - 'hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e'
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/download-artifact@v8.0.2'
+        - 'aws-actions/configure-aws-credentials@v6.3.1'
+        - 'dceoy/setup-terragrunt@v2.0.1'
+        - 'docker/metadata-action@v6.2.0'
+        - 'docker/setup-buildx-action@v4.4.1'
+        - 'docker/setup-qemu-action@v4.4.0'
+        - 'hashicorp/setup-terraform@v4.0.1'
     '.github/workflows/terraform-format-and-pr.yml':
-        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'dceoy/setup-terragrunt@06beff886a867a93a2db8af2ae93421e725a614d'
-        - 'hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e'
-        - 'peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1'
-        - 'terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337'
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'dceoy/setup-terragrunt@v2.0.1'
+        - 'hashicorp/setup-terraform@v4.0.1'
+        - 'peter-evans/create-pull-request@v8.1.3'
+        - 'terraform-linters/setup-tflint@v6.3.2'
     '.github/workflows/terraform-lint-and-scan.yml':
-        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'dceoy/setup-terragrunt@06beff886a867a93a2db8af2ae93421e725a614d'
-        - 'hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e'
-        - 'terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337'
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'dceoy/setup-terragrunt@v2.0.1'
+        - 'hashicorp/setup-terraform@v4.0.1'
+        - 'terraform-linters/setup-tflint@v6.3.2'
     '.github/workflows/terraform-lock-files-upgrade.yml':
-        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'dceoy/setup-terragrunt@06beff886a867a93a2db8af2ae93421e725a614d'
-        - 'endbug/add-and-commit@cc9c08ba6c8df3b93a8f2db63e89b98368ae2ae8'
-        - 'hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e'
-        - 'peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1'
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'dceoy/setup-terragrunt@v2.0.1'
+        - 'endbug/add-and-commit@v11.1.1'
+        - 'hashicorp/setup-terraform@v4.0.1'
+        - 'peter-evans/create-pull-request@v8.1.3'
     '.github/workflows/terragrunt-aws-switch-resources.yml':
-        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5'
-        - 'dceoy/setup-terragrunt@06beff886a867a93a2db8af2ae93421e725a614d'
-        - 'hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e'
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'aws-actions/configure-aws-credentials@v6.3.1'
+        - 'dceoy/setup-terragrunt@v2.0.1'
+        - 'hashicorp/setup-terraform@v4.0.1'
     '.github/workflows/toml-lint.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/trivy-scan.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
-        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25'
-        - 'docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/download-artifact@v8.0.2'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'aquasecurity/trivy-action@v0.36.0'
+        - 'docker/login-action@v4.8.0'
     '.github/workflows/typescript-package-format-and-pr.yml':
-        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
-        - 'peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1'
-        - 'pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115'
-        - 'pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1'
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-node@v7.1.0'
+        - 'peter-evans/create-pull-request@v8.1.3'
+        - 'pnpm/action-setup@v6.1.1'
+        - 'pnpm/setup@v3.2.0'
     '.github/workflows/typescript-package-lint-and-scan.yml':
-        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
-        - 'pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115'
-        - 'pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1'
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-node@v7.1.0'
+        - 'pnpm/action-setup@v6.1.1'
+        - 'pnpm/setup@v3.2.0'
     '.github/workflows/typescript-package-script.yml':
-        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
-        - 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d'
-        - 'pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115'
-        - 'pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1'
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-node@v7.1.0'
+        - 'astral-sh/setup-uv@v10.4.0'
+        - 'pnpm/action-setup@v6.1.1'
+        - 'pnpm/setup@v3.2.0'
     '.github/workflows/web-api-monitoring-with-slack.yml':
-        - 'slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa'
+        - 'slackapi/slack-github-action@v4.1.0'
     '.github/workflows/web-dast-scan.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
     '.github/workflows/yaml-lint.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d'
+        - 'actions/checkout@v7.0.1'
+        - 'astral-sh/setup-uv@v10.4.0'
 dependencies:
     'actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae':
         ref: 'v5.0.5'
@@ -310,49 +311,54 @@ dependencies:
         commit: 'sha1-9255dc7a253b0ccc959486e2bca901246202afeb'
         owner_id: 44036562
         repo_id: 215566462
-    'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1':
-        ref: 'v7.0.1'
-        commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
+    'actions/cache@v6.1.0':
+        ref: 'v6.1.0'
+        commit: 'sha1-55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         owner_id: 44036562
-        repo_id: 197814629
+        repo_id: 215566462
     'actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8':
         ref: 'v6.0.1'
         commit: 'sha1-8e8c483db84b4bee98b60c0593521ed34d9990e8'
         owner_id: 44036562
         repo_id: 197814629
-    'actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d':
+    'actions/checkout@v7.0.1':
+        ref: 'v7.0.1'
+        commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
+        owner_id: 44036562
+        repo_id: 197814629
+    'actions/configure-pages@v6.0.0':
         ref: 'v6.0.0'
         commit: 'sha1-45bfe0192ca1faeb007ade9deae92b16b8254a0d'
         owner_id: 44036562
         repo_id: 513659658
-    'actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346':
+    'actions/deploy-pages@v5.0.1':
         ref: 'v5.0.1'
         commit: 'sha1-368f82528645a54fb793d4d04e342629a3f51346'
         owner_id: 44036562
         repo_id: 438112499
-    'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333':
+    'actions/download-artifact@v8.0.2':
         ref: 'v8.0.2'
         commit: 'sha1-9000827ccba6bdab643e8b6fd33ac0654aef8333'
         owner_id: 44036562
         repo_id: 192626254
-    'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5':
+    'actions/setup-go@v7.1.0':
         ref: 'v7.1.0'
         commit: 'sha1-d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
         owner_id: 44036562
         repo_id: 192624594
-    'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1':
+    'actions/setup-node@v7.1.0':
         ref: 'v7.1.0'
         commit: 'sha1-949feb2413d6458794dcd2491c4babbbce0c15c1'
         owner_id: 44036562
         repo_id: 189476904
-    'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0':
-        ref: 'v7.1.0'
-        commit: 'sha1-6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
-        owner_id: 44036562
-        repo_id: 192625525
     'actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405':
         ref: 'v6.2.0'
         commit: 'sha1-a309ff8b426b58ec0e2a45f0f869d46889d02405'
+        owner_id: 44036562
+        repo_id: 192625525
+    'actions/setup-python@v7.1.0':
+        ref: 'v7.1.0'
+        commit: 'sha1-6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
         owner_id: 44036562
         repo_id: 192625525
     'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a':
@@ -365,19 +371,19 @@ dependencies:
         commit: 'sha1-bbbca2ddaa5d8feaa63e36b76fdaad77386f024f'
         owner_id: 44036562
         repo_id: 192625955
-    'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9':
+    'actions/upload-artifact@v7.0.2':
         ref: 'v7.0.2'
         commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         owner_id: 44036562
         repo_id: 192625955
-    'actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9':
+    'actions/upload-pages-artifact@v5.0.0':
         ref: 'v5.0.0'
         commit: 'sha1-fc324d3547104276b827a68afc52ff2a11cc49c9'
         owner_id: 44036562
         repo_id: 496012378
         uses:
             - 'actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f'
-    'anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c':
+    'anthropics/claude-code-action@v1.0.290':
         ref: 'v1.0.290'
         commit: 'sha1-4411a9e9b0283becf4b924f7bce360fd7756c78c'
         owner_id: 76263028
@@ -392,7 +398,7 @@ dependencies:
         uses:
             - 'actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb'
             - 'actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8'
-    'aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25':
+    'aquasecurity/trivy-action@v0.36.0':
         ref: 'v0.36.0'
         commit: 'sha1-ed142fd0673e97e23eac54620cfb913e5ce36c25'
         owner_id: 12783832
@@ -400,79 +406,79 @@ dependencies:
         uses:
             - 'actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae'
             - 'aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514'
-    'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d':
+    'astral-sh/setup-uv@v10.4.0':
         ref: 'v10.4.0'
         commit: 'sha1-1db35dd8eee11c5894872e0b383ae6c406cf738d'
         owner_id: 115962839
         repo_id: 846733598
-    'aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783':
+    'aws-actions/amazon-ecr-login@v2.2.0':
         ref: 'v2.2.0'
         commit: 'sha1-7290e214a610b32bc0eef81748948b6d466a8783'
         owner_id: 57468012
         repo_id: 220389860
-    'aws-actions/aws-codebuild-run-build@7e46c3fa1c1f217e26a73712796b1f78938b534b':
+    'aws-actions/aws-codebuild-run-build@v1.0.19':
         ref: 'v1.0.19'
         commit: 'sha1-7e46c3fa1c1f217e26a73712796b1f78938b534b'
         owner_id: 57468012
         repo_id: 232921110
-    'aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5':
+    'aws-actions/configure-aws-credentials@v6.3.1':
         ref: 'v6.3.1'
         commit: 'sha1-45666896f5d8e0f10ae255413f3a4cdd03bdc8f5'
         owner_id: 57468012
         repo_id: 220391287
-    'bats-core/bats-action@3566550e0f594451ac0f58fcbfdeca93aa29a45e':
+    'bats-core/bats-action@4.1.0':
         ref: '4.1.0'
         commit: 'sha1-3566550e0f594451ac0f58fcbfdeca93aa29a45e'
         owner_id: 32112113
         repo_id: 735298439
         uses:
             - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-    'bridgecrewio/checkov-action@b782b35c8411ff565b881fba67ceebdb426d7dc4':
+    'bridgecrewio/checkov-action@v12.3147.0':
         ref: 'v12.3147.0'
         commit: 'sha1-b782b35c8411ff565b881fba67ceebdb426d7dc4'
         owner_id: 48174253
         repo_id: 256738016
-    'dceoy/setup-terragrunt@06beff886a867a93a2db8af2ae93421e725a614d':
+    'dceoy/setup-terragrunt@v2.0.1':
         ref: 'v2.0.1'
         commit: 'sha1-06beff886a867a93a2db8af2ae93421e725a614d'
         owner_id: 1938249
         repo_id: 914904274
-    'dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98':
+    'dependabot/fetch-metadata@v3.1.0':
         ref: 'v3.1.0'
         commit: 'sha1-25dd0e34f4fe68f24cc83900b1fe3fe149efef98'
         owner_id: 27347476
         repo_id: 371068214
-    'docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e':
+    'docker/bake-action@v7.5.0':
         ref: 'v7.5.0'
         commit: 'sha1-59cb1203cd42bcefd40a1b6d73b589e48c86040e'
         owner_id: 5429470
         repo_id: 301684204
-    'docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc':
+    'docker/build-push-action@v7.4.0':
         ref: 'v7.4.0'
         commit: 'sha1-c3c9e263c25d99ce0380d002d59b67737d91b0dc'
         owner_id: 5429470
         repo_id: 241092383
-    'docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550':
+    'docker/login-action@v4.8.0':
         ref: 'v4.8.0'
         commit: 'sha1-8aa5831fb8d48d8f76594c7ddde61ae58019f550'
         owner_id: 5429470
         repo_id: 287743349
-    'docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302':
+    'docker/metadata-action@v6.2.0':
         ref: 'v6.2.0'
         commit: 'sha1-dc802804100637a589fabce1cb79ff13a1411302'
         owner_id: 5429470
         repo_id: 306769011
-    'docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069':
+    'docker/setup-buildx-action@v4.4.1':
         ref: 'v4.4.1'
         commit: 'sha1-f87e5991a6d7451dcb8d9637bfbc97413f497069'
         owner_id: 5429470
         repo_id: 288485773
-    'docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1':
+    'docker/setup-qemu-action@v4.4.0':
         ref: 'v4.4.0'
         commit: 'sha1-99012661954931238ded8c8b007157a8430204e1'
         owner_id: 5429470
         repo_id: 288487894
-    'endbug/add-and-commit@cc9c08ba6c8df3b93a8f2db63e89b98368ae2ae8':
+    'endbug/add-and-commit@v11.1.1':
         ref: 'v11.1.1'
         commit: 'sha1-cc9c08ba6c8df3b93a8f2db63e89b98368ae2ae8'
         owner_id: 26386270
@@ -482,37 +488,37 @@ dependencies:
         commit: 'sha1-33d7b85da1a04171e211befe2c739303b9a4c066'
         owner_id: 9919
         repo_id: 259445878
-    'github/codeql-action@915412ff23e8b7659517e607487dbeae018f2934':
+    'github/codeql-action@v4.39.5':
         ref: 'v4.39.5'
         commit: 'sha1-915412ff23e8b7659517e607487dbeae018f2934'
         owner_id: 9919
         repo_id: 259445878
-    'google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093':
+    'google-github-actions/auth@v3.0.0':
         ref: 'v3.0.0'
         commit: 'sha1-7c6bc770dae815cd3e89ee6cdf493a5fab2cc093'
         owner_id: 71461757
         repo_id: 407242578
-    'google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db':
+    'google-github-actions/setup-gcloud@v3.0.1':
         ref: 'v3.0.1'
         commit: 'sha1-aa5489c8933f4cc7a4f7d45035b3b1440c9c10db'
         owner_id: 71461757
         repo_id: 219865964
-    'hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387':
+    'hadolint/hadolint-action@v3.5.0':
         ref: 'v3.5.0'
         commit: 'sha1-06be81baf89a55ffd0e24b8f04a4185738dd3387'
         owner_id: 34047791
         repo_id: 212438777
-    'hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e':
+    'hashicorp/setup-terraform@v4.0.1':
         ref: 'v4.0.1'
         commit: 'sha1-dfe3c3f87815947d99a8997f908cb6525fc44e9e'
         owner_id: 761456
         repo_id: 258271226
-    'jdx/mise-action@3277a0f272901982804abc53abd93520db809be4':
+    'jdx/mise-action@v5.4.0':
         ref: 'v5.4.0'
         commit: 'sha1-3277a0f272901982804abc53abd93520db809be4'
         owner_id: 216188
         repo_id: 738284564
-    'ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5':
+    'ossf/scorecard-action@v2.6.0':
         ref: 'v2.6.0'
         commit: 'sha1-23f22cd43608bae7a1f1fa2603d7314dee9538a5'
         owner_id: 67707773
@@ -522,32 +528,32 @@ dependencies:
         commit: 'sha1-0c5077e51419868618aeaa5fe8019c62421857d6'
         owner_id: 108928776
         repo_id: 512644635
-    'peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453':
+    'peaceiris/actions-gh-pages@v4.1.0':
         ref: 'v4.1.0'
         commit: 'sha1-84c30a85c19949d7eee79c4ff27748b70285e453'
         owner_id: 30958501
         repo_id: 187915200
-    'peaceiris/actions-hugo@d1c81a15d4e6dca7086a17b9c2565cb70fd576bf':
+    'peaceiris/actions-hugo@v3.3.0':
         ref: 'v3.3.0'
         commit: 'sha1-d1c81a15d4e6dca7086a17b9c2565cb70fd576bf'
         owner_id: 30958501
         repo_id: 187902720
-    'peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1':
+    'peter-evans/create-pull-request@v8.1.3':
         ref: 'v8.1.3'
         commit: 'sha1-3ffccacd46053766916f087ce41d627c0b8cf2d1'
         owner_id: 18365890
         repo_id: 197176365
-    'pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115':
+    'pnpm/action-setup@v6.1.1':
         ref: 'v6.1.1'
         commit: 'sha1-73e46992e05b19abd31f2f3c20e0e7370d762115'
         owner_id: 21320719
         repo_id: 262289747
-    'pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1':
+    'pnpm/setup@v3.2.0':
         ref: 'v3.2.0'
         commit: 'sha1-731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1'
         owner_id: 21320719
         repo_id: 1235693694
-    'pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086':
+    'pypa/gh-action-pypi-publish@v1.14.3':
         ref: 'v1.14.3'
         commit: 'sha1-7245906fb61fa33a13554f9d5fb856fe61758086'
         owner_id: 647025
@@ -564,7 +570,7 @@ dependencies:
         commit: 'sha1-9f58233a78a2a9fd874714be10f8bba627233339'
         owner_id: 22618716
         repo_id: 214215524
-    'r-lib/actions@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05':
+    'r-lib/actions@v2.14.0':
         ref: 'v2.14.0'
         commit: 'sha1-f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05'
         owner_id: 22618716
@@ -573,17 +579,17 @@ dependencies:
             - 'actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae'
             - 'quarto-dev/quarto-actions@8a96df13519ee81fd526f2dfca5962811136661b'
             - 'r-lib/actions@9f58233a78a2a9fd874714be10f8bba627233339'
-    'renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5':
+    'renovatebot/github-action@v48.0.1':
         ref: 'v48.0.1'
         commit: 'sha1-6ade2f452bcca36cb9f578a9ca21cb1f16894fa5'
         owner_id: 38656520
         repo_id: 252754603
-    'sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab':
+    'sigstore/cosign-installer@v4.1.4':
         ref: 'v4.1.4'
         commit: 'sha1-881c63bd87e38389154debd8331404ce7ca8a3ab'
         owner_id: 71096353
         repo_id: 351211695
-    'sigstore/gh-action-sigstore-python@790bc6befb9d733738f18d8f895854b453640ec9':
+    'sigstore/gh-action-sigstore-python@v3.5.0':
         ref: 'v3.5.0'
         commit: 'sha1-790bc6befb9d733738f18d8f895854b453640ec9'
         owner_id: 71096353
@@ -591,7 +597,7 @@ dependencies:
         uses:
             - 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
             - 'softprops/action-gh-release@3d0d9888cb7fd7b750713d6e236d1fcb99157228'
-    'slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa':
+    'slackapi/slack-github-action@v4.1.0':
         ref: 'v4.1.0'
         commit: 'sha1-0bc3581177d9a0f8d555e07689384b376528e8fa'
         owner_id: 6962987
@@ -601,12 +607,12 @@ dependencies:
         commit: 'sha1-3d0d9888cb7fd7b750713d6e236d1fcb99157228'
         owner_id: 2242
         repo_id: 204253808
-    'terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337':
+    'terraform-linters/setup-tflint@v6.3.2':
         ref: 'v6.3.2'
         commit: 'sha1-6ffdbaa3be476b3431f7275c26966ef32ff60337'
         owner_id: 54197850
         repo_id: 281705852
-    'zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1':
+    'zizmorcore/zizmor-action@v0.9.2':
         ref: 'v0.9.2'
         commit: 'sha1-1b4550e929643b8b26a62303c6bd64814271a4f1'
         owner_id: 210636713

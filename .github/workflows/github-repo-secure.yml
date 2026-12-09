@@ -148,7 +148,7 @@ jobs:
           } >> "${GITHUB_OUTPUT}"
       - name: Install gh-secure extension
         env:
-          GH_TOKEN: ${{ secrets.GH_TOKEN || github.token }}
+          GH_TOKEN: ${{ github.token }}
           GH_SECURE_REF: ${{ inputs.gh-secure-ref }}
           XDG_DATA_HOME: ${{ runner.temp }}/gh-data
         run: |

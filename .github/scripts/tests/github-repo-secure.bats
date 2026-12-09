@@ -40,6 +40,7 @@ run_validate() {
   yq -r '.on.workflow_call.inputs."gh-secure-ref".default' "${WORKFLOW}" \
     | grep -Eq '^[0-9a-f]{40}$'
   [ "$(yq -r '.on.workflow_call.secrets.GH_TOKEN.required' "${WORKFLOW}")" = false ]
+  [ "$(yq -r '.jobs."github-repo-secure".steps[] | select(.name == "Install gh-secure extension") | .env.GH_TOKEN' "${WORKFLOW}")" = "\${{ github.token }}" ]
 }
 
 @test "validate accepts default dry-run, apply, and status inputs" {
