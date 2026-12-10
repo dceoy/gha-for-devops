@@ -66,10 +66,13 @@ write_feature_mock() {
   # run-step shim) like the real extension: the default-branch and push-protection repository metadata reads plus the
   # five feature reads. The read whose command line contains MOCK_FAIL_ENDPOINT returns HTTP MOCK_FAIL_CODE; with a
   # 2xx code, MOCK_FAIL_RC makes gh exit non-zero anyway (e.g. malformed JSON for --jq). MOCK_DEFAULT_BRANCH is the real
-  # default branch and MOCK_SECURE_BRANCH forces the branch the extension checks.
+  # default branch and MOCK_SECURE_BRANCH forces the branch the extension checks. MOCK_TOKEN_PERMS_JSON is the JSON
+  # response body of the workflow permissions read (filtered with jq when --jq is passed); MOCK_TOKEN_PERMS_RAW
+  # overrides the raw stdout. When MOCK_API_LOG is set, each `gh api` invocation is appended to it.
   cat > "${MOCK_BIN}/gh" << 'EOF2'
 #!/usr/bin/env bash
 if [[ "${1:-}" == "api" ]]; then
+  [[ -n "${MOCK_API_LOG:-}" ]] && printf '%s\n' "$*" >> "${MOCK_API_LOG}"
   if [[ -z "${GH_DEBUG:-}" && "${2:-}" =~ ^repos/[^/]+/[^/]+$ ]]; then
     printf '%s\n' "${MOCK_DEFAULT_BRANCH:-main}"
     exit 0
@@ -80,6 +83,28 @@ if [[ "${1:-}" == "api" ]]; then
   [[ "${code}" == 2* ]] || exit 1
   [[ -n "${MOCK_FAIL_ENDPOINT:-}" && "$*" == *"${MOCK_FAIL_ENDPOINT}"* && -n "${MOCK_FAIL_RC:-}" ]] && exit "${MOCK_FAIL_RC}"
   [[ "$*" == *default_branch* ]] && printf '%s\n' "${MOCK_DEFAULT_BRANCH:-main}" && exit 0
+  if [[ "${2:-}" == */actions/permissions/workflow ]]; then
+    if [[ -n "${MOCK_TOKEN_PERMS_RAW+x}" ]]; then
+      printf '%s\n' "${MOCK_TOKEN_PERMS_RAW}"
+      exit 0
+    fi
+    default_body='{"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}'
+    body="${MOCK_TOKEN_PERMS_JSON:-${default_body}}"
+    jq_filter=''
+    args=("$@")
+    for ((i = 0; i < ${#args[@]}; i++)); do
+      if [[ "${args[i]}" == "--jq" && $((i + 1)) -lt ${#args[@]} ]]; then
+        jq_filter="${args[i + 1]}"
+        break
+      fi
+    done
+    if [[ -n "${jq_filter}" ]]; then
+      printf '%s\n' "${body}" | jq -r "${jq_filter}"
+    else
+      printf '%s\n' "${body}"
+    fi
+    exit 0
+  fi
   printf '{}\n'
   exit 0
 fi
@@ -230,4 +255,75 @@ EOF2
   run_run octo-org/demo-repo true
   [ "${status}" -eq 1 ]
   [[ "${output}" == *"did not read"* ]]
+}
+
+@test "run step reports compliant GITHUB_TOKEN default workflow permissions in the summary" {
+  write_feature_mock
+
+  run_run octo-org/demo-repo true
+  [ "${status}" -eq 0 ]
+  grep -Fq "default_workflow_permissions: \`read\`" "${GITHUB_STEP_SUMMARY}"
+  grep -Fq "can_approve_pull_request_reviews: \`false\`" "${GITHUB_STEP_SUMMARY}"
+  grep -Fq "Status: compliant" "${GITHUB_STEP_SUMMARY}"
+}
+
+@test "run step fails on non-compliant GITHUB_TOKEN default workflow permissions" {
+  write_feature_mock
+  for perms in 'write false' 'read true' 'write true'; do
+    : > "${GITHUB_STEP_SUMMARY}"
+    printf -v token_perms_json '{"default_workflow_permissions":"%s","can_approve_pull_request_reviews":%s}' "${perms% *}" "${perms#* }"
+    MOCK_TOKEN_PERMS_JSON="${token_perms_json}" run_run octo-org/demo-repo true
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"::error::GITHUB_TOKEN default workflow permissions"*"default_workflow_permissions=${perms% *}, can_approve_pull_request_reviews=${perms#* }"* ]]
+    grep -Fq "default_workflow_permissions: \`${perms% *}\`" "${GITHUB_STEP_SUMMARY}"
+    grep -Fq "can_approve_pull_request_reviews: \`${perms#* }\`" "${GITHUB_STEP_SUMMARY}"
+    grep -Fq "Status: NON-COMPLIANT" "${GITHUB_STEP_SUMMARY}"
+  done
+}
+
+@test "run step preserves gh secure non-zero exit code when default workflow permissions are non-compliant" {
+  write_feature_mock
+  MOCK_SECURE_EXIT=3 MOCK_TOKEN_PERMS_JSON='{"default_workflow_permissions":"write","can_approve_pull_request_reviews":false}' \
+    run_run octo-org/demo-repo true
+  [ "${status}" -eq 3 ]
+  [[ "${output}" == *"::error::GITHUB_TOKEN default workflow permissions"* ]]
+  grep -Fq "Status: NON-COMPLIANT" "${GITHUB_STEP_SUMMARY}"
+}
+
+@test "run step fails when the default workflow permissions read errors or is unreadable" {
+  write_feature_mock
+  MOCK_FAIL_ENDPOINT=actions/permissions/workflow MOCK_FAIL_CODE='403 Forbidden' run_run octo-org/demo-repo true
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"::error::Cannot read the default workflow permissions of 'octo-org/demo-repo'"* ]]
+  [ ! -s "${GITHUB_STEP_SUMMARY}" ]
+
+  for body in \
+    '{}' \
+    '{"default_workflow_permissions":null,"can_approve_pull_request_reviews":null}' \
+    '{"default_workflow_permissions":"read"}' \
+    'not-json'; do
+    MOCK_TOKEN_PERMS_JSON="${body}" run_run octo-org/demo-repo true
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"::error::Cannot read the default workflow permissions"* ]]
+    [ ! -s "${GITHUB_STEP_SUMMARY}" ]
+  done
+
+  for raw in '' 'read'; do
+    MOCK_TOKEN_PERMS_RAW="${raw}" run_run octo-org/demo-repo true
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"::error::Cannot read the default workflow permissions"* ]]
+    [ ! -s "${GITHUB_STEP_SUMMARY}" ]
+  done
+}
+
+@test "run step never mutates the default workflow permissions" {
+  write_feature_mock
+  api_log="${BATS_TEST_TMPDIR}/api.log"
+  : > "${api_log}"
+  MOCK_API_LOG="${api_log}" run_run octo-org/demo-repo true
+  [ "${status}" -eq 0 ]
+  perm_call="$(grep -E '^api repos/octo-org/demo-repo/actions/permissions/workflow([[:space:]]|$)' "${api_log}")"
+  [ -n "${perm_call}" ]
+  run ! grep -Eq -- '(^|[[:space:]])(-X|--method|--input|-f|-F|--field|--raw-field)([[:space:]=]|$)' <<< "${perm_call}"
+  run ! grep -Eq -- '(-X|--method)|--input' "${RUN_SCRIPT}"
 }
