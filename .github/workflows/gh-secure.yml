@@ -183,7 +183,7 @@ jobs:
           if [[ "${default_workflow_permissions}" != "read" || "${can_approve_pull_request_reviews}" != "false" ]]; then
             token_perms_status="NON-COMPLIANT (expected default_workflow_permissions: read, can_approve_pull_request_reviews: false)"
             echo "::error::GITHUB_TOKEN default workflow permissions of '${TARGET_REPO}' are not compliant: default_workflow_permissions=${default_workflow_permissions}, can_approve_pull_request_reviews=${can_approve_pull_request_reviews}."
-            status=1
+            ((status != 0)) || status=1
           fi
 
           {
