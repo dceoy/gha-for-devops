@@ -94,14 +94,14 @@ See each workflow for inputs, secrets, permissions, and defaults.
 
 ## Security Workflows
 
-| Use case                       | Workflow                 | Checks                                                                    |
-| ------------------------------ | ------------------------ | ------------------------------------------------------------------------- |
-| Pull requests                  | `security-pr.yml`        | OSV-Scanner, Trivy, Semgrep, TruffleHog commit range                      |
-| Scheduled/manual audits        | `security-audit.yml`     | Source scan, Git history, CodeQL, Scorecard; optional Joern               |
-| Container releases             | `container-security.yml` | Trivy, optional Syft + Grype, then Cosign verification                    |
-| Trusted source depth scan      | `dep-scan.yml`           | OWASP dep-scan reachability and VDR/CSAF (opt-in)                         |
-| Authorized staging/API testing | `web-dast-scan.yml`      | OWASP ZAP                                                                 |
-| Repository security baseline   | `gh-secure.yml`          | `gh secure` features + default `GITHUB_TOKEN` permissions                 |
+| Use case                       | Workflow                 | Checks                                                      |
+| ------------------------------ | ------------------------ | ----------------------------------------------------------- |
+| Pull requests                  | `security-pr.yml`        | OSV-Scanner, Trivy, Semgrep, TruffleHog commit range        |
+| Scheduled/manual audits        | `security-audit.yml`     | Source scan, Git history, CodeQL, Scorecard; optional Joern |
+| Container releases             | `container-security.yml` | Trivy, optional Syft + Grype, then Cosign verification      |
+| Trusted source depth scan      | `dep-scan.yml`           | OWASP dep-scan reachability and VDR/CSAF (opt-in)           |
+| Authorized staging/API testing | `web-dast-scan.yml`      | OWASP ZAP                                                   |
+| Repository security baseline   | `gh-secure.yml`          | `gh secure` features + default `GITHUB_TOKEN` permissions   |
 
 PR checks need `contents: read`. Audits skip PR events; set `codeql-languages` and grant `contents: read`, `actions: read`, and `security-events: write` for the default jobs. Enable Joern with `use-joern: true`.
 

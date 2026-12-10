@@ -276,5 +276,5 @@ EOF2
   write_feature_mock
   run_run octo-org/demo-repo true
   [ "${status}" -eq 0 ]
-  ! grep -Eq -- '(-X|--method)|--input' "${RUN_SCRIPT}"
+  run ! grep -Eq -- '(-X|--method)|--input' "${RUN_SCRIPT}"
 }
