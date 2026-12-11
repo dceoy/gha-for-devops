@@ -39,11 +39,11 @@ workflows:
         - 'pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1'
     '.github/workflows/claude-code-bot.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'anthropics/claude-code-action@79726e053e92242dd7646f03bbe761ca2a2a6aa6'
+        - 'anthropics/claude-code-action@8691f69327002595490e21392d8cf8d0308763df'
         - 'aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e'
     '.github/workflows/claude-code-review.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'anthropics/claude-code-action@79726e053e92242dd7646f03bbe761ca2a2a6aa6'
+        - 'anthropics/claude-code-action@8691f69327002595490e21392d8cf8d0308763df'
         - 'aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e'
     '.github/workflows/container-security.yml':
         - 'docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550'
@@ -378,9 +378,9 @@ dependencies:
         repo_id: 496012378
         uses:
             - 'actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f'
-    'anthropics/claude-code-action@79726e053e92242dd7646f03bbe761ca2a2a6aa6':
-        ref: 'v1.0.293'
-        commit: 'sha1-79726e053e92242dd7646f03bbe761ca2a2a6aa6'
+    'anthropics/claude-code-action@8691f69327002595490e21392d8cf8d0308763df':
+        ref: 'v1.0.294'
+        commit: 'sha1-8691f69327002595490e21392d8cf8d0308763df'
         owner_id: 76263028
         repo_id: 986421638
         uses:
