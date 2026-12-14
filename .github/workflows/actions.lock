@@ -39,11 +39,11 @@ workflows:
         - 'pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1'
     '.github/workflows/claude-code-bot.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'anthropics/claude-code-action@8691f69327002595490e21392d8cf8d0308763df'
+        - 'anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f'
         - 'aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e'
     '.github/workflows/claude-code-review.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'anthropics/claude-code-action@8691f69327002595490e21392d8cf8d0308763df'
+        - 'anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f'
         - 'aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e'
     '.github/workflows/container-security.yml':
         - 'docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550'
@@ -199,7 +199,7 @@ workflows:
         - 'r-lib/actions@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05'
     '.github/workflows/renovate.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5'
+        - 'renovatebot/github-action@0f8f1d776438c9c3eac685549bef128e74fc332d'
     '.github/workflows/scorecard-assessment.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
@@ -378,9 +378,9 @@ dependencies:
         repo_id: 496012378
         uses:
             - 'actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f'
-    'anthropics/claude-code-action@8691f69327002595490e21392d8cf8d0308763df':
-        ref: 'v1.0.294'
-        commit: 'sha1-8691f69327002595490e21392d8cf8d0308763df'
+    'anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f':
+        ref: 'v1.0.296'
+        commit: 'sha1-d305b0f28abc435c6c13fb5a49abec683fbfc74f'
         owner_id: 76263028
         repo_id: 986421638
         uses:
@@ -574,9 +574,9 @@ dependencies:
             - 'actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae'
             - 'quarto-dev/quarto-actions@8a96df13519ee81fd526f2dfca5962811136661b'
             - 'r-lib/actions@9f58233a78a2a9fd874714be10f8bba627233339'
-    'renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5':
-        ref: 'v48.0.1'
-        commit: 'sha1-6ade2f452bcca36cb9f578a9ca21cb1f16894fa5'
+    'renovatebot/github-action@0f8f1d776438c9c3eac685549bef128e74fc332d':
+        ref: 'v48.0.2'
+        commit: 'sha1-0f8f1d776438c9c3eac685549bef128e74fc332d'
         owner_id: 38656520
         repo_id: 252754603
     'sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab':
