@@ -35,7 +35,7 @@ workflows:
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
         - 'bats-core/bats-action@3566550e0f594451ac0f58fcbfdeca93aa29a45e'
-        - 'jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92'
+        - 'jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca'
         - 'pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1'
     '.github/workflows/claude-code-bot.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
@@ -148,11 +148,11 @@ workflows:
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         - 'bats-core/bats-action@3566550e0f594451ac0f58fcbfdeca93aa29a45e'
         - 'github/codeql-action@915412ff23e8b7659517e607487dbeae018f2934'
-        - 'jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92'
+        - 'jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca'
         - 'ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5'
     '.github/workflows/markdown-format-and-pr.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92'
+        - 'jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca'
         - 'peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1'
         - 'pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1'
     '.github/workflows/markdown-lint.yml':
@@ -215,14 +215,14 @@ workflows:
         - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
         - 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951'
         - 'bridgecrewio/checkov-action@fbad74212186c2f7e34d7c9ca11520926da12d14'
-        - 'jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92'
+        - 'jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca'
     '.github/workflows/syft-grype-scan.yml':
         - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         - 'docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550'
-        - 'jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92'
+        - 'jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca'
     '.github/workflows/terraform-deploy-to-aws.yml':
         - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
@@ -508,9 +508,9 @@ dependencies:
         commit: 'sha1-dfe3c3f87815947d99a8997f908cb6525fc44e9e'
         owner_id: 761456
         repo_id: 258271226
-    'jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92':
-        ref: 'v5.5.0'
-        commit: 'sha1-7e2b3c3d1450331892809a84e22e30e3f52c1e92'
+    'jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca':
+        ref: 'v5.6.0'
+        commit: 'sha1-138657d3802327733c2c415677eb495ff96a46ca'
         owner_id: 216188
         repo_id: 738284564
     'ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5':
