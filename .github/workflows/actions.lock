@@ -78,7 +78,7 @@ workflows:
     '.github/workflows/docker-pull-from-aws.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783'
+        - 'aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47'
         - 'aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e'
     '.github/workflows/docker-save-and-terraform-deploy-to-aws.yml': []
     '.github/workflows/gcloud-infra-manager-deployments.yml':
@@ -406,9 +406,9 @@ dependencies:
         commit: 'sha1-36300bab3f61b84e19f32b6bd26b7897f3c7e951'
         owner_id: 115962839
         repo_id: 846733598
-    'aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783':
-        ref: 'v2.2.0'
-        commit: 'sha1-7290e214a610b32bc0eef81748948b6d466a8783'
+    'aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47':
+        ref: 'v2.2.1'
+        commit: 'sha1-4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47'
         owner_id: 57468012
         repo_id: 220389860
     'aws-actions/aws-codebuild-run-build@7e46c3fa1c1f217e26a73712796b1f78938b534b':
