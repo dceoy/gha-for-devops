@@ -290,7 +290,6 @@ jobs:
           key: gha-linters-verified-v3-${{ runner.os }}-${{ runner.arch }}-actionlint-${{ env.ACTIONLINT_VERSION }}-shellcheck-${{ env.SHELLCHECK_VERSION }}-${{ inputs.cache-salt }}
       - name: Install actionlint
         env:
-          ACTIONLINT_VERSION: ${{ env.ACTIONLINT_VERSION }}
           GH_TOKEN: ${{ github.token }}
         run: |
           # shellcheck disable=SC2153
@@ -318,7 +317,6 @@ jobs:
         if: inputs.use-shellcheck
         env:
           GH_TOKEN: ${{ github.token }}
-          SHELLCHECK_VERSION: ${{ env.SHELLCHECK_VERSION }}
         run: |
           [[ "${SHELLCHECK_VERSION}" =~ ^v[0-9]+(\.[0-9]+)*([._+-][A-Za-z0-9]+)*$ ]] || { echo "invalid SHELLCHECK_VERSION" >&2; exit 1; }
           if [[ ! -x "${HOME}/.local/bin/shellcheck" ]]; then
@@ -352,8 +350,6 @@ jobs:
           cache-suffix: github-actions-lint-${{ inputs.cache-salt }}
       - name: Provide pyflakes wrapper
         if: inputs.use-pyflakes
-        env:
-          PYFLAKES_VERSION: ${{ env.PYFLAKES_VERSION }}
         run: | # zizmor: ignore[adhoc-packages] wrapper runs pinned pyflakes through uvx
           [[ "${PYFLAKES_VERSION}" =~ ^[0-9]+(\.[0-9]+)*([._+-][A-Za-z0-9]+)*$ ]] || { echo "invalid PYFLAKES_VERSION"; exit 1; }
           mkdir -p "${HOME}/.local/bin"
@@ -368,7 +364,6 @@ jobs:
         if: inputs.use-yamllint
         env:
           YAMLLINT_CONFIG_DATA: ${{ inputs.yamllint-config-data }}
-          YAMLLINT_VERSION: ${{ env.YAMLLINT_VERSION }}
         working-directory: ${{ inputs.yamllint-search-path || inputs.search-path }}
         run: | # zizmor: ignore[adhoc-packages] runs a pinned yamllint via uvx
           [[ "${YAMLLINT_VERSION}" =~ ^[0-9]+(\.[0-9]+)*([._+-][A-Za-z0-9]+)*$ ]] || { echo "invalid YAMLLINT_VERSION"; exit 1; }
