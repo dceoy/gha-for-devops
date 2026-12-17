@@ -102,8 +102,6 @@ jobs:
           install_args: yq gomplate
       - name: Provide Oxfmt wrapper
         if: inputs.update-readme
-        env:
-          OXFMT_VERSION: ${{ env.OXFMT_VERSION }}
         run: | # zizmor: ignore[adhoc-packages] wrapper runs pinned Oxfmt through pnpm dlx
           [[ "${OXFMT_VERSION}" =~ ^[0-9]+(\.[0-9]+)*([._+-][A-Za-z0-9]+)*$ ]] || { echo "invalid OXFMT_VERSION"; exit 1; }
           mkdir -p "${HOME}/.local/bin"

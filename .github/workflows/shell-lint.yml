@@ -108,8 +108,6 @@ jobs:
           path: ~/.local/bin/shfmt
           key: shfmt-${{ runner.os }}-${{ runner.arch }}-${{ env.SHFMT_VERSION }}-${{ inputs.cache-salt }}
       - name: Install ShellCheck when unavailable
-        env:
-          SHELLCHECK_VERSION: ${{ env.SHELLCHECK_VERSION }}
         run: |
           [[ "${SHELLCHECK_VERSION}" =~ ^v[0-9]+(\.[0-9]+)*([._+-][A-Za-z0-9]+)*$ ]] || { echo "invalid SHELLCHECK_VERSION"; exit 1; }
           if command -v shellcheck >/dev/null; then
@@ -129,7 +127,6 @@ jobs:
         if: inputs.use-shfmt
         env:
           GH_TOKEN: ${{ github.token }}
-          SHFMT_VERSION: ${{ env.SHFMT_VERSION }}
         run: |
           [[ "${SHFMT_VERSION}" =~ ^v[0-9]+(\.[0-9]+)*$ ]] || { echo "invalid SHFMT_VERSION"; exit 1; }
           if command -v shfmt >/dev/null; then
