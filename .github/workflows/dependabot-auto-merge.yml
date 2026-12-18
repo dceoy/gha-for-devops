@@ -146,20 +146,22 @@ jobs:
             fail_closed "Duplicate commit SHA ${duplicate_sha} in listed commits for pull request #${PR_NUMBER}."
           fi
 
-          malformed_json="$(jq -c '
+          if ! malformed_json="$(jq -c '
             [
               .[]
               | select(
                   (has("parents") | not)
                   or ((.parents | type) != "array")
-                  or (((.commit // {}) | has("verification")) | not)
+                  or (((.commit | type) != "object"))
                   or (((.commit.verification // {}) | type) != "object")
                   or (((.commit.verification // {}) | has("verified")) | not)
                   or ((.commit.verification.verified | type) != "boolean")
                 )
               | .sha
             ]
-          ' <<<"${commits_json}")"
+          ' <<<"${commits_json}")"; then
+            fail_closed "Malformed commit provenance in listed commits for pull request #${PR_NUMBER}: missing or invalid parents or verification."
+          fi
 
           malformed_count="$(jq 'length' <<<"${malformed_json}")"
           if (( malformed_count > 0 )); then
@@ -167,7 +169,7 @@ jobs:
             fail_closed "Malformed commit provenance for commit ${malformed_sha} in pull request #${PR_NUMBER}: missing or invalid parents or verification."
           fi
 
-          offending_json="$(jq -c '
+          if ! offending_json="$(jq -c '
             [
               .[]
               | select(
@@ -176,6 +178,7 @@ jobs:
                   or ((.committer | type) != "object")
                   or ((.committer.login != "web-flow") and (.committer.login != "dependabot[bot]"))
                   or ((.commit | type) != "object")
+                  or ((.commit.verification | type) != "object")
                   or (.commit.verification.verified != true)
                   or ((.parents | length) > 1)
                 )
@@ -187,7 +190,9 @@ jobs:
                   parents: ((.parents // []) | length)
                 }
             ]
-          ' <<<"${commits_json}")"
+          ' <<<"${commits_json}")"; then
+            fail_closed "Malformed commit provenance in listed commits for pull request #${PR_NUMBER}: missing or invalid parents or verification."
+          fi
 
           offending_count="$(jq 'length' <<<"${offending_json}")"
 

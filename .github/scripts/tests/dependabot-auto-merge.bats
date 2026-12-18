@@ -572,6 +572,13 @@ run_merge() {
   [ "${status}" -ne 0 ]
   grep -Fq "pr merge --disable-auto" "${GH_LOG}"
   [[ "${output}" == *"Malformed commit provenance"* ]]
+
+  : > "${GH_LOG}"
+  printf '[[%s]]\n' "$(jq -c '.commit = "x"' <<< "${base_commit}")" > "${BATS_TEST_TMPDIR}/commits.json"
+  run_provenance
+  [ "${status}" -ne 0 ]
+  grep -Fq "pr merge --disable-auto" "${GH_LOG}"
+  [[ "${output}" == *"Malformed commit provenance"* ]]
 }
 
 @test "API errors fail closed and attempt auto-merge cancellation" {
