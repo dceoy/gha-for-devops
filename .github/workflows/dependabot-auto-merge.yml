@@ -44,16 +44,156 @@ jobs:
     if: github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ${{ inputs.runs-on }}
     env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
       PR_URL: ${{ github.event.pull_request.html_url }}
       GH_TOKEN: ${{ secrets.GH_TOKEN || github.token }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
     steps:
+      - name: Verify Dependabot commit provenance
+        id: provenance
+        run: |
+          disable_auto_merge() {
+            local out
+            local status=0
+            out="$(gh pr merge --disable-auto "${PR_URL}" 2>&1)" || status=$?
+            if (( status == 0 )); then
+              return 0
+            fi
+            if grep -Eiq 'not in auto-merge state|auto[- ]merge is not (enabled|allowed)' <<<"${out}"; then
+              echo "${out}"
+              return 0
+            fi
+            echo "::error::Failed to disable auto-merge for ${PR_URL}: ${out}" >&2
+            return 1
+          }
+
+          fail_closed() {
+            local message="$1"
+            echo "::error::${message}" >&2
+            disable_auto_merge || true
+            exit 1
+          }
+
+          if [[ ! "${PR_NUMBER}" =~ ^[1-9][0-9]*$ ]]; then
+            fail_closed "Invalid pull request number: ${PR_NUMBER}"
+          fi
+          if [[ ! "${GITHUB_REPOSITORY}" =~ ^[^/]+/[^/]+$ ]]; then
+            fail_closed "Invalid repository identifier: ${GITHUB_REPOSITORY}"
+          fi
+
+          if ! pr_json="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"; then
+            fail_closed "Failed to fetch live pull request metadata for #${PR_NUMBER}."
+          fi
+
+          if ! pr_meta="$(jq -er '
+            if type != "object"
+              or (.head | type) != "object"
+              or (.head.sha | type) != "string"
+              or ((.head.sha | test("^[0-9a-f]{40}$")) | not)
+              or (.commits | type) != "number"
+              or (.commits != (.commits | floor))
+              or (.commits <= 0)
+            then
+              error("malformed pull request metadata")
+            else
+              "\(.head.sha)\t\(.commits)"
+            end
+          ' <<<"${pr_json}" 2>/dev/null)"; then
+            fail_closed "Malformed live pull request metadata for #${PR_NUMBER}."
+          fi
+
+          IFS=$'\t' read -r live_head_sha pr_commits <<<"${pr_meta}"
+
+          if (( pr_commits > 250 )); then
+            fail_closed "Pull request #${PR_NUMBER} has ${pr_commits} commits, exceeding the 250-commit GitHub REST API limit."
+          fi
+
+          if ! commits_pages_json="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/commits?per_page=100")"; then
+            fail_closed "Failed to list commits for pull request #${PR_NUMBER}."
+          fi
+
+          if ! commits_json="$(jq -ec '
+            if type != "array" or length == 0 or (all(.[]; type == "array") | not) then
+              error("malformed paginated commit response")
+            else
+              add
+            end
+          ' <<<"${commits_pages_json}" 2>/dev/null)"; then
+            fail_closed "Malformed paginated commit list for pull request #${PR_NUMBER}."
+          fi
+
+          if ! listed_commits="$(jq -er '
+            if type != "array" or length == 0 then
+              error("empty commit list")
+            elif (all(.[]; type == "object" and (.sha | type) == "string" and (.sha | test("^[0-9a-f]{40}$")))) | not then
+              error("malformed commit entry")
+            else
+              length
+            end
+          ' <<<"${commits_json}" 2>/dev/null)"; then
+            fail_closed "Empty or malformed commit list for pull request #${PR_NUMBER}."
+          fi
+
+          if (( listed_commits != pr_commits )); then
+            fail_closed "Commit count mismatch for pull request #${PR_NUMBER}: listed ${listed_commits}, expected ${pr_commits}."
+          fi
+
+          if ! jq -e --arg head "${live_head_sha}" 'any(.[]; .sha == $head)' <<<"${commits_json}" > /dev/null; then
+            fail_closed "Live head commit ${live_head_sha} is missing from listed commits for pull request #${PR_NUMBER}."
+          fi
+
+          offending_json="$(jq -c '
+            [
+              .[]
+              | select(
+                  ((.author | type) != "object")
+                  or (.author.login != "dependabot[bot]")
+                  or ((.committer | type) != "object")
+                  or ((.committer.login != "web-flow") and (.committer.login != "dependabot[bot]"))
+                  or ((.commit | type) != "object")
+                  or ((.commit.verification | type) != "object")
+                  or (.commit.verification.verified != true)
+                  or (((.parents // []) | type) != "array")
+                  or (((.parents // []) | length) > 1)
+                )
+              | {
+                  sha: .sha,
+                  author: ((.author.login // "null") | tostring | gsub("[\r\n]"; " ")),
+                  committer: ((.committer.login // "null") | tostring | gsub("[\r\n]"; " ")),
+                  verified: (.commit.verification.verified // false),
+                  parents: ((.parents // []) | length)
+                }
+            ]
+          ' <<<"${commits_json}")"
+
+          offending_count="$(jq 'length' <<<"${offending_json}")"
+
+          if (( offending_count > 0 )); then
+            offending_sha="$(jq -r '.[0].sha' <<<"${offending_json}")"
+            offending_summary="$(jq -r 'map("\(.sha) (author=\(.author), committer=\(.committer), verified=\(.verified), parents=\(.parents))") | join(", ")' <<<"${offending_json}")"
+            if ! disable_auto_merge; then
+              exit 1
+            fi
+            echo "::notice::Skipping Dependabot approval and merge for PR #${PR_NUMBER}: non-Dependabot or unverified commit detected (${offending_sha}): ${offending_summary}"
+            {
+              echo "pure=false"
+              echo "head_sha=${live_head_sha}"
+            } | tee -a "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          {
+            echo "pure=true"
+            echo "head_sha=${live_head_sha}"
+          } | tee -a "${GITHUB_OUTPUT}"
       - name: Dependabot metadata
         id: metadata
+        if: steps.provenance.outputs.pure == 'true'
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98  # v3.1.0
         with:
           github-token: ${{ env.GH_TOKEN }}
       - name: Verify a safe Dependabot update type
         id: safe-update
+        if: steps.provenance.outputs.pure == 'true'
         env:
           PACKAGE_ECOSYSTEM: ${{ steps.metadata.outputs.package-ecosystem }}
           UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
@@ -71,10 +211,27 @@ jobs:
           esac
           echo "safe=${safe}" | tee -a "${GITHUB_OUTPUT}"
       - name: Approve the pull request
-        if: inputs.unconditional || steps.safe-update.outputs.safe == 'true'
+        if: steps.provenance.outputs.pure == 'true' && (inputs.unconditional || steps.safe-update.outputs.safe == 'true')
         id: approve-pr
-        run: >
-          gh pr review --approve "${PR_URL}"
+        env:
+          INSPECTED_HEAD_SHA: ${{ steps.provenance.outputs.head_sha }}
+        run: |
+          if [[ ! "${INSPECTED_HEAD_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Missing or invalid inspected head SHA: ${INSPECTED_HEAD_SHA}" >&2
+            exit 1
+          fi
+          if ! live_head_sha="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.sha')"; then
+            echo "::error::Failed to recheck live head SHA for PR #${PR_NUMBER} before approval." >&2
+            exit 1
+          fi
+          if [[ "${live_head_sha}" != "${INSPECTED_HEAD_SHA}" ]]; then
+            echo "::error::PR #${PR_NUMBER} head SHA changed from ${INSPECTED_HEAD_SHA} to ${live_head_sha:-<empty>} before approval; aborting stale run." >&2
+            exit 1
+          fi
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews" \
+            -f event=APPROVE \
+            -f commit_id="${INSPECTED_HEAD_SHA}" \
+            > /dev/null
       - name: Check whether the PR head branch is behind the base
         id: merge-state
         if: >
@@ -111,6 +268,7 @@ jobs:
         run: >
           gh pr comment "${PR_URL}" --body "@dependabot rebase"
       - name: Verify required checks if configured
+        id: required-checks
         if: >
           inputs.auto-merge-after-requirements &&
           steps.merge-state.outcome == 'success' &&
@@ -127,10 +285,25 @@ jobs:
               exit 1
             fi
           fi
-      - name: Enable auto-merge after necessary requirements are met
+      - name: Merge the pull request for the inspected head commit
+        id: merge-pr
         if: >
           inputs.auto-merge-after-requirements &&
           steps.merge-state.outcome == 'success' &&
           (steps.merge-state.outputs.status == 'CLEAN' || steps.merge-state.outputs.status == 'UNSTABLE')
-        run: >
-          gh pr merge --merge --delete-branch --auto "${PR_URL}"
+        env:
+          INSPECTED_HEAD_SHA: ${{ steps.provenance.outputs.head_sha }}
+        run: |
+          if [[ ! "${INSPECTED_HEAD_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Missing or invalid inspected head SHA: ${INSPECTED_HEAD_SHA}" >&2
+            exit 1
+          fi
+          if ! live_head_sha="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.sha')"; then
+            echo "::error::Failed to recheck live head SHA for PR #${PR_NUMBER} before merge." >&2
+            exit 1
+          fi
+          if [[ "${live_head_sha}" != "${INSPECTED_HEAD_SHA}" ]]; then
+            echo "::error::PR #${PR_NUMBER} head SHA changed from ${INSPECTED_HEAD_SHA} to ${live_head_sha:-<empty>} before merge; aborting stale run." >&2
+            exit 1
+          fi
+          gh pr merge --merge --delete-branch --match-head-commit "${INSPECTED_HEAD_SHA}" "${PR_URL}"

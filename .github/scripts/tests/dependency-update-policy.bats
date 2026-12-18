@@ -14,5 +14,5 @@ setup() {
   [ "$(yq -r '.jobs."dependabot-auto-merge".with.unconditional' "${ci}")" = true ]
 
   approve_if="$(yq -r '.jobs."dependabot-auto-merge".steps[] | select(.id == "approve-pr") | .if' "${reusable}")"
-  [ "${approve_if}" = "inputs.unconditional || steps.safe-update.outputs.safe == 'true'" ]
+  [ "${approve_if}" = "steps.provenance.outputs.pure == 'true' && (inputs.unconditional || steps.safe-update.outputs.safe == 'true')" ]
 }
