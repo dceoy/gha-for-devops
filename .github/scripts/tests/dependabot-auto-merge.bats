@@ -19,6 +19,8 @@ setup() {
   export MOCK_BIN="${BATS_TEST_TMPDIR}/bin"
   export GH_LOG="${BATS_TEST_TMPDIR}/gh.log"
   export GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/github-output"
+  export MOCK_PR_FILE="${BATS_TEST_TMPDIR}/pr.json"
+  export MOCK_COMMITS_FILE="${BATS_TEST_TMPDIR}/commits.json"
   mkdir -p "${MOCK_BIN}"
   : > "${GH_LOG}"
   : > "${GITHUB_OUTPUT}"
@@ -187,7 +189,6 @@ write_pr_fixture() {
 
   jq -cn --arg sha "${head_sha}" --argjson commits "${commits}" \
     '{ head: { sha: $sha }, commits: $commits }' > "${BATS_TEST_TMPDIR}/pr.json"
-  export MOCK_PR_FILE="${BATS_TEST_TMPDIR}/pr.json"
 }
 
 run_provenance() {
@@ -257,13 +258,12 @@ run_merge() {
   local sha="1111111111111111111111111111111111111111"
   write_pr_fixture "${sha}" 1
   printf '[[%s]]\n' "$(dependabot_commit "${sha}" "web-flow" true)" > "${BATS_TEST_TMPDIR}/commits.json"
-  export MOCK_COMMITS_FILE="${BATS_TEST_TMPDIR}/commits.json"
 
   run_provenance
   [ "${status}" -eq 0 ]
   grep -Fxq "pure=true" "${GITHUB_OUTPUT}"
   grep -Fxq "head_sha=${sha}" "${GITHUB_OUTPUT}"
-  ! grep -Fq -- "--disable-auto" "${GH_LOG}"
+  run ! grep -Fq -- "--disable-auto" "${GH_LOG}"
 
   run_approve "${sha}"
   [ "${status}" -eq 0 ]
@@ -278,7 +278,6 @@ run_merge() {
   local sha="2222222222222222222222222222222222222222"
   write_pr_fixture "${sha}" 1
   printf '[[%s]]\n' "$(dependabot_commit "${sha}" "dependabot[bot]" true)" > "${BATS_TEST_TMPDIR}/commits.json"
-  export MOCK_COMMITS_FILE="${BATS_TEST_TMPDIR}/commits.json"
 
   run_provenance
   [ "${status}" -eq 0 ]
@@ -294,7 +293,6 @@ run_merge() {
     "$(dependabot_commit "${bot_sha}")" \
     "$(commit_json "${muse_sha}" '{"login":"muse-dev[bot]"}' '{"login":"web-flow"}' true)" \
     > "${BATS_TEST_TMPDIR}/commits.json"
-  export MOCK_COMMITS_FILE="${BATS_TEST_TMPDIR}/commits.json"
 
   run_provenance
   [ "${status}" -eq 0 ]
@@ -312,7 +310,6 @@ run_merge() {
     "$(dependabot_commit "${bot_sha}")" \
     "$(commit_json "${owner_sha}" '{"login":"dceoy"}' '{"login":"web-flow"}' true)" \
     > "${BATS_TEST_TMPDIR}/commits.json"
-  export MOCK_COMMITS_FILE="${BATS_TEST_TMPDIR}/commits.json"
 
   run_provenance
   [ "${status}" -eq 0 ]
@@ -326,7 +323,6 @@ run_merge() {
   local unsigned_sha="5555555555555555555555555555555555555555"
   write_pr_fixture "${unsigned_sha}" 1
   printf '[[%s]]\n' "$(dependabot_commit "${unsigned_sha}" "web-flow" false)" > "${BATS_TEST_TMPDIR}/commits.json"
-  export MOCK_COMMITS_FILE="${BATS_TEST_TMPDIR}/commits.json"
 
   run_provenance
   [ "${status}" -eq 0 ]
@@ -342,7 +338,6 @@ run_merge() {
   printf '[[%s]]\n' \
     "$(commit_json "${spoof_sha}" '{"login":"attacker"}' '{"login":"web-flow"}' true '[{"sha":"0000000000000000000000000000000000000000"}]' '49699333+dependabot[bot]@users.noreply.github.com')" \
     > "${BATS_TEST_TMPDIR}/commits.json"
-  export MOCK_COMMITS_FILE="${BATS_TEST_TMPDIR}/commits.json"
 
   run_provenance
   [ "${status}" -eq 0 ]
@@ -357,7 +352,6 @@ run_merge() {
   printf '[[%s]]\n' \
     "$(commit_json "${null_author_sha}" 'null' '{"login":"web-flow"}' true)" \
     > "${BATS_TEST_TMPDIR}/commits.json"
-  export MOCK_COMMITS_FILE="${BATS_TEST_TMPDIR}/commits.json"
 
   run_provenance
   [ "${status}" -eq 0 ]
@@ -384,7 +378,6 @@ run_merge() {
     "$(commit_json "${human_sha}" '{"login":"dceoy"}' '{"login":"web-flow"}' true)" \
     "$(dependabot_commit "${bot_head_sha}")" \
     > "${BATS_TEST_TMPDIR}/commits.json"
-  export MOCK_COMMITS_FILE="${BATS_TEST_TMPDIR}/commits.json"
 
   run_provenance
   [ "${status}" -eq 0 ]
@@ -402,7 +395,6 @@ run_merge() {
     "$(dependabot_commit "${bot_sha}")" \
     "$(dependabot_commit "${merge_sha}" "web-flow" true "${two_parents}")" \
     > "${BATS_TEST_TMPDIR}/commits.json"
-  export MOCK_COMMITS_FILE="${BATS_TEST_TMPDIR}/commits.json"
 
   run_provenance
   [ "${status}" -eq 0 ]
@@ -420,7 +412,6 @@ run_merge() {
     "$(dependabot_commit "1111111111111111111111111111111111111111")" \
     "$(commit_json "${mixed_sha}" '{"login":"dceoy"}' '{"login":"web-flow"}' true)" \
     > "${BATS_TEST_TMPDIR}/commits.json"
-  export MOCK_COMMITS_FILE="${BATS_TEST_TMPDIR}/commits.json"
 
   run_provenance
   [ "${status}" -eq 0 ]
@@ -434,7 +425,7 @@ run_merge() {
   [ "${status}" -eq 0 ]
   grep -Fxq "pure=true" "${GITHUB_OUTPUT}"
   grep -Fxq "head_sha=${recreated_sha}" "${GITHUB_OUTPUT}"
-  ! grep -Fq -- "--disable-auto" "${GH_LOG}"
+  run ! grep -Fq -- "--disable-auto" "${GH_LOG}"
 }
 
 @test "pagination inspects all pages via --paginate --slurp per_page=100" {
@@ -466,7 +457,6 @@ run_merge() {
   ]')"
   write_pr_fixture "${head_sha}" 102
   printf '[%s,%s]\n' "${page1}" "${page2}" > "${BATS_TEST_TMPDIR}/commits.json"
-  export MOCK_COMMITS_FILE="${BATS_TEST_TMPDIR}/commits.json"
 
   run_provenance
   [ "${status}" -eq 0 ]
@@ -505,7 +495,6 @@ run_merge() {
   # Count mismatch / truncated list
   write_pr_fixture "${sha}" 3
   printf '[[%s]]\n' "$(dependabot_commit "${sha}")" > "${BATS_TEST_TMPDIR}/commits.json"
-  export MOCK_COMMITS_FILE="${BATS_TEST_TMPDIR}/commits.json"
   run_provenance
   [ "${status}" -ne 0 ]
   grep -Fq "pr merge --disable-auto" "${GH_LOG}"
@@ -535,6 +524,56 @@ run_merge() {
   grep -Fq "pr merge --disable-auto" "${GH_LOG}"
 }
 
+@test "duplicate commit SHA with expected count fails closed" {
+  local head_sha="1212121212121212121212121212121212121212"
+  write_pr_fixture "${head_sha}" 2
+  printf '[[%s,%s]]\n' \
+    "$(dependabot_commit "${head_sha}")" \
+    "$(dependabot_commit "${head_sha}")" \
+    > "${BATS_TEST_TMPDIR}/commits.json"
+
+  run_provenance
+  [ "${status}" -ne 0 ]
+  grep -Fq "pr merge --disable-auto" "${GH_LOG}"
+  [[ "${output}" == *"Duplicate commit SHA"* ]]
+  [[ "${output}" == *"${head_sha}"* ]]
+}
+
+@test "omitted, null, or false parents and missing verification fail closed" {
+  local sha="1313131313131313131313131313131313131313"
+  local base_commit
+  base_commit="$(dependabot_commit "${sha}")"
+  write_pr_fixture "${sha}" 1
+
+  printf '[[%s]]\n' "$(jq -c 'del(.parents)' <<< "${base_commit}")" > "${BATS_TEST_TMPDIR}/commits.json"
+  run_provenance
+  [ "${status}" -ne 0 ]
+  grep -Fq "pr merge --disable-auto" "${GH_LOG}"
+  [[ "${output}" == *"Malformed commit provenance"* ]]
+  [[ "${output}" == *"${sha}"* ]]
+
+  : > "${GH_LOG}"
+  printf '[[%s]]\n' "$(jq -c '.parents = null' <<< "${base_commit}")" > "${BATS_TEST_TMPDIR}/commits.json"
+  run_provenance
+  [ "${status}" -ne 0 ]
+  grep -Fq "pr merge --disable-auto" "${GH_LOG}"
+  [[ "${output}" == *"Malformed commit provenance"* ]]
+
+  : > "${GH_LOG}"
+  printf '[[%s]]\n' "$(jq -c '.parents = false' <<< "${base_commit}")" > "${BATS_TEST_TMPDIR}/commits.json"
+  run_provenance
+  [ "${status}" -ne 0 ]
+  grep -Fq "pr merge --disable-auto" "${GH_LOG}"
+  [[ "${output}" == *"Malformed commit provenance"* ]]
+
+  : > "${GH_LOG}"
+  printf '[[%s]]\n' "$(jq -c 'del(.commit.verification)' <<< "${base_commit}")" > "${BATS_TEST_TMPDIR}/commits.json"
+  run_provenance
+  [ "${status}" -ne 0 ]
+  grep -Fq "pr merge --disable-auto" "${GH_LOG}"
+  [[ "${output}" == *"Malformed commit provenance"* ]]
+}
+
 @test "API errors fail closed and attempt auto-merge cancellation" {
   MOCK_PR_FAIL="HTTP 502 Bad Gateway" run_provenance
   [ "${status}" -ne 0 ]
@@ -554,7 +593,6 @@ run_merge() {
   printf '[[%s]]\n' \
     "$(commit_json "${owner_sha}" '{"login":"dceoy"}' '{"login":"web-flow"}' true)" \
     > "${BATS_TEST_TMPDIR}/commits.json"
-  export MOCK_COMMITS_FILE="${BATS_TEST_TMPDIR}/commits.json"
 
   MOCK_DISABLE_AUTO_EXIT=1 \
     MOCK_DISABLE_AUTO_STDERR="GraphQL: Pull request is not in auto-merge state" \
@@ -578,13 +616,13 @@ run_merge() {
   run_approve "${inspected_sha}"
   [ "${status}" -ne 0 ]
   [[ "${output}" == *"aborting stale run"* ]]
-  ! grep -Fq "/reviews" "${GH_LOG}"
+  run ! grep -Fq "/reviews" "${GH_LOG}"
 
   : > "${GH_LOG}"
   run_merge "${inspected_sha}"
   [ "${status}" -ne 0 ]
   [[ "${output}" == *"aborting stale run"* ]]
-  ! grep -Fq "pr merge" "${GH_LOG}"
+  run ! grep -Fq "pr merge" "${GH_LOG}"
 }
 
 @test "UNSTABLE mergeStateStatus with no required checks proceeds to direct SHA-guarded merge" {
