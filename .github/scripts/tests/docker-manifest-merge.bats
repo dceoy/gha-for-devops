@@ -7,6 +7,7 @@ setup() {
   WORKFLOW="${REPO_ROOT}/.github/workflows/docker-manifest-merge.yml"
   yq -r '.jobs."docker-manifest-merge".steps[] | select(.id == "merge") | .run' "${WORKFLOW}" > "${BATS_TEST_TMPDIR}/merge.sh"
   yq -r '.jobs."docker-manifest-merge".steps[] | select(.name == "Inspect the merged manifest") | .run' "${WORKFLOW}" > "${BATS_TEST_TMPDIR}/inspect.sh"
+  yq -r '.jobs."docker-manifest-sign".steps[] | select(.name == "Validate merged manifest tags and digest") | .run' "${WORKFLOW}" > "${BATS_TEST_TMPDIR}/sign-validate.sh"
   yq -r '.jobs."docker-manifest-sign".steps[] | select(.name == "Sign the merged manifest with GitHub OIDC Token") | .run' "${WORKFLOW}" > "${BATS_TEST_TMPDIR}/sign.sh"
   yq -r '.jobs."docker-manifest-sign".steps[] | select(.name == "Verify the merged manifest signatures") | .run' "${WORKFLOW}" > "${BATS_TEST_TMPDIR}/verify.sh"
 
@@ -54,12 +55,16 @@ SH
   [ "$(yq -r '.jobs."docker-manifest-merge".permissions.packages' "${WORKFLOW}")" = write ]
   [ "$(yq -r '.jobs."docker-manifest-merge".permissions."id-token"' "${WORKFLOW}")" = "null" ]
   [ "$(yq -r '.jobs."docker-manifest-sign".permissions.contents' "${WORKFLOW}")" = read ]
-  [ "$(yq -r '.jobs."docker-manifest-sign".permissions.packages' "${WORKFLOW}")" = read ]
+  [ "$(yq -r '.jobs."docker-manifest-sign".permissions.packages' "${WORKFLOW}")" = write ]
   [ "$(yq -r '.jobs."docker-manifest-sign".permissions."id-token"' "${WORKFLOW}")" = write ]
   [ "$(yq -r '[.jobs | to_entries[] | select(.value.permissions."id-token" == "write") | .key] | .[0]' "${WORKFLOW}")" = "docker-manifest-sign" ]
   [ "$(yq -r '[.jobs | to_entries[] | select(.value.permissions."id-token" == "write") | .key] | length' "${WORKFLOW}")" -eq 1 ]
   [ "$(yq -r '.jobs."docker-manifest-sign".if' "${WORKFLOW}")" = "inputs.cosign" ]
   [ "$(yq -r '.jobs."docker-manifest-sign".needs' "${WORKFLOW}")" = "docker-manifest-merge" ]
+  # shellcheck disable=SC2016
+  [ "$(yq -r '.jobs."docker-manifest-sign".steps[] | select(.name == "Validate merged manifest tags and digest") | .env.TAGS' "${WORKFLOW}")" = '${{ needs.docker-manifest-merge.outputs.tags }}' ]
+  # shellcheck disable=SC2016
+  [ "$(yq -r '.jobs."docker-manifest-sign".steps[] | select(.name == "Validate merged manifest tags and digest") | .env.DIGEST' "${WORKFLOW}")" = '${{ needs.docker-manifest-merge.outputs.manifest-digest }}' ]
   # shellcheck disable=SC2016
   [ "$(yq -r '.jobs."docker-manifest-sign".steps[] | select(.name == "Sign the merged manifest with GitHub OIDC Token") | .env.DIGEST' "${WORKFLOW}")" = '${{ needs.docker-manifest-merge.outputs.manifest-digest }}' ]
   # shellcheck disable=SC2016
@@ -83,9 +88,11 @@ SH
   [ "${status}" -ne 0 ]
 
   sign_step_names="$(yq -r '.jobs."docker-manifest-sign".steps[].name' "${WORKFLOW}")"
+  grep -qx 'Validate merged manifest tags and digest' <<< "${sign_step_names}"
   grep -qx 'Install cosign' <<< "${sign_step_names}"
   grep -qx 'Sign the merged manifest with GitHub OIDC Token' <<< "${sign_step_names}"
   grep -qx 'Verify the merged manifest signatures' <<< "${sign_step_names}"
+  [[ "${sign_step_names}" == "Validate merged manifest tags and digest"* ]]
 
   merge_run="$(yq -r '.jobs."docker-manifest-merge".steps[] | select(.id == "merge") | .run' "${WORKFLOW}")"
   [[ "${merge_run}" == *'imagetools create --metadata-file'* ]]
@@ -211,6 +218,32 @@ SH
   [ "${#verify_calls[@]}" -eq 2 ]
   [[ "${verify_calls[0]}" == *"verify --certificate-identity-regexp ^https://github\\.com/dceoy/gha-for-devops/\\.github/workflows/docker-manifest-merge\\.yml@(refs/.+|[0-9a-f]{40})\$ --certificate-oidc-issuer https://token.actions.githubusercontent.com docker.io/example/app:sha-1234567@${DIGEST}" ]]
   [[ "${verify_calls[1]}" == *"docker.io/example/app:latest@${DIGEST}" ]]
+}
+
+@test "Signing validation fails closed on empty or blank tags and on invalid or empty digest" {
+  run env TAGS="" DIGEST="${DIGEST}" bash -euo pipefail "${BATS_TEST_TMPDIR}/sign-validate.sh"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"No target tags"* ]]
+  [ ! -e "${COSIGN_CALLS}" ]
+
+  run env TAGS=$'  \n\t' DIGEST="${DIGEST}" bash -euo pipefail "${BATS_TEST_TMPDIR}/sign-validate.sh"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"No target tags"* ]]
+  [ ! -e "${COSIGN_CALLS}" ]
+
+  run env TAGS="docker.io/example/app:latest" DIGEST="not-a-digest" bash -euo pipefail "${BATS_TEST_TMPDIR}/sign-validate.sh"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"Invalid manifest digest"* ]]
+  [ ! -e "${COSIGN_CALLS}" ]
+
+  run env TAGS="docker.io/example/app:latest" DIGEST="" bash -euo pipefail "${BATS_TEST_TMPDIR}/sign-validate.sh"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"Invalid manifest digest"* ]]
+  [ ! -e "${COSIGN_CALLS}" ]
+
+  run env TAGS="docker.io/example/app:latest" DIGEST="${DIGEST}" bash -euo pipefail "${BATS_TEST_TMPDIR}/sign-validate.sh"
+  [ "${status}" -eq 0 ]
+  [ ! -e "${COSIGN_CALLS}" ]
 }
 
 @test "Merge, inspect, and Cosign propagate command failures without writing outputs" {

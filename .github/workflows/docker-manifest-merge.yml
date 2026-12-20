@@ -189,11 +189,31 @@ jobs:
       queue: max
     permissions:
       contents: read
-      packages: read
+      packages: write
       id-token: write
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     steps:
+      - name: Validate merged manifest tags and digest
+        env:
+          TAGS: ${{ needs.docker-manifest-merge.outputs.tags }}
+          DIGEST: ${{ needs.docker-manifest-merge.outputs.manifest-digest }}
+        run: |
+          has_tag=0
+          while IFS= read -r tag; do
+            if [[ "${tag}" =~ [^[:space:]] ]]; then
+              has_tag=1
+              break
+            fi
+          done <<< "${TAGS}"
+          if ((has_tag == 0)); then
+            echo '::error::No target tags were received from the merge job; refusing to sign' >&2
+            exit 1
+          fi
+          if [[ ! "${DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo '::error::Invalid manifest digest received from the merge job; refusing to sign' >&2
+            exit 1
+          fi
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Login to the Docker registry
