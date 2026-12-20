@@ -88,19 +88,16 @@ jobs:
     permissions:
       contents: read
       packages: write
-      id-token: write
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     outputs:
       metadata-json: ${{ steps.meta.outputs.json }}
       manifest-digest: ${{ steps.merge.outputs.manifest-digest }}
+      tags: ${{ steps.merge.outputs.tags }}
       image-ref: ${{ fromJson(steps.meta.outputs.json).tags[0] }}
     steps:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
-      - name: Install cosign
-        if: inputs.cosign
-        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Extract metadata from Git reference and GitHub events
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # v6.2.0
@@ -162,28 +159,63 @@ jobs:
             exit 1
           fi
 
-          docker buildx imagetools create "${tag_args[@]}" "${source_args[@]}"
-          digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${primary_tag}")"
+          metadata_file="$(mktemp)"
+          docker buildx imagetools create --metadata-file "${metadata_file}" "${tag_args[@]}" "${source_args[@]}"
+          digest="$(jq -er '."containerimage.descriptor"."digest"' "${metadata_file}")"
           if [[ ! "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
             echo "::error::Unexpected manifest digest for ${primary_tag}: ${digest}" >&2
             exit 1
           fi
           printf 'manifest-digest=%s\n' "${digest}" >> "${GITHUB_OUTPUT}"
-      - name: Sign the merged manifest with GitHub OIDC Token
-        if: inputs.cosign
+          {
+            printf 'tags<<%s\n' "${GITHUB_OUTPUT_DELIMITER:-ghadelimiter}"
+            printf '%s\n' "${TAGS}"
+            printf '%s\n' "${GITHUB_OUTPUT_DELIMITER:-ghadelimiter}"
+          } >> "${GITHUB_OUTPUT}"
+      - name: Inspect the merged manifest
+        if: inputs.inspect
+        continue-on-error: true
         env:
-          TAGS: ${{ steps.meta.outputs.tags }}
+          PRIMARY_TAG: ${{ fromJson(steps.meta.outputs.json).tags[0] }}
           DIGEST: ${{ steps.merge.outputs.manifest-digest }}
+        run: |
+          docker buildx imagetools inspect "${PRIMARY_TAG%@*}@${DIGEST}"
+  docker-manifest-sign:
+    needs: docker-manifest-merge
+    if: inputs.cosign
+    concurrency:
+      group: docker-manifest-merge-${{ github.repository }}-${{ inputs.registry || 'default' }}-${{ inputs.image-name }}
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
+      - name: Login to the Docker registry
+        if: inputs.registry != null
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ${{ inputs.registry }}
+          username: ${{ inputs.registry-user }}
+          password: ${{ inputs.registry == 'ghcr.io' && (secrets.DOCKER_TOKEN || secrets.GH_TOKEN || github.token) || secrets.DOCKER_TOKEN }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
+      - name: Sign the merged manifest with GitHub OIDC Token
+        env:
+          TAGS: ${{ needs.docker-manifest-merge.outputs.tags }}
+          DIGEST: ${{ needs.docker-manifest-merge.outputs.manifest-digest }}
         run: |
           while IFS= read -r tag; do
             [[ -n "${tag}" ]] || continue
             cosign sign --yes "${tag}@${DIGEST}"
           done <<< "${TAGS}"
       - name: Verify the merged manifest signatures
-        if: inputs.cosign
         env:
-          TAGS: ${{ steps.meta.outputs.tags }}
-          DIGEST: ${{ steps.merge.outputs.manifest-digest }}
+          TAGS: ${{ needs.docker-manifest-merge.outputs.tags }}
+          DIGEST: ${{ needs.docker-manifest-merge.outputs.manifest-digest }}
         run: |
           while IFS= read -r tag; do
             [[ -n "${tag}" ]] || continue
@@ -192,9 +224,3 @@ jobs:
               --certificate-oidc-issuer https://token.actions.githubusercontent.com \
               "${tag}@${DIGEST}"
           done <<< "${TAGS}"
-      - name: Inspect the merged manifest
-        if: inputs.inspect
-        env:
-          PRIMARY_TAG: ${{ fromJson(steps.meta.outputs.json).tags[0] }}
-        run: |
-          docker buildx imagetools inspect "${PRIMARY_TAG}"
