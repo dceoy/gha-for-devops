@@ -1,0 +1,200 @@
+---
+name: Docker multi-platform manifest merge
+on:
+  workflow_call:
+    inputs:
+      registry:
+        required: false
+        type: string
+        description: Image registry to login (e.g., ghcr.io, docker.io)
+        default: null
+      registry-user:
+        required: false
+        type: string
+        description: Image registry username
+        default: ${{ github.repository_owner }}
+      image-name:
+        required: false
+        type: string
+        description: Name of the image to publish
+        default: ${{ github.repository }}
+      source-refs:
+        required: true
+        type: string
+        description: Newline-delimited list of source image references to merge (full refs, or :tag / @sha256:... suffixes resolved against image-name)
+      docker-metadata-action-tags:
+        required: false
+        type: string
+        description: Tags for the Docker metadata action
+        default: |
+          type=sha
+          type=sha,format=long
+          type=raw,value=latest,enable={{is_default_branch}}
+          type=schedule
+          type=ref,event=branch
+          type=ref,event=tag
+          type=ref,event=pr
+          type=semver,pattern={{version}}
+          type=semver,pattern={{major}}.{{minor}}
+          type=semver,pattern={{major}}
+      cosign:
+        required: false
+        type: boolean
+        description: Keyless-sign the merged manifest index digest with cosign (needs caller id-token write; verify with container-security.yml using a pinned digest before deploying)
+        default: false
+      inspect:
+        required: false
+        type: boolean
+        description: Whether to inspect the merged manifest index after creation
+        default: true
+      runs-on:
+        required: false
+        type: string
+        description: GitHub Actions runner to use
+        default: ubuntu-latest
+      timeout-minutes:
+        required: false
+        type: number
+        description: Timeout in minutes for the job
+        default: 15
+    secrets:
+      DOCKER_TOKEN:
+        required: false
+        description: Registry token
+      GH_TOKEN:
+        required: false
+        description: GitHub token
+    outputs:
+      metadata-json:
+        description: Metadata JSON extracted from Git reference and GitHub events
+        value: ${{ jobs.docker-manifest-merge.outputs.metadata-json }}
+      manifest-digest:
+        description: Digest of the merged multi-platform manifest index
+        value: ${{ jobs.docker-manifest-merge.outputs.manifest-digest }}
+      image-ref:
+        description: Primary merged Docker image reference
+        value: ${{ jobs.docker-manifest-merge.outputs.image-ref }}
+permissions: {}
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+    working-directory: .
+jobs:
+  docker-manifest-merge:
+    concurrency:
+      group: docker-manifest-merge-${{ github.repository }}-${{ inputs.registry || 'default' }}-${{ inputs.image-name }}
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    outputs:
+      metadata-json: ${{ steps.meta.outputs.json }}
+      manifest-digest: ${{ steps.merge.outputs.manifest-digest }}
+      image-ref: ${{ fromJson(steps.meta.outputs.json).tags[0] }}
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+      - name: Install cosign
+        if: inputs.cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
+      - name: Extract metadata from Git reference and GitHub events
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # v6.2.0
+        with:
+          images: ${{ inputs.registry && format('{0}/{1}', inputs.registry, inputs.image-name) || inputs.image-name }}
+          tags: ${{ inputs.docker-metadata-action-tags }}
+      - name: Login to the Docker registry
+        if: inputs.registry != null
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ${{ inputs.registry }}
+          username: ${{ inputs.registry-user }}
+          password: ${{ inputs.registry == 'ghcr.io' && (secrets.DOCKER_TOKEN || secrets.GH_TOKEN || github.token) || secrets.DOCKER_TOKEN }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
+      - name: Create and push the multi-platform manifest
+        id: merge
+        env:
+          IMAGE: ${{ inputs.registry && format('{0}/{1}', inputs.registry, inputs.image-name) || inputs.image-name }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+          SOURCE_REFS: ${{ inputs.source-refs }}
+        run: |
+          tag_args=()
+          primary_tag=''
+          while IFS= read -r tag; do
+            [[ -n "${tag}" ]] || continue
+            if [[ "${tag}" == -* ]] || [[ "${tag}" =~ [[:space:]] ]]; then
+              echo "::error::Invalid target tag: ${tag}" >&2
+              exit 1
+            fi
+            if [[ -z "${primary_tag}" ]]; then
+              primary_tag="${tag}"
+            fi
+            tag_args+=(--tag "${tag}")
+          done <<< "${TAGS}"
+          if ((${#tag_args[@]} == 0)); then
+            echo '::error::No target tags were generated by docker/metadata-action' >&2
+            exit 1
+          fi
+
+          source_args=()
+          while IFS= read -r raw_ref; do
+            ref="${raw_ref#"${raw_ref%%[![:space:]]*}"}"
+            ref="${ref%"${ref##*[![:space:]]}"}"
+            [[ -n "${ref}" ]] || continue
+            if [[ "${ref}" == -* ]] || [[ "${ref}" =~ [[:space:]] ]]; then
+              echo "::error::Invalid source image reference: ${ref}" >&2
+              exit 1
+            fi
+            if [[ "${ref}" == :* || "${ref}" == @* ]]; then
+              if [[ -z "${IMAGE}" ]]; then
+                echo "::error::Cannot resolve relative source reference without image name: ${ref}" >&2
+                exit 1
+              fi
+              ref="${IMAGE}${ref}"
+            fi
+            source_args+=("${ref}")
+          done <<< "${SOURCE_REFS}"
+          if ((${#source_args[@]} == 0)); then
+            echo '::error::At least one source image reference is required in source-refs' >&2
+            exit 1
+          fi
+
+          docker buildx imagetools create "${tag_args[@]}" "${source_args[@]}"
+          digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${primary_tag}")"
+          if [[ ! "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Unexpected manifest digest for ${primary_tag}: ${digest}" >&2
+            exit 1
+          fi
+          printf 'manifest-digest=%s\n' "${digest}" >> "${GITHUB_OUTPUT}"
+      - name: Inspect the merged manifest
+        if: inputs.inspect
+        env:
+          PRIMARY_TAG: ${{ fromJson(steps.meta.outputs.json).tags[0] }}
+        run: |
+          docker buildx imagetools inspect "${PRIMARY_TAG}"
+      - name: Sign the merged manifest with GitHub OIDC Token
+        if: inputs.cosign
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          DIGEST: ${{ steps.merge.outputs.manifest-digest }}
+        run: |
+          while IFS= read -r tag; do
+            [[ -n "${tag}" ]] || continue
+            cosign sign --yes "${tag}@${DIGEST}"
+          done <<< "${TAGS}"
+      - name: Verify the merged manifest signatures
+        if: inputs.cosign
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          DIGEST: ${{ steps.merge.outputs.manifest-digest }}
+        run: |
+          while IFS= read -r tag; do
+            [[ -n "${tag}" ]] || continue
+            cosign verify \
+              --certificate-identity-regexp '^https://github\.com/dceoy/gha-for-devops/\.github/workflows/docker-manifest-merge\.yml@(refs/.+|[0-9a-f]{40})$' \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "${tag}@${DIGEST}"
+          done <<< "${TAGS}"
