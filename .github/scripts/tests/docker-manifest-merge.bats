@@ -60,19 +60,27 @@ SH
   [ "$(yq -r '[.jobs | to_entries[] | select(.value.permissions."id-token" == "write") | .key] | length' "${WORKFLOW}")" -eq 1 ]
   [ "$(yq -r '.jobs."docker-manifest-sign".if' "${WORKFLOW}")" = "inputs.cosign" ]
   [ "$(yq -r '.jobs."docker-manifest-sign".needs' "${WORKFLOW}")" = "docker-manifest-merge" ]
+  # shellcheck disable=SC2016
   [ "$(yq -r '.jobs."docker-manifest-sign".steps[] | select(.name == "Sign the merged manifest with GitHub OIDC Token") | .env.DIGEST' "${WORKFLOW}")" = '${{ needs.docker-manifest-merge.outputs.manifest-digest }}' ]
+  # shellcheck disable=SC2016
   [ "$(yq -r '.jobs."docker-manifest-sign".steps[] | select(.name == "Verify the merged manifest signatures") | .env.DIGEST' "${WORKFLOW}")" = '${{ needs.docker-manifest-merge.outputs.manifest-digest }}' ]
+  # shellcheck disable=SC2016
   [ "$(yq -r '.on.workflow_call.outputs."metadata-json".value' "${WORKFLOW}")" = '${{ jobs.docker-manifest-merge.outputs.metadata-json }}' ]
+  # shellcheck disable=SC2016
   [ "$(yq -r '.on.workflow_call.outputs."manifest-digest".value' "${WORKFLOW}")" = '${{ jobs.docker-manifest-merge.outputs.manifest-digest }}' ]
+  # shellcheck disable=SC2016
   [ "$(yq -r '.on.workflow_call.outputs."image-ref".value' "${WORKFLOW}")" = '${{ jobs.docker-manifest-merge.outputs.image-ref }}' ]
   [ "$(yq -r '.on.workflow_call.inputs."source-refs".required' "${WORKFLOW}")" = true ]
   [ "$(yq -r '.on.workflow_call.inputs.cosign.default' "${WORKFLOW}")" = false ]
   [ "$(yq -r '.on.workflow_call.inputs.inspect.default' "${WORKFLOW}")" = true ]
 
   merge_step_names="$(yq -r '.jobs."docker-manifest-merge".steps[].name' "${WORKFLOW}")"
-  ! grep -qx 'Install cosign' <<< "${merge_step_names}"
-  ! grep -qx 'Sign the merged manifest with GitHub OIDC Token' <<< "${merge_step_names}"
-  ! grep -qx 'Verify the merged manifest signatures' <<< "${merge_step_names}"
+  run grep -qx 'Install cosign' <<< "${merge_step_names}"
+  [ "${status}" -ne 0 ]
+  run grep -qx 'Sign the merged manifest with GitHub OIDC Token' <<< "${merge_step_names}"
+  [ "${status}" -ne 0 ]
+  run grep -qx 'Verify the merged manifest signatures' <<< "${merge_step_names}"
+  [ "${status}" -ne 0 ]
 
   sign_step_names="$(yq -r '.jobs."docker-manifest-sign".steps[].name' "${WORKFLOW}")"
   grep -qx 'Install cosign' <<< "${sign_step_names}"
@@ -86,6 +94,7 @@ SH
   [ "$(yq -r '.jobs."docker-manifest-merge".steps[] | select(.name == "Inspect the merged manifest") | .if' "${WORKFLOW}")" = "inputs.inspect" ]
   [ "$(yq -r '.jobs."docker-manifest-merge".steps[] | select(.name == "Inspect the merged manifest") | ."continue-on-error"' "${WORKFLOW}")" = "true" ]
   inspect_run="$(yq -r '.jobs."docker-manifest-merge".steps[] | select(.name == "Inspect the merged manifest") | .run' "${WORKFLOW}")"
+  # shellcheck disable=SC2016
   [[ "${inspect_run}" == *'@${DIGEST}'* ]]
 
   while IFS= read -r uses_ref; do
@@ -114,7 +123,8 @@ SH
   run env IMAGE="docker.io/example/app" TAGS="${tags}" SOURCE_REFS=":sha-1234567-amd64" MOCK_CREATE_DIGEST="${DIGEST}" MOCK_TAG_DIGEST="${TAG_DIGEST}" bash -euo pipefail "${BATS_TEST_TMPDIR}/merge.sh"
   [ "${status}" -eq 0 ]
   grep -qx "manifest-digest=${DIGEST}" "${GITHUB_OUTPUT}"
-  ! grep -q "${TAG_DIGEST}" "${GITHUB_OUTPUT}"
+  run grep -q "${TAG_DIGEST}" "${GITHUB_OUTPUT}"
+  [ "${status}" -ne 0 ]
 
   run env PRIMARY_TAG="docker.io/example/app:latest" DIGEST="${DIGEST}" bash -euo pipefail "${BATS_TEST_TMPDIR}/inspect.sh"
   [ "${status}" -eq 0 ]
