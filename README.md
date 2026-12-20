@@ -41,6 +41,7 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | [docker-build-with-multi-targets.yml](.github/workflows/docker-build-with-multi-targets.yml)                     | Docker image build and save for multiple build targets            |
 | [docker-buildx-bake.yml](.github/workflows/docker-buildx-bake.yml)                                               | Docker image build from a bake definition file                    |
 | [docker-lint-and-scan.yml](.github/workflows/docker-lint-and-scan.yml)                                           | Dockerfile lint and security scan                                 |
+| [docker-manifest-merge.yml](.github/workflows/docker-manifest-merge.yml)                                         | Docker multi-platform manifest merge                              |
 | [docker-pull-from-aws.yml](.github/workflows/docker-pull-from-aws.yml)                                           | Docker image pull from AWS                                        |
 | [docker-save-and-terraform-deploy-to-aws.yml](.github/workflows/docker-save-and-terraform-deploy-to-aws.yml)     | Docker image save and resource deployment to AWS using Terraform  |
 | [gcloud-infra-manager-deployments.yml](.github/workflows/gcloud-infra-manager-deployments.yml)                   | Deployment of Google Cloud resources using Infrastructure Manager |
