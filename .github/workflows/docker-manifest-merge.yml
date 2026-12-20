@@ -21,7 +21,7 @@ on:
       source-refs:
         required: true
         type: string
-        description: Newline-delimited list of source image references to merge (full refs, or :tag / @sha256:... suffixes resolved against image-name)
+        description: Newline-delimited list of source image references to merge (full refs, or :tag / @sha256:... suffixes resolved against registry/image-name when registry is set, otherwise image-name)
       docker-metadata-action-tags:
         required: false
         type: string
@@ -153,7 +153,7 @@ jobs:
                 echo "::error::Cannot resolve relative source reference without image name: ${ref}" >&2
                 exit 1
               fi
-              ref="${IMAGE}${ref}"
+              ref="${IMAGE,,}${ref}"
             fi
             source_args+=("${ref}")
           done <<< "${SOURCE_REFS}"
@@ -169,12 +169,6 @@ jobs:
             exit 1
           fi
           printf 'manifest-digest=%s\n' "${digest}" >> "${GITHUB_OUTPUT}"
-      - name: Inspect the merged manifest
-        if: inputs.inspect
-        env:
-          PRIMARY_TAG: ${{ fromJson(steps.meta.outputs.json).tags[0] }}
-        run: |
-          docker buildx imagetools inspect "${PRIMARY_TAG}"
       - name: Sign the merged manifest with GitHub OIDC Token
         if: inputs.cosign
         env:
@@ -198,3 +192,9 @@ jobs:
               --certificate-oidc-issuer https://token.actions.githubusercontent.com \
               "${tag}@${DIGEST}"
           done <<< "${TAGS}"
+      - name: Inspect the merged manifest
+        if: inputs.inspect
+        env:
+          PRIMARY_TAG: ${{ fromJson(steps.meta.outputs.json).tags[0] }}
+        run: |
+          docker buildx imagetools inspect "${PRIMARY_TAG}"
