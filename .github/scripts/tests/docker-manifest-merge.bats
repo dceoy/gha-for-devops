@@ -36,6 +36,8 @@ if [[ "${1:-}" == "buildx" && "${2:-}" == "imagetools" && "${3:-}" == "create" ]
     fi
     prev_arg="${arg}"
   done
+elif [[ "${1:-}" == "buildx" && "${2:-}" == "imagetools" && "${3:-}" == "inspect" && -n "${MOCK_TAG_DIGEST:-}" ]]; then
+  printf '{"Manifest":{"Digest":"%s"}}\n' "${MOCK_TAG_DIGEST}"
 fi
 exit "${DOCKER_EXIT_CODE:-0}"
 SH
@@ -124,7 +126,7 @@ SH
   grep -qx 'docker.io/example/app:latest' "${GITHUB_OUTPUT}"
 }
 
-@test "Merge outputs the create-result digest, not a digest resolved from the mutable primary tag" {
+@test "Merge outputs the create-result digest without inspecting the mutable primary tag" {
   tags=$'docker.io/example/app:sha-1234567\ndocker.io/example/app:latest'
 
   run env IMAGE="docker.io/example/app" TAGS="${tags}" SOURCE_REFS=":sha-1234567-amd64" MOCK_CREATE_DIGEST="${DIGEST}" MOCK_TAG_DIGEST="${TAG_DIGEST}" bash -euo pipefail "${BATS_TEST_TMPDIR}/merge.sh"

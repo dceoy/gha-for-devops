@@ -40,7 +40,7 @@ on:
       cosign:
         required: false
         type: boolean
-        description: Keyless-sign the merged manifest index digest with cosign (needs caller id-token write; verify with container-security.yml using a pinned digest before deploying)
+        description: Keyless-sign the merged manifest index digest with cosign (callers must always grant id-token write and packages write, even when this is false, because the signing job declares both; only signing itself runs when true; verify with container-security.yml using a pinned digest before deploying)
         default: false
       inspect:
         required: false
