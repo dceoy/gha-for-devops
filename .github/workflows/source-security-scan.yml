@@ -154,7 +154,7 @@ jobs:
           persist-credentials: false
       # mise runs only in a trusted directory outside the caller's checkout.
       - name: Set up mise
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca  # v5.6.0
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
         with:
           version: ${{ env.MISE_VERSION }}
           install: false
@@ -338,7 +338,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Run Checkov
-        uses: bridgecrewio/checkov-action@fbad74212186c2f7e34d7c9ca11520926da12d14  # v12.3150.0
+        uses: bridgecrewio/checkov-action@172e92467db810283fc976574dcdd08a704bc432  # v12.3151.0
         with:
           directory: ${{ inputs.package-path }}
           framework: ${{ inputs.checkov-framework }}
