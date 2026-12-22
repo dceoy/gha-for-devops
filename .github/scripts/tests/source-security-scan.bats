@@ -42,11 +42,24 @@ run_osv_scan() {
   [[ "${MISE_VERSION}" =~ ^[0-9]{4}\.[0-9]+\.[0-9]+$ ]]
   [[ "$(yq -r "${step} | .uses" "${OSV_WORKFLOW}")" =~ ^jdx/mise-action@[a-f0-9]{40}$ ]]
   [ "$(yq -r "${step} | .env.MISE_CEILING_PATHS" "${OSV_WORKFLOW}")" = "\${{ runner.temp }}" ]
+  [ "$(yq -r "${step} | .env.MISE_TRUSTED_CONFIG_PATHS" "${OSV_WORKFLOW}")" = "\${{ runner.temp }}" ]
   [ "$(yq -r "${step} | .with.version" "${OSV_WORKFLOW}")" = "\${{ env.MISE_VERSION }}" ]
-  [ "$(yq -r "${step} | .with.working_directory" "${OSV_WORKFLOW}")" = "\${{ runner.temp }}" ]
+  [ "$(yq -r "${step} | .with.working_directory" "${OSV_WORKFLOW}")" = "\${{ runner.temp }}/osv-scanner-mise" ]
   [ "$(yq -r "${step} | .with.add_shims_to_path" "${OSV_WORKFLOW}")" = false ]
-  [ "$(yq -r "${step} | .with.env" "${OSV_WORKFLOW}")" = false ]
-  grep -Fxq "\"aqua:google/osv-scanner\" = \"\${{ env.OSV_SCANNER_VERSION }}\"" <<< "$(yq -r "${step} | .with.mise_toml" "${OSV_WORKFLOW}")"
+  # `env` must stay enabled so the action exports tool bin dirs to GITHUB_PATH.
+  [ "$(yq -r "${step} | .with.env" "${OSV_WORKFLOW}")" = null ]
+  [ "$(yq -r "${step} | .with.mise_toml" "${OSV_WORKFLOW}")" = null ]
+  # The pinned action writes `mise_toml` to the caller checkout, so the config
+  # is planted in the trusted directory by a preceding step instead.
+  local write_step='.jobs."osv-scanner-scan".steps[] | select(.name == "Write pinned OSV-Scanner mise config")'
+  yq -r "${write_step} | .run" "${OSV_WORKFLOW}" > "${BATS_TEST_TMPDIR}/write-config.sh"
+  run env "RUNNER_TEMP=${BATS_TEST_TMPDIR}/runner-temp" "OSV_SCANNER_VERSION=${OSV_VERSION}" \
+    bash -euo pipefail "${BATS_TEST_TMPDIR}/write-config.sh"
+  [ "${status}" -eq 0 ]
+  printf '[tools]\n"aqua:google/osv-scanner" = "%s"\n' "${OSV_VERSION}" \
+    > "${BATS_TEST_TMPDIR}/expected-mise.toml"
+  diff -u "${BATS_TEST_TMPDIR}/expected-mise.toml" \
+    "${BATS_TEST_TMPDIR}/runner-temp/osv-scanner-mise/mise.toml"
   run ! grep -Fq 'mise exec' "${OSV_WORKFLOW}"
   run ! grep -Fq 'checksum=' "${OSV_WORKFLOW}"
 }
@@ -55,7 +68,7 @@ run_osv_scan() {
   local steps
   steps="$(yq -o=json '.jobs."osv-scanner-scan".steps' "${OSV_WORKFLOW}")"
   [ "$(jq -r '.[] | select(.name == "Set up mise") | .with.cache' <<< "${steps}")" = true ]
-  [ "$(jq -r '.[] | select(.name == "Set up mise") | .with.cache_key_prefix' <<< "${steps}")" = osv-scanner-tools ]
+  [ "$(jq -r '.[] | select(.name == "Set up mise") | .with.cache_key_prefix' <<< "${steps}")" = osv-scanner-tools-v2 ]
   [ "$(jq -r '.[] | select(.name == "Set up mise") | .with.cache_save_post // false' <<< "${steps}")" = false ]
   local mise_index scan_index
   mise_index="$(jq -r 'to_entries[] | select(.value.name == "Set up mise") | .key' <<< "${steps}")"

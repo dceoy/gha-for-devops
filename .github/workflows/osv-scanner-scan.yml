@@ -37,20 +37,27 @@ jobs:
         with:
           persist-credentials: false
       # mise runs only in a trusted directory outside the caller's checkout.
+      # The pinned mise-action writes `mise_toml` relative to its process cwd
+      # (the caller checkout), not `working_directory`, so plant the config in
+      # the trusted directory and let the action install from there. With
+      # `env` left enabled, the action also exports the installed tool bin
+      # directories to GITHUB_PATH for later steps.
+      - name: Write pinned OSV-Scanner mise config
+        run: |
+          config_dir="${RUNNER_TEMP}/osv-scanner-mise"
+          mkdir -p "${config_dir}"
+          printf '[tools]\n"aqua:google/osv-scanner" = "%s"\n' "${OSV_SCANNER_VERSION}" > "${config_dir}/mise.toml"
       - name: Set up mise
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
         env:
           MISE_CEILING_PATHS: ${{ runner.temp }}
+          MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}
         with:
           version: ${{ env.MISE_VERSION }}
-          working_directory: ${{ runner.temp }}
+          working_directory: ${{ runner.temp }}/osv-scanner-mise
           add_shims_to_path: false
-          env: false
           cache: true
-          cache_key_prefix: osv-scanner-tools
-          mise_toml: |
-            [tools]
-            "aqua:google/osv-scanner" = "${{ env.OSV_SCANNER_VERSION }}"
+          cache_key_prefix: osv-scanner-tools-v2
       - name: Set up Go for call analysis
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
