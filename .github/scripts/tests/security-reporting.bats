@@ -44,11 +44,11 @@ use_conversion_config() {
   for job in source-osv-scan source-security-scan source-checkov; do
     [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].permissions.contents' "$SOURCE")" = read ]
   done
-  [ "$(yq -r '.jobs."source-trivy-scan".permissions.contents' "$SOURCE")" = read ]
-  [ "$(yq -r '.jobs."source-trivy-scan".with."submit-dependencies"' "$SOURCE")" = '${{ inputs.submit-dependencies }}' ]
+  [ "$(yq -r '.jobs."trivy-scan".permissions.contents' "$SOURCE")" = read ]
+  [ "$(yq -r '.jobs."trivy-scan".with."submit-dependencies"' "$SOURCE")" = '${{ inputs.submit-dependencies }}' ]
   local docker_workflow="$REPO_ROOT/.github/workflows/docker-lint-and-scan.yml"
   [ "$(yq -r '.on.workflow_call.inputs."use-trivy".default' "$docker_workflow")" = true ]
-  [ "$(yq -r '.jobs."docker-security-scan".with."use-trivy"' "$docker_workflow")" = '${{ inputs.use-trivy }}' ]
+  [ "$(yq -r '.jobs."source-security-scan".with."use-trivy"' "$docker_workflow")" = '${{ inputs.use-trivy }}' ]
   for workflow in docker-lint-and-scan terraform-lint-and-scan; do
     file="$REPO_ROOT/.github/workflows/${workflow}.yml"
     [ "$(yq -r '.permissions | length' "$file")" = 0 ]
@@ -57,9 +57,9 @@ use_conversion_config() {
     [ "$(yq -r '.jobs.* | select(has("uses")).with."submit-dependencies"' "$file")" = '${{ inputs.submit-dependencies }}' ]
   done
   [ "$(yq -r '.permissions | length' "$CONTAINER")" = 0 ]
-  [ "$(yq -r '.jobs."container-scan".permissions | keys | join(",")' "$CONTAINER")" = contents ]
-  [ "$(yq -r '.jobs."source-trivy-scan".uses' "$SOURCE")" = '$/.github/workflows/trivy-scan.yml' ]
-  [ "$(yq -r '.jobs."container-scan".uses' "$CONTAINER")" = '$/.github/workflows/trivy-scan.yml' ]
+  [ "$(yq -r '.jobs."trivy-scan".permissions | keys | join(",")' "$CONTAINER")" = contents ]
+  [ "$(yq -r '.jobs."trivy-scan".uses' "$SOURCE")" = '$/.github/workflows/trivy-scan.yml' ]
+  [ "$(yq -r '.jobs."trivy-scan".uses' "$CONTAINER")" = '$/.github/workflows/trivy-scan.yml' ]
   [ ! -e "$REPO_ROOT/.github/workflows/dependency-submission.yml" ]
   local cond
   cond="$(yq -r '.jobs."trivy-submit".if' "$TRIVY")"
@@ -221,7 +221,7 @@ SH
 
 @test "Security PR history uses full mode for branch-creation pushes" {
   # shellcheck disable=SC2016
-  [ "$(yq -r '.jobs."security-pr-history".with."scan-mode"' "${REPO_ROOT}/.github/workflows/security-pr.yml")" = '${{ github.event_name == '\''push'\'' && github.event.created && '\''full'\'' || '\''range'\'' }}' ]
+  [ "$(yq -r '.jobs."git-secret-scan".with."scan-mode"' "${REPO_ROOT}/.github/workflows/security-pr.yml")" = '${{ github.event_name == '\''push'\'' && github.event.created && '\''full'\'' || '\''range'\'' }}' ]
   yq -r '.jobs."git-secret-scan".steps[] | select(.id == "range") | .run' "${REPO_ROOT}/.github/workflows/git-secret-scan.yml" > "${BATS_TEST_TMPDIR}/range.sh"
   cd "${REPO_ROOT}"
   run env SCAN_MODE=full BASE_INPUT= PR_BASE= PUSH_BEFORE=0000000000000000000000000000000000000000 GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/range-output" bash -euo pipefail "${BATS_TEST_TMPDIR}/range.sh"

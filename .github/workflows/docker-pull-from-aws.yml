@@ -197,7 +197,7 @@ jobs:
           path: ${{ env.IMAGE_TAR }}
           retention-days: ${{ inputs.image-artifact-retention-days }}
           overwrite: ${{ inputs.image-artifact-overwrite }}
-  docker-aws-postpull-scan:
+  container-security:
     permissions:
       contents: read
     if: >

@@ -28,13 +28,13 @@ setup() {
     [ "$(yq -r '.on.workflow_call.inputs."use-syft-grype".default' "$workflow")" = false ]
     [ "$(yq -r '.on.workflow_call.inputs."grype-only-fixed".default' "$workflow")" = true ]
   done
-  [ "$(yq -r '.jobs."source-syft-grype-scan".uses' "$REPO_ROOT/.github/workflows/source-security-scan.yml")" = '$/.github/workflows/syft-grype-scan.yml' ]
-  [ "$(yq -r '.jobs."container-syft-grype-scan".uses' "$REPO_ROOT/.github/workflows/container-security.yml")" = '$/.github/workflows/syft-grype-scan.yml' ]
+  [ "$(yq -r '.jobs."syft-grype-scan".uses' "$REPO_ROOT/.github/workflows/source-security-scan.yml")" = '$/.github/workflows/syft-grype-scan.yml' ]
+  [ "$(yq -r '.jobs."syft-grype-scan".uses' "$REPO_ROOT/.github/workflows/container-security.yml")" = '$/.github/workflows/syft-grype-scan.yml' ]
 }
 
 @test "Build and Bake security jobs depend on completed image builds" {
-  [ "$(yq -r '.jobs."docker-postbuild-syft-grype".needs' "$REPO_ROOT/.github/workflows/docker-build-and-push.yml")" = docker-build-and-push ]
-  [ "$(yq -r '.jobs."docker-bake-postbuild-syft-grype".needs' "$REPO_ROOT/.github/workflows/docker-buildx-bake.yml")" = docker-buildx-bake ]
+  [ "$(yq -r '.jobs."syft-grype-scan".needs' "$REPO_ROOT/.github/workflows/docker-build-and-push.yml")" = docker-build-and-push ]
+  [ "$(yq -r '.jobs."syft-grype-scan".needs' "$REPO_ROOT/.github/workflows/docker-buildx-bake.yml")" = docker-buildx-bake ]
 }
 
 @test "All scan output paths stay within the runner temporary directory" {

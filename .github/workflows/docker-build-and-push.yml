@@ -237,7 +237,7 @@ defaults:
     shell: bash -euo pipefail {0}
     working-directory: .
 jobs:
-  docker-prebuild-lint:
+  docker-lint-and-scan:
     permissions:
       contents: read
     if: >
@@ -266,7 +266,7 @@ jobs:
     if: >
       (! (failure() || cancelled()))
     needs:
-      - docker-prebuild-lint
+      - docker-lint-and-scan
     permissions:
       contents: write
       packages: write
@@ -414,7 +414,7 @@ jobs:
           path: /tmp/docker-build-output.json
           retention-days: ${{ inputs.image-artifact-retention-days }}
           overwrite: true
-  docker-postbuild-scan:
+  trivy-scan:
     if: >-
       inputs.scan-after-build
       || (
@@ -448,7 +448,7 @@ jobs:
       runs-on: ${{ inputs.runs-on }}
     secrets:
       DOCKER_TOKEN: ${{ inputs.login-dhi && inputs.registry == 'ghcr.io' && (secrets.GH_TOKEN || github.token) || secrets.DOCKER_TOKEN }}
-  docker-postbuild-syft-grype:
+  syft-grype-scan:
     if: inputs.use-syft-grype && inputs.scan-after-build
     needs: docker-build-and-push
     permissions:

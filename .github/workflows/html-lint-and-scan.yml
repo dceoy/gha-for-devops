@@ -82,7 +82,7 @@ on:
         required: false
         type: boolean
         description: Whether to scan dependencies using OSV-Scanner
-        default: true
+        default: false
       use-trivy:
         required: false
         type: boolean
@@ -118,7 +118,7 @@ defaults:
     shell: bash -euo pipefail {0}
     working-directory: .
 jobs:
-  html-security-scan:
+  source-security-scan:
     permissions:
       contents: read
     if: inputs.use-osv-scanner || inputs.use-trivy || inputs.use-semgrep

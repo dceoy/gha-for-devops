@@ -12,7 +12,7 @@ setup() {
 }
 
 @test 'maintenance retains the Bats regression job alongside release and Scorecard' {
-  [ "$(yq -r '.jobs | keys | sort | join(",")' "${WORKFLOW_FILE}")" = analysis,bats-tests,github-release,major-version-tag,renovate-pr ]
+  [ "$(yq -r '.jobs | keys | sort | join(",")' "${WORKFLOW_FILE}")" = analysis,bats-tests,github-major-version-tag,github-release,renovate ]
 }
 
 @test 'scheduled maintenance runs full scanner E2E without release gating' {
@@ -43,16 +43,16 @@ setup() {
 
 @test 'Renovate updates mise pnpm and uv without release' {
   local condition renovation config group
-  condition="$(yq -r '.jobs."renovate-pr".if' "${WORKFLOW_FILE}")"
+  condition="$(yq -r '.jobs."renovate".if' "${WORKFLOW_FILE}")"
   [[ "${condition}" == *"inputs.task == 'renovate-pr'"* ]]
   [[ "${condition}" == *"github.event_name == 'workflow_dispatch'"* ]]
   [[ "${condition}" != *"github.event_name == 'schedule'"* ]]
-  [ "$(yq -r '.jobs."renovate-pr".uses' "${WORKFLOW_FILE}")" = '$/.github/workflows/renovate.yml' ]
-  [ "$(yq -r '.jobs."renovate-pr".permissions."pull-requests"' "${WORKFLOW_FILE}")" = write ]
+  [ "$(yq -r '.jobs."renovate".uses' "${WORKFLOW_FILE}")" = '$/.github/workflows/renovate.yml' ]
+  [ "$(yq -r '.jobs."renovate".permissions."pull-requests"' "${WORKFLOW_FILE}")" = write ]
   [ "$(yq -r '.jobs | has("mise-lock-update") or has("renovate-dependencies")' "${WORKFLOW_FILE}")" = false ]
   group="$(yq -r '.concurrency.group' "${WORKFLOW_FILE}")"
   [[ "${group}" == *"inputs.task == 'renovate-pr'"* ]]
-  [ "$(yq -r '.jobs."renovate-pr".with."allowed-unsafe-executions"' "${WORKFLOW_FILE}")" = '["mise"]' ]
+  [ "$(yq -r '.jobs."renovate".with."allowed-unsafe-executions"' "${WORKFLOW_FILE}")" = '["mise"]' ]
   renovation="${BATS_TEST_DIRNAME}/../../workflows/renovate.yml"
   [ "$(yq -r '.on.workflow_call.secrets.GH_TOKEN.required' "${renovation}")" = false ]
   [ "$(yq -r '.on.workflow_call.inputs."allowed-unsafe-executions".type' "${renovation}")" = string ]
@@ -82,9 +82,9 @@ setup() {
 }
 
 @test 'major tag sync runs only when the single release succeeds' {
-  [ "$(yq -r '.jobs."major-version-tag".needs' "${WORKFLOW_FILE}")" = github-release ]
-  [ "$(yq -r '.jobs."major-version-tag".if' "${WORKFLOW_FILE}")" = "needs.github-release.result == 'success'" ]
-  [ "$(yq -r '.jobs."major-version-tag".permissions.contents' "${WORKFLOW_FILE}")" = write ]
+  [ "$(yq -r '.jobs."github-major-version-tag".needs' "${WORKFLOW_FILE}")" = github-release ]
+  [ "$(yq -r '.jobs."github-major-version-tag".if' "${WORKFLOW_FILE}")" = "needs.github-release.result == 'success'" ]
+  [ "$(yq -r '.jobs."github-major-version-tag".permissions.contents' "${WORKFLOW_FILE}")" = write ]
   [ "$(yq -r '.jobs | has("major-version-tag-manual")' "${WORKFLOW_FILE}")" = false ]
 }
 

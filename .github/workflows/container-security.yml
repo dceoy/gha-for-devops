@@ -107,7 +107,7 @@ defaults:
     shell: bash -euo pipefail {0}
     working-directory: .
 jobs:
-  container-scan:
+  trivy-scan:
     permissions:
       contents: read
     uses: $/.github/workflows/trivy-scan.yml
@@ -128,7 +128,7 @@ jobs:
       runs-on: ${{ inputs.runs-on }}
     secrets:
       DOCKER_TOKEN: ${{ secrets.DOCKER_TOKEN }}
-  container-syft-grype-scan:
+  syft-grype-scan:
     if: inputs.use-syft-grype
     permissions:
       contents: read
@@ -147,7 +147,7 @@ jobs:
       DOCKER_TOKEN: ${{ secrets.DOCKER_TOKEN }}
   container-verify:
     if: inputs.verify-signatures
-    needs: container-scan
+    needs: trivy-scan
     runs-on: ${{ inputs.runs-on }}
     permissions:
       contents: read
