@@ -176,6 +176,45 @@ JS
   grep -Fq 'steps.semgrep.outcome' "${SEMGREP_WORKFLOW}"
 }
 
+@test "OWASP dep-scan trusted-event guard accepts only branches, schedules, and dispatches" {
+  # github.ref_name is 'main' for both the default branch and a tag named
+  # 'main'; only the branch form must be trusted for containerized scans.
+  local cond event_name ref_name ref_type default_branch
+  cond="$(yq -r '.jobs."owasp-dep-scan".if' "${OWASP_WORKFLOW}")"
+  [[ "${cond}" == *"github.event_name == 'push'"* ]]
+  [[ "${cond}" == *"github.ref_type == 'branch'"* ]]
+  [[ "${cond}" == *"github.ref_name == github.event.repository.default_branch"* ]]
+
+  evaluate_guard() {
+    local event_name="$1" ref_name="$2" ref_type="$3" default_branch="$4"
+    local expr="${cond}"
+    # Map the GitHub expression subset onto POSIX [ ... ] tests joined by
+    # shell operators, with parentheses becoming subshell groupings.
+    expr="${expr//github.event.repository.default_branch/\"${default_branch}\"}"
+    expr="${expr//github.event_name/\"${event_name}\"}"
+    expr="${expr//github.ref_type/\"${ref_type}\"}"
+    expr="${expr//github.ref_name/\"${ref_name}\"}"
+    expr="${expr//==/=}"
+    expr="${expr//&&/-a}"
+    expr="${expr//||/-o}"
+    expr="${expr//(/\\( }"
+    expr="${expr//)/ \\)}"
+    if eval "[ ${expr} ]"; then
+      echo true
+    else
+      echo false
+    fi
+  }
+
+  [ "$(evaluate_guard push main branch main)" = true ]
+  [ "$(evaluate_guard push main tag main)" = false ]
+  [ "$(evaluate_guard push v1.2.3 tag main)" = false ]
+  [ "$(evaluate_guard push feature-x branch main)" = false ]
+  [ "$(evaluate_guard pull_request main branch main)" = false ]
+  [ "$(evaluate_guard schedule main branch main)" = true ]
+  [ "$(evaluate_guard workflow_dispatch main branch main)" = true ]
+}
+
 @test "Package lint workflows delegate optional scans to the shared workflow" {
   for name in go python typescript html; do
     case "${name}" in
