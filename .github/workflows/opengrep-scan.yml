@@ -38,6 +38,9 @@ jobs:
       contents: read
     runs-on: ${{ inputs.runs-on }}
     env:
+      MISE_USE_VERSIONS_HOST_TRACK: 'false'
+      # renovate: datasource=github-releases depName=jdx/mise
+      MISE_VERSION: 2026.12.12
       # renovate: datasource=github-releases depName=opengrep/opengrep
       OPENGREP_VERSION: v2.2.0
     steps:
@@ -45,21 +48,29 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: Install Opengrep
-        env:
-          GH_TOKEN: ${{ github.token }}
+      # mise runs only in a trusted directory outside the caller's checkout.
+      - name: Write pinned Opengrep mise config
         run: |
-          case "${RUNNER_OS}-${RUNNER_ARCH}" in
-            Linux-X64) asset=opengrep_linux_x86 ;;
-            Linux-ARM64) asset=opengrep_linux_aarch64 ;;
-            *) echo "::error::Unsupported runner for Opengrep: ${RUNNER_OS}-${RUNNER_ARCH}"; exit 1 ;;
-          esac
-          opengrep_bin="${RUNNER_TEMP}/${asset}"
-          gh release download "${OPENGREP_VERSION}" --repo opengrep/opengrep \
-            --pattern "${asset}" --output "${opengrep_bin}" --clobber
-          gh release verify-asset "${OPENGREP_VERSION}" "${opengrep_bin}" --repo opengrep/opengrep
-          chmod 0755 "${opengrep_bin}"
-          echo "OPENGREP_BIN=${opengrep_bin}" >> "${GITHUB_ENV}"
+          [[ "${OPENGREP_VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid OPENGREP_VERSION: ${OPENGREP_VERSION}"; exit 1; }
+          config_dir="${RUNNER_TEMP}/opengrep-mise"
+          mkdir -p "${config_dir}"
+          cat > "${config_dir}/mise.toml" <<EOF
+          [tools."github:opengrep/opengrep"]
+          version = "${OPENGREP_VERSION}"
+          rename_exe = "opengrep"
+          platforms = { linux-x64 = { asset_pattern = "opengrep_linux_x86" }, linux-arm64 = { asset_pattern = "opengrep_linux_aarch64" } }
+          EOF
+      - name: Set up Opengrep with mise
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
+        env:
+          MISE_CEILING_PATHS: ${{ runner.temp }}
+          MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}
+        with:
+          version: ${{ env.MISE_VERSION }}
+          working_directory: ${{ runner.temp }}/opengrep-mise
+          add_shims_to_path: false
+          cache: true
+          cache_key_prefix: opengrep-v1
       # Opengrep collects no metrics and has no --metrics option to disable.
       - name: Run Opengrep SAST scan
         working-directory: ${{ inputs.working-directory }}
@@ -85,4 +96,4 @@ jobs:
           fi
           append_args --include "${OPENGREP_INCLUDES}"
           append_args --exclude-rule "${OPENGREP_EXCLUDE_RULES}"
-          "${OPENGREP_BIN}" "${args[@]}" -- "${OPENGREP_TARGET}"
+          opengrep "${args[@]}" -- "${OPENGREP_TARGET}"
