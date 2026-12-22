@@ -33,14 +33,14 @@ See each workflow for inputs, secrets, permissions, and defaults.
 
 ## Security Workflows
 
-| Use case                       | Workflow                 | Checks                                                      |
-| ------------------------------ | ------------------------ | ----------------------------------------------------------- |
-| Pull requests                  | `security-pr.yml`        | OSV-Scanner, Trivy, Semgrep, TruffleHog commit range        |
-| Scheduled/manual audits        | `security-audit.yml`     | Source scan, Git history, CodeQL, Scorecard; optional Joern |
-| Container releases             | `container-security.yml` | Trivy, optional Syft + Grype, then Cosign verification      |
-| Trusted source depth scan      | `owasp-dep-scan.yml`     | OWASP dep-scan reachability and VDR/CSAF (opt-in)           |
-| Authorized staging/API testing | `web-dast-scan.yml`      | OWASP ZAP                                                   |
-| Repository security baseline   | `gh-secure.yml`          | `gh secure` features + default `GITHUB_TOKEN` permissions   |
+| Use case                       | Workflow                 | Checks                                                                                |
+| ------------------------------ | ------------------------ | ------------------------------------------------------------------------------------- |
+| Pull requests                  | `security-pr.yml`        | OSV-Scanner, Trivy, Semgrep, TruffleHog commit range                                  |
+| Scheduled/manual audits        | `security-audit.yml`     | Source scan, Git history, CodeQL, Scorecard; optional Joern                           |
+| Container releases             | `container-security.yml` | Trivy, optional Syft + Grype / OSV-Scanner / OWASP dep-scan, then Cosign verification |
+| Trusted source depth scan      | `owasp-dep-scan.yml`     | OWASP dep-scan reachability and VDR/CSAF (opt-in)                                     |
+| Authorized staging/API testing | `web-dast-scan.yml`      | OWASP ZAP                                                                             |
+| Repository security baseline   | `gh-secure.yml`          | `gh secure` features + default `GITHUB_TOKEN` permissions                             |
 
 PR checks need `contents: read`. Audits skip PR events; set `codeql-languages` and grant `contents: read`, `actions: read`, and `security-events: write` for the default jobs. Enable Joern with `use-joern: true`.
 
@@ -54,7 +54,7 @@ Language lint workflows share `source-security-scan.yml`, which delegates to sta
 
 Opengrep and SonarQube are opt-in: set `use-opengrep: true` or `use-sonarqube: true` on `source-security-scan.yml`, or call `opengrep-scan.yml` or `sonarqube-scan.yml` directly. Opengrep fails on any finding and uses the Semgrep Registry `p/default` rules unless `opengrep-config` lists other rule sources, one per line. SonarQube requires the `SONAR_TOKEN` secret and fails without it, so skip it for fork pull requests. It targets SonarQube Cloud by default; for SonarQube Server, set `sonarqube-host-url` and, when needed, `sonarqube-runs-on` and the `SONAR_ROOT_CERT` secret. Set the project with `sonarqube-project-key` and `sonarqube-organization` (Cloud only), or with `sonar-project.properties` in `package-path`.
 
-OWASP dep-scan (`owasp-dep-scan.yml`, also opt-in via `source-security-scan.yml` with `use-owasp-dep-scan: true`) is an **experimental, opt-in** depth scan, separate from the standard OSV-Scanner/Trivy/Grype pipelines. It runs the digest-pinned official container with read-only source input, disables cdxgen dependency installation, and uploads raw VDR/CSAF/reachability evidence as a run artifact (7-day retention). dep-scan/cdxgen may still invoke project tooling; **only run it on trusted default-branch pushes, schedules, or manually dispatched refs**, never untrusted PRs. No GitHub Code Scanning upload or paid Advanced Security feature is required.
+OWASP dep-scan (`owasp-dep-scan.yml`, also opt-in via `source-security-scan.yml` and `container-security.yml` with `use-owasp-dep-scan: true`) is an **experimental, opt-in** depth scan, separate from the standard OSV-Scanner/Trivy/Grype pipelines. It runs the digest-pinned official container with read-only source or saved-image input, disables cdxgen dependency installation, and uploads raw VDR/CSAF/reachability evidence as a run artifact (7-day retention). dep-scan/cdxgen may still invoke project tooling; **only run it on trusted default-branch pushes, schedules, or manually dispatched refs**, never untrusted PRs. No GitHub Code Scanning upload or paid Advanced Security feature is required.
 
 The OWASP image is intentionally pinned **by digest only** to the v6 CLI (no mutable `master` tag or automatic digest update); the workflow checks v6 CLI compatibility at runtime. Move to v7 only with the corresponding command-line changes and a representative end-to-end scan.
 
