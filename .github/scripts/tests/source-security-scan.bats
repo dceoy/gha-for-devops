@@ -29,10 +29,21 @@ run_osv_scan() {
   local requirements="${2:-}"
   shift 2 || :
   cd "${BATS_TEST_TMPDIR}" || return
+  # Keep the stub-bin on PATH even when callers pass their own PATH= override
+  # ahead of the extra env args (e.g. the docker stub in the image tests).
+  local -a extra_env=()
+  local -a passthrough=()
+  local arg
+  for arg in "$@"; do
+    case "${arg}" in
+      PATH=*) extra_env+=("PATH=${BATS_TEST_TMPDIR}/stub-bin:${arg#PATH=}") ;;
+      *) passthrough+=("${arg}") ;;
+    esac
+  done
   run env "PATH=${BATS_TEST_TMPDIR}/stub-bin:${PATH}" \
     "SCAN_PATH=${target}" "REQUIREMENTS_TXT_PATH=${requirements}" \
     "GITHUB_WORKSPACE=${BATS_TEST_TMPDIR}" \
-    "$@" bash -euo pipefail "${OSV_SCRIPT}"
+    "${passthrough[@]}" "${extra_env[@]}" bash -euo pipefail "${OSV_SCRIPT}"
 }
 
 @test "OSV-Scanner is installed by mise outside the checkout and run directly" {
@@ -364,13 +375,13 @@ printf 'docker %s\n' "$*" >> "${CALL_LOG}"
 exit 0
 SH
   chmod +x "${BATS_TEST_TMPDIR}/docker-bin/docker"
-  cat > "${BATS_TEST_TMPDIR}/osv-scanner" << 'SH'
+  cat > "${BATS_TEST_TMPDIR}/stub-bin/osv-scanner" << 'SH'
 #!/usr/bin/env bash
 printf '%s\0' "$@" > "${OSV_ARGS}"
 printf 'scan %s\n' "$*" >> "${CALL_LOG}"
 exit "${OSV_EXIT_CODE:-0}"
 SH
-  chmod +x "${BATS_TEST_TMPDIR}/osv-scanner"
+  chmod +x "${BATS_TEST_TMPDIR}/stub-bin/osv-scanner"
   local ref='ghcr.io/example/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
   : > "${CALL_LOG}"
   run_osv_scan "${ref}" "" SCAN_TYPE=image "PATH=${BATS_TEST_TMPDIR}/docker-bin:${PATH}" "IMAGE_ARTIFACT_NAME="
