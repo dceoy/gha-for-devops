@@ -45,7 +45,10 @@ use_conversion_config() {
     [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].permissions.contents' "$SOURCE")" = read ]
   done
   [ "$(yq -r '.jobs."trivy-scan".permissions.contents' "$SOURCE")" = read ]
-  [ "$(yq -r '.jobs."trivy-scan".with."submit-dependencies"' "$SOURCE")" = '${{ inputs.submit-dependencies }}' ]
+  [ "$(yq -r '.on.workflow_call.inputs."submit-dependencies"' "$SOURCE")" = null ]
+  [ "$(yq -r '.on.workflow_call.inputs."snapshot-correlator"' "$SOURCE")" = null ]
+  [ "$(yq -r '.jobs."trivy-scan".with."submit-dependencies"' "$SOURCE")" = null ]
+  [ "$(yq -r '.jobs."trivy-scan".with."snapshot-correlator"' "$SOURCE")" = null ]
   local docker_workflow="$REPO_ROOT/.github/workflows/docker-lint-and-scan.yml"
   [ "$(yq -r '.on.workflow_call.inputs."use-trivy".default' "$docker_workflow")" = true ]
   [ "$(yq -r '.jobs."source-security-scan".with."use-trivy"' "$docker_workflow")" = '${{ inputs.use-trivy }}' ]
@@ -54,7 +57,10 @@ use_conversion_config() {
     [ "$(yq -r '.permissions | length' "$file")" = 0 ]
     [ "$(yq -r '.jobs.* | select(has("runs-on")).permissions.contents' "$file")" = read ]
     [ "$(yq -r '.jobs.* | select(has("uses")).permissions.contents' "$file")" = read ]
-    [ "$(yq -r '.jobs.* | select(has("uses")).with."submit-dependencies"' "$file")" = '${{ inputs.submit-dependencies }}' ]
+    [ "$(yq -r '.on.workflow_call.inputs."submit-dependencies"' "$file")" = null ]
+    [ "$(yq -r '.on.workflow_call.inputs."snapshot-correlator"' "$file")" = null ]
+    [ "$(yq -r '.jobs.* | select(has("uses")).with."submit-dependencies"' "$file")" = null ]
+    [ "$(yq -r '.jobs.* | select(has("uses")).with."snapshot-correlator"' "$file")" = null ]
   done
   [ "$(yq -r '.permissions | length' "$CONTAINER")" = 0 ]
   [ "$(yq -r '.jobs."trivy-scan".permissions | keys | join(",")' "$CONTAINER")" = contents ]
