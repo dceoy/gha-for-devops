@@ -121,7 +121,7 @@ jobs:
     if: inputs.use-checkov
     permissions:
       contents: read
-    uses: $/.github/workflows/checkov-scan.yml
+    uses: $/.github/workflows/checkov.yml
     with:
       directory: ${{ inputs.search-path }}
       framework: ${{ inputs.checkov-framework }}

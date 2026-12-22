@@ -7,8 +7,8 @@ setup() {
   DOCKER_LINT="${REPO_ROOT}/.github/workflows/docker-lint-and-scan.yml"
   SOURCE_SCAN="${REPO_ROOT}/.github/workflows/source-security-scan.yml"
   CFN_LINT="${REPO_ROOT}/.github/workflows/aws-cloudformation-lint.yml"
-  CHECKOV_SCAN="${REPO_ROOT}/.github/workflows/checkov-scan.yml"
-  SCORECARD="${REPO_ROOT}/.github/workflows/scorecard-assessment.yml"
+  CHECKOV_SCAN="${REPO_ROOT}/.github/workflows/checkov.yml"
+  SCORECARD="${REPO_ROOT}/.github/workflows/scorecard.yml"
 
   export RUNNER_TEMP="${BATS_TEST_TMPDIR}/runner"
   mkdir -p "${RUNNER_TEMP}" "${BATS_TEST_TMPDIR}/bin"
@@ -92,14 +92,14 @@ SH
   [[ " ${args[*]} " == *" --failure-threshold error -- ./app/Dockerfile ./services/app/Dockerfile "* ]]
 }
 
-@test "Checkov runs via reusable checkov-scan.yml on ubuntu-slim and maps all CLI flags" {
+@test "Checkov runs via reusable checkov.yml on ubuntu-slim and maps all CLI flags" {
   [ "$(yq -r '.on.workflow_call.inputs."runs-on".default' "${CHECKOV_SCAN}")" = ubuntu-slim ]
   [ "$(yq -r '.jobs."checkov-scan".env.MISE_USE_VERSIONS_HOST_TRACK' "${CHECKOV_SCAN}")" = false ]
   yq -r '.jobs."checkov-scan".env.CHECKOV_VERSION' "${CHECKOV_SCAN}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
   yq -r '.jobs."checkov-scan".steps[] | select(.name == "Set up Checkov with mise") | .uses' "${CHECKOV_SCAN}" \
     | grep -Eq '^jdx/mise-action@[a-f0-9]{40}$'
-  [ "$(yq -r '.jobs."checkov-scan".uses' "${SOURCE_SCAN}")" = '$/.github/workflows/checkov-scan.yml' ]
-  [ "$(yq -r '.jobs."checkov-scan".uses' "${CFN_LINT}")" = '$/.github/workflows/checkov-scan.yml' ]
+  [ "$(yq -r '.jobs."checkov-scan".uses' "${SOURCE_SCAN}")" = '$/.github/workflows/checkov.yml' ]
+  [ "$(yq -r '.jobs."checkov-scan".uses' "${CFN_LINT}")" = '$/.github/workflows/checkov.yml' ]
   [ "$(yq -r '.on.workflow_call.inputs."runs-on".default' "${CFN_LINT}")" = ubuntu-slim ]
   for wf in "${CHECKOV_SCAN}" "${SOURCE_SCAN}" "${CFN_LINT}"; do
     run ! grep -Fq 'bridgecrewio/checkov-action' "${wf}"

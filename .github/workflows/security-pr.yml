@@ -61,6 +61,6 @@ jobs:
     permissions:
       contents: read
     if: inputs.use-git-history && (github.event_name == 'pull_request' || github.event_name == 'push')
-    uses: $/.github/workflows/git-secret-scan.yml
+    uses: $/.github/workflows/trufflehog.yml
     with:
       scan-mode: ${{ github.event_name == 'push' && github.event.created && 'full' || 'range' }}

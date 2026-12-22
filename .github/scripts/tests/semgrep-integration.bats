@@ -5,7 +5,7 @@ bats_require_minimum_version 1.5.0
 setup() {
   REPO_ROOT="$(git -C "${BATS_TEST_DIRNAME}" rev-parse --show-toplevel)"
   SCAN_WORKFLOW="${REPO_ROOT}/.github/workflows/source-security-scan.yml"
-  SEMGREP_WORKFLOW="${REPO_ROOT}/.github/workflows/semgrep-scan.yml"
+  SEMGREP_WORKFLOW="${REPO_ROOT}/.github/workflows/semgrep.yml"
   WORKFLOWS=(
     python-package-lint-and-scan.yml
     typescript-package-lint-and-scan.yml

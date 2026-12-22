@@ -5,7 +5,7 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   REPO_ROOT="$(git -C "${BATS_TEST_DIRNAME}" rev-parse --show-toplevel)"
-  WORKFLOW="${REPO_ROOT}/.github/workflows/trivy-scan.yml"
+  WORKFLOW="${REPO_ROOT}/.github/workflows/trivy.yml"
   yq -r '.jobs."trivy-prepare".steps[] | select(.id == "targets") | .run' "${WORKFLOW}" > "${BATS_TEST_TMPDIR}/prepare.sh"
 }
 

@@ -4,7 +4,7 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   REPO_ROOT="$(git -C "${BATS_TEST_DIRNAME}" rev-parse --show-toplevel)"
-  REUSABLE="${REPO_ROOT}/.github/workflows/scorecard-assessment.yml"
+  REUSABLE="${REPO_ROOT}/.github/workflows/scorecard.yml"
   DEDICATED="${REPO_ROOT}/.github/workflows/maintenance.yml"
   yq -r '.jobs."scorecard-assessment".steps[] | select(.name == "Validate inputs") | .run' "${REUSABLE}" > "${BATS_TEST_TMPDIR}/validate.sh"
   yq -r '.jobs."scorecard-assessment".steps[] | select(.id == "summary") | .run' "${REUSABLE}" > "${BATS_TEST_TMPDIR}/summary.sh"

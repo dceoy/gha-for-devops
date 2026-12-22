@@ -5,8 +5,8 @@ bats_require_minimum_version 1.5.0
 setup() {
   REPO_ROOT="$(git -C "${BATS_TEST_DIRNAME}" rev-parse --show-toplevel)"
   WORKFLOW="${REPO_ROOT}/.github/workflows/source-security-scan.yml"
-  OSV_WORKFLOW="${REPO_ROOT}/.github/workflows/osv-scanner-scan.yml"
-  SEMGREP_WORKFLOW="${REPO_ROOT}/.github/workflows/semgrep-scan.yml"
+  OSV_WORKFLOW="${REPO_ROOT}/.github/workflows/osv-scanner.yml"
+  SEMGREP_WORKFLOW="${REPO_ROOT}/.github/workflows/semgrep.yml"
   OWASP_WORKFLOW="${REPO_ROOT}/.github/workflows/owasp-dep-scan.yml"
   OSV_VERSION="$(yq -r '.jobs."osv-scanner-scan".env.OSV_SCANNER_VERSION' "${OSV_WORKFLOW}")"
   OSV_SCRIPT="${BATS_TEST_TMPDIR}/osv.sh"
@@ -94,7 +94,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const root = process.argv[2];
 const cfg = JSON.parse(readFileSync(`${root}/.github/renovate.json`, 'utf8'));
-const workflow = readFileSync(`${root}/.github/workflows/osv-scanner-scan.yml`, 'utf8');
+const workflow = readFileSync(`${root}/.github/workflows/osv-scanner.yml`, 'utf8');
 const manager = cfg.customManagers.find(m => m.description === 'Update tool versions declared in GitHub Actions workflow env blocks');
 assert.ok(manager);
 const matches = [...workflow.matchAll(new RegExp(manager.matchStrings[0], 'g'))];
@@ -110,13 +110,13 @@ JS
 
 @test "Source scanner delegates OSV-Scanner, Semgrep, Trivy, Syft/Grype, and OWASP dep-scan to reusable workflows" {
   [ "$(yq -r '.on.workflow_call.inputs."runs-on".default' "$WORKFLOW")" = ubuntu-slim ]
-  [ "$(yq -r '.jobs."osv-scanner-scan".uses' "$WORKFLOW")" = '$/.github/workflows/osv-scanner-scan.yml' ]
+  [ "$(yq -r '.jobs."osv-scanner-scan".uses' "$WORKFLOW")" = '$/.github/workflows/osv-scanner.yml' ]
   [ "$(yq -r '.jobs."osv-scanner-scan".if' "$WORKFLOW")" = inputs.use-osv-scanner ]
   [ "$(yq -r '.jobs."osv-scanner-scan".with."runs-on"' "$WORKFLOW")" = "\${{ inputs.runs-on }}" ]
-  [ "$(yq -r '.jobs."semgrep-scan".uses' "$WORKFLOW")" = '$/.github/workflows/semgrep-scan.yml' ]
+  [ "$(yq -r '.jobs."semgrep-scan".uses' "$WORKFLOW")" = '$/.github/workflows/semgrep.yml' ]
   [ "$(yq -r '.jobs."semgrep-scan".if' "$WORKFLOW")" = inputs.use-semgrep ]
   [ "$(yq -r '.jobs."semgrep-scan".with."runs-on"' "$WORKFLOW")" = "\${{ inputs.runs-on }}" ]
-  [ "$(yq -r '.jobs."trivy-scan".uses' "$WORKFLOW")" = '$/.github/workflows/trivy-scan.yml' ]
+  [ "$(yq -r '.jobs."trivy-scan".uses' "$WORKFLOW")" = '$/.github/workflows/trivy.yml' ]
   [ "$(yq -r '.jobs."trivy-scan".with."scan-type"' "$WORKFLOW")" = filesystem ]
   [ "$(yq -r '.jobs."trivy-scan".with."report-format"' "$WORKFLOW")" = sarif ]
   [ "$(yq -r '.jobs."owasp-dep-scan".uses' "$WORKFLOW")" = '$/.github/workflows/owasp-dep-scan.yml' ]
@@ -168,10 +168,10 @@ JS
 @test "Source scanner keeps Opengrep and SonarQube opt-in and forwards every input and secret" {
   local job input caller_input expected callee
   for job in opengrep sonarqube; do
-    callee="${REPO_ROOT}/.github/workflows/${job}-scan.yml"
+    callee="${REPO_ROOT}/.github/workflows/${job}.yml"
     [ "$(yq -r ".on.workflow_call.inputs.\"use-${job}\".default" "$WORKFLOW")" = false ]
     [ "$(yq -r ".jobs.\"${job}-scan\".if" "$WORKFLOW")" = "inputs.use-${job}" ]
-    [ "$(yq -r ".jobs.\"${job}-scan\".uses" "$WORKFLOW")" = "\$/.github/workflows/${job}-scan.yml" ]
+    [ "$(yq -r ".jobs.\"${job}-scan\".uses" "$WORKFLOW")" = "\$/.github/workflows/${job}.yml" ]
     [ "$(yq -o=json -I=0 ".jobs.\"${job}-scan\".permissions" "$WORKFLOW")" = '{"contents":"read"}' ]
     while IFS= read -r input; do
       case "${job}/${input}" in
