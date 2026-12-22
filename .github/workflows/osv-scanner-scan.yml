@@ -34,12 +34,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      # mise runs only in a trusted directory outside the caller's checkout.
-      # The pinned mise-action writes `mise_toml` relative to its process cwd
-      # (the caller checkout), not `working_directory`, so plant the config in
-      # the trusted directory and let the action install from there. With
-      # `env` left enabled, the action also exports the installed tool bin
-      # directories to GITHUB_PATH for later steps.
       - name: Write pinned OSV-Scanner mise config
         run: |
           config_dir="${RUNNER_TEMP}/osv-scanner-mise"

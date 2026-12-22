@@ -108,8 +108,8 @@ env:
 jobs:
   terraform-deploy-to-aws:
     permissions:
-      contents: read    # This is required for actions/checkout
-      id-token: write   # This is required for requesting the JWT
+      contents: read
+      id-token: write
     concurrency:
       group: aws-infrastructure-${{ github.repository }}-${{ inputs.terraform-or-terragrunt-working-directory }}
       cancel-in-progress: false

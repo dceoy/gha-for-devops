@@ -46,7 +46,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      # mise runs only in a trusted directory outside the caller's checkout.
       - name: Write pinned Opengrep mise config
         run: |
           [[ "${OPENGREP_VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid OPENGREP_VERSION: ${OPENGREP_VERSION}"; exit 1; }
@@ -68,7 +67,6 @@ jobs:
           add_shims_to_path: false
           cache: true
           cache_key_prefix: opengrep-v1
-      # Opengrep collects no metrics and has no --metrics option to disable.
       - name: Run Opengrep SAST scan
         working-directory: ${{ inputs.working-directory }}
         env:

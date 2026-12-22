@@ -1,6 +1,4 @@
 ---
-# Repository-specific maintenance. Public Scorecard publishing runs directly
-# in an isolated job; the reusable assessment workflow stays read-only.
 name: Repository maintenance
 on:
   branch_protection_rule:
@@ -8,7 +6,7 @@ on:
     branches:
       - main
   schedule:
-    - cron: '15 0 * * 1'  # Mondays 09:15 JST (release and Scorecard)
+    - cron: '15 0 * * 1'
   workflow_dispatch:  # checkov:skip=CKV_GHA_7:Input selects the maintenance task; it does not control commands or code
     inputs:
       task:

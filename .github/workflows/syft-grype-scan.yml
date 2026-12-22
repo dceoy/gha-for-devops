@@ -117,12 +117,6 @@ jobs:
           registry: ${{ inputs.registry }}
           username: ${{ inputs.registry-user }}
           password: ${{ secrets.DOCKER_TOKEN }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
-      # mise runs only in a trusted directory outside the caller's checkout.
-      # The pinned mise-action writes `mise_toml` relative to its process cwd
-      # (the caller checkout), not `working_directory`, so plant the config in
-      # the trusted directory and let the action install from there. With
-      # `env` left enabled, the action also exports the installed tool bin
-      # directories to GITHUB_PATH for later steps.
       - name: Write pinned Syft and Grype mise config
         run: |
           config_dir="${RUNNER_TEMP}/syft-grype-mise"
@@ -157,7 +151,7 @@ jobs:
       - name: Set Grype database cache period
         id: grype-db-date
         run: |
-          # Rotate with Grype's default two-hour DB update-check frequency.
+          # Grype checks for DB updates every two hours by default.
           printf 'slot=%s-%s\n' "$(date -u +%Y%m%d)" "$((10#$(date -u +%H) / 2))" >> "${GITHUB_OUTPUT}"
       - name: Restore Grype vulnerability database
         id: grype-db-cache

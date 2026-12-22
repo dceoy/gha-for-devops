@@ -33,9 +33,9 @@ permissions: {}
 jobs:
   github-codeql-analysis:
     permissions:
-      security-events: write  # required for all workflows
-      actions: read           # only required for workflows in private repositories
-      contents: read          # only required for workflows in private repositories
+      security-events: write
+      actions: read
+      contents: read
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: ${{ (matrix.language == 'swift' && 120) || 360 }}
     strategy:
@@ -57,7 +57,7 @@ jobs:
       - name: Initialize CodeQL
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
         with:
-          languages: ${{ matrix.language }}   # { actions, c-cpp, csharp, go, java-kotlin, javascript-typescript, python, ruby, swift }
+          languages: ${{ matrix.language }}
           build-mode: ${{ contains(fromJSON('["c-cpp","csharp","go","java-kotlin","swift"]'), matrix.language) && 'autobuild' || 'none' }}
           queries: ${{ inputs.queries }}
           config-file: ${{ inputs.config-file || (hashFiles('.github/codeql/codeql-config.yml') != '' && './.github/codeql/codeql-config.yml') || '' }}

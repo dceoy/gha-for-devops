@@ -206,7 +206,7 @@ jobs:
       - docker-aws-pull-and-save
     uses: $/.github/workflows/container-security.yml
     with:
-      verify-signatures: false  # Tag/tarball scan; verify digest-pinned images for deployment
+      verify-signatures: false
       image-refs-json: ${{ needs.docker-aws-pull-and-save.outputs.image-refs-json }}
       image-artifact-name: ${{ inputs.image-artifact-name }}
       use-syft-grype: ${{ inputs.use-syft-grype }}

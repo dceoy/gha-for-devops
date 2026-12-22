@@ -56,11 +56,7 @@ jobs:
         run: |
           [[ -n "${SCAN_PATH}" ]] || { echo '::error::scan-path must not be empty'; exit 1; }
 
-          # Canonicalize to an absolute path so scan-path can never be parsed as a
-          # `find`/joern-scan option (e.g. a caller-supplied "-delete"), and confirm
-          # it stays inside the checkout before it reaches `find` or joern-scan.
-          # GITHUB_WORKSPACE is resolved too since it may reach the workspace root
-          # through a symlink on self-hosted runners.
+          # GITHUB_WORKSPACE may be a symlink on self-hosted runners.
           workspace_abs="$(realpath -e -- "${GITHUB_WORKSPACE}")"
           scan_path_abs="$(realpath -e -- "${SCAN_PATH}")" || { echo '::error::scan-path does not exist'; exit 1; }
           case "${scan_path_abs}" in
@@ -76,8 +72,6 @@ jobs:
           fi
           SCAN_PATH="${scan_path_abs}"
 
-          # Count actual source files once. Manifests and lockfiles are intentionally
-          # excluded because they can produce a successful but empty CPG.
           declare -A source_counts=()
           source_list="$(mktemp "${RUNNER_TEMP}/joern-sources.XXXXXX")"
           trap 'rm -f -- "${source_list}"' EXIT
@@ -108,8 +102,7 @@ jobs:
             source_counts["${source_lang}"]=$(( ${source_counts["${source_lang}"]:-0} + 1 ))
           done < "${source_list}"
 
-          # Joern interpolates --language, --names and --tags into generated Scala.
-          # Preserve the accepted frontend aliases while validating source presence.
+          # Joern interpolates --language into generated Scala.
           lang_key="${SCAN_LANGUAGE,,}"
           case "${lang_key}" in
             '')
@@ -143,11 +136,9 @@ jobs:
             exit 1
           fi
 
-          # GITHUB_ENV carries only the validated path and allowlisted frontend.
           printf 'JOERN_SCAN_PATH=%s\nJOERN_LANGUAGE=%s\n' "${SCAN_PATH}" "${lang_key}" >> "${GITHUB_ENV}"
       - name: Run joern-scan
         run: |
-          # --overwrite prevents reuse of stale CPGs on persistent runners.
           joern-scan --overwrite --language "${JOERN_LANGUAGE}" \
             -- "${JOERN_SCAN_PATH}" 2>&1 | tee "${RUNNER_TEMP}/joern-scan.log"
       - name: Evaluate scan results
@@ -155,16 +146,10 @@ jobs:
           FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
         run: |
           scan_log="${RUNNER_TEMP}/joern-scan.log"
-          # "Error executing query" is logged via logger.warn (may carry a
-          # timestamp/level prefix); match as a substring rather than anchoring to
-          # line start.
           if grep -q -E 'Error executing query|No queries matched current filter selection' "${scan_log}"; then
             echo '::error::joern-scan did not complete a full analysis (see log for query execution errors)'
             exit 1
           fi
-          # joern-scan only prints this line after a scan runs to completion
-          # (JoernScan.runScanPlugin's final println); a bypassed or aborted run
-          # leaves it out even with no error and zero findings.
           if ! grep -q -F 'to explore interactively' "${scan_log}"; then
             echo '::error::joern-scan did not report a completed scan (no completion message found in output)'
             exit 1

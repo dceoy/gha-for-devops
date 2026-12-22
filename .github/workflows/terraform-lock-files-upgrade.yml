@@ -1,9 +1,6 @@
 ---
 name: Upgrade of Terraform lock files
-# HOLD (2026-12-08): HashiCorp release signing credentials were stolen on 2026-12-05
-# (Aikido disclosure). The init invocations below intentionally omit -upgrade so
-# provider locks stay at their pre-incident versions until HashiCorp confirms
-# credential rotation and remediation; restore -upgrade when the hold is lifted.
+# Security hold: keep -upgrade off init until HashiCorp confirms credential rotation (release signing credentials stolen 2026-12-05).
 on:
   workflow_call:
     inputs:

@@ -1,16 +1,6 @@
 ---
 name: Claude Code mention bot
 on:
-  # pull_request_review_comment:
-  #   types:
-  #     - created
-  # pull_request_review:
-  #   types:
-  #     - submitted
-  # issues:
-  #   types:
-  #     - opened
-  #     - assigned
   workflow_call:
     inputs:
       prompt:
@@ -151,7 +141,7 @@ jobs:
       pull-requests: write
       issues: write
       id-token: write
-      actions: read  # Required for Claude to read CI results on PRs
+      actions: read
     needs:
       - claude-code-bot-authorize
     if: needs.claude-code-bot-authorize.outputs.authorized == 'true'
@@ -189,15 +179,9 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           use_bedrock: ${{ inputs.aws-role-to-assume != null }}
-          # Allow Claude to read CI results on PRs.
           additional_permissions: |
             actions: read
 
-          # Optional: Give a custom prompt to Claude. If this is not specified, Claude will perform the instructions specified in the comment that tagged it.
           prompt: ${{ inputs.prompt }}
 
-          # Optional: Add claude_args to customize behavior and configuration
-          # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
-          # or https://code.claude.com/docs/en/cli-reference for available options
-          # claude_args: '--allowed-tools Bash(gh pr:*)'
           claude_args: ${{ inputs.aws-role-to-assume == null && format('{0} --permission-mode=auto', inputs.claude-args) || inputs.claude-args }}

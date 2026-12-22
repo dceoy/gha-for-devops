@@ -283,12 +283,7 @@ jobs:
             exit 1
           fi
           gh actions-lock --verify "${workflows[@]}"
-      # mise runs only in a trusted directory outside the caller's checkout.
-      # The pinned mise-action writes `mise_toml` relative to its process cwd
-      # (the caller checkout), not `working_directory`, so plant the config in
-      # the trusted directory and let the action install from there. With
-      # `env` left enabled, the action also exports the installed tool bin
-      # directories to GITHUB_PATH for later steps.
+      # mise-action writes `mise_toml` into the caller checkout, so plant the config in a trusted directory.
       - name: Write pinned actionlint and ShellCheck mise config
         env:
           USE_SHELLCHECK: ${{ inputs.use-shellcheck }}
@@ -360,20 +355,17 @@ jobs:
 
           actionlint_args=()
           if [[ "${ACTIONLINT_COMPATIBILITY_MODE}" == "true" && "${GITHUB_SERVER_URL:-}" == "https://github.com" ]]; then
-            # GitHub Actions self-repository syntax ($/) was added after actionlint v1.7.12.
-            # Keep these ignores narrowly scoped to diagnostics tracked by rhysd/actionlint#711.
+            # Unsupported by actionlint v1.7.12: rhysd/actionlint#711
             actionlint_args+=(
               -ignore 'specifying action "\$/.+" in invalid format because ref is missing'
               -ignore 'reusable workflow call "\$/.+" at "uses" is not following the format'
             )
 
-            # GitHub.com supports concurrency.queue, but actionlint v1.7.12 does not (rhysd/actionlint#657).
-            # Ignore only the unsupported-key diagnostic, not other concurrency errors.
+            # Unsupported by actionlint v1.7.12: rhysd/actionlint#657
             actionlint_args+=(
               -ignore 'unexpected key "queue" for "concurrency" section'
             )
 
-            # Match only actionlint's known job-context shape so same-named runner errors stay visible.
             job_context_type='\{check_run_id: number; container: \{id: string; network: string\}; services: .*; status: string\}'
             actionlint_args+=(
               -ignore "^property \"workflow_file_path\" is not defined in object type ${job_context_type}$"

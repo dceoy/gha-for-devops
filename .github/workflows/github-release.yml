@@ -83,7 +83,7 @@ env:
 jobs:
   github-release:
     permissions:
-      contents: write  # IMPORTANT: mandatory for making GitHub Releases
+      contents: write
     concurrency:
       group: github-release-${{ github.repository }}
       cancel-in-progress: false
@@ -152,7 +152,6 @@ jobs:
               echo '::notice::Current main has already been released.'
               exit 0
             fi
-            # Manual reruns can restore missing release assets without bumping.
             tag="${previous_tag}"
           else
             case "${RELEASE_BUMP}" in
@@ -274,7 +273,7 @@ jobs:
             fi
             if [[ -z "${PLANNED_TAG}" && "${CREATE_NEW_TAG}" == true && "${GITHUB_REF}" != refs/tags/* ]]; then
               if [[ "${RELEASE_DRAFT}" == true ]]; then
-                # Draft releases do not create tags, so create the tag first for checkout by callers.
+                # GitHub does not create tags for draft releases.
                 existing="$(gh api "repos/${REPOSITORY}/git/matching-refs/tags/${tag}" --jq ".[] | select(.ref == \"refs/tags/${tag}\") | .ref")"
                 if [[ -z "${existing}" ]]; then
                   gh api "repos/${REPOSITORY}/git/refs" --method POST -f "ref=refs/tags/${tag}" -f "sha=${RELEASE_SHA}" > /dev/null

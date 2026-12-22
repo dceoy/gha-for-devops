@@ -96,12 +96,7 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
-      # mise runs only in a trusted directory outside the caller's checkout.
-      # The pinned mise-action writes `mise_toml` relative to its process cwd
-      # (the caller checkout), not `working_directory`, so plant the config in
-      # the trusted directory and let the action install from there. With
-      # `env` left enabled, the action also exports the installed tool bin
-      # directories to GITHUB_PATH for later steps.
+      # mise-action writes `mise_toml` into the caller checkout, so plant the config in a trusted directory.
       - name: Write pinned ShellCheck and shfmt mise config
         env:
           USE_SHFMT: ${{ inputs.use-shfmt }}

@@ -86,16 +86,7 @@ jobs:
             exit 1
           fi
 
-          # gh secure maps any API error on its status reads to "not enabled" or a default. Record the
-          # HTTP status and gh exit code of every read that feeds a reported feature state through a
-          # gh shim, and fail on anything not documented as a valid state for that endpoint (GitHub
-          # REST docs). gh exits 0 on 2xx and 1 on an HTTP error, so each accepted result is a
-          # "<status> <exit code>" pair: a 2xx with a non-zero exit (e.g. malformed JSON for --jq) fails.
-          #   repository default branch lookup, push protection read (repository metadata),
-          #   private vulnerability reporting, CodeQL default setup: 2xx with exit 0 only
-          #   branch protection, vulnerability alerts, Dependabot security updates: 2xx with exit 0, or 404 with exit 1 (disabled)
-          # Branch protection must also be read for the real default branch found by the preflight.
-          # The extension's rulesets read only adds an informational line and feeds no feature state.
+          # gh secure reports API errors as "not enabled"; the shim records each read so errors fail instead.
           shim_dir="$(mktemp -d)"
           trap 'rm -rf "${shim_dir}"' EXIT
           calls_file="${shim_dir}/calls"
@@ -171,8 +162,6 @@ jobs:
             fi
           done < <(awk '$1 == "branch-protection" { print $4 }' "${calls_file}")
 
-          # GITHUB_TOKEN default workflow permissions (read only, never changed). Compliant baseline:
-          # default_workflow_permissions=read and can_approve_pull_request_reviews=false.
           if ! token_perms="$(gh api "repos/${TARGET_REPO}/actions/permissions/workflow" --jq '"\(.default_workflow_permissions) \(.can_approve_pull_request_reviews)"' 2>/dev/null </dev/null)" || [[ ! "${token_perms}" =~ ^(read|write)\ (true|false)$ ]]; then
             echo "::error::Cannot read the default workflow permissions of '${TARGET_REPO}'; its GITHUB_TOKEN status cannot be trusted."
             exit 1
