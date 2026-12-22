@@ -99,3 +99,26 @@ validate() {
   # The documented policy values must match the build workflow's signer identity.
   grep -Fq 'docker-build-and-push\.yml@(refs/.+|[0-9a-f]{40})' "${REPO_ROOT}/README.md"
 }
+
+@test "Container security keeps OSV-Scanner and OWASP dep-scan opt-in and forwards image inputs" {
+  [ "$(yq -r '.on.workflow_call.inputs."use-osv-scanner".default' "${WORKFLOW}")" = false ]
+  [ "$(yq -r '.on.workflow_call.inputs."use-owasp-dep-scan".default' "${WORKFLOW}")" = false ]
+  [ "$(yq -r '.on.workflow_call.inputs."owasp-dep-scan-report-artifact-name".default' "${WORKFLOW}")" = dep-scan-report ]
+
+  local job
+  for job in osv-scanner-scan owasp-dep-scan; do
+    [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].uses' "${WORKFLOW}")" = "\$/.github/workflows/${job}.yml" ]
+    [ "$(JOB="${job}" yq -o=json -I=0 '.jobs[strenv(JOB)].permissions' "${WORKFLOW}")" = '{"contents":"read"}' ]
+    [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].with."scan-type"' "${WORKFLOW}")" = image ]
+    [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].with."image-refs-json"' "${WORKFLOW}")" = "\${{ inputs.image-refs-json }}" ]
+    [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].with."image-artifact-name"' "${WORKFLOW}")" = "\${{ inputs.image-artifact-name || '' }}" ]
+    [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].with.registry' "${WORKFLOW}")" = "\${{ inputs.registry || '' }}" ]
+    [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].with."registry-user"' "${WORKFLOW}")" = "\${{ inputs.registry-user }}" ]
+    [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].with."runs-on"' "${WORKFLOW}")" = "\${{ inputs.runs-on }}" ]
+    [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].secrets.DOCKER_TOKEN' "${WORKFLOW}")" = "\${{ secrets.DOCKER_TOKEN }}" ]
+  done
+
+  [ "$(yq -r '.jobs."osv-scanner-scan".if' "${WORKFLOW}")" = inputs.use-osv-scanner ]
+  [ "$(yq -r '.jobs."owasp-dep-scan".if' "${WORKFLOW}")" = inputs.use-owasp-dep-scan ]
+  [ "$(yq -r '.jobs."owasp-dep-scan".with."report-artifact-name"' "${WORKFLOW}")" = "\${{ inputs.owasp-dep-scan-report-artifact-name }}" ]
+}

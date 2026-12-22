@@ -4,29 +4,91 @@ name: OWASP dep-scan
 on:
   workflow_call:
     inputs:
+      scan-type:
+        type: string
+        default: filesystem
+        description: Target type to scan, either filesystem or image
       package-path:
         type: string
         default: .
-        description: Repository-relative directory to scan
+        description: Repository-relative directory to scan when scan-type is filesystem
+      image-refs-json:
+        type: string
+        default: '[]'
+        description: JSON array of container image references to scan when scan-type is image
+      image-artifact-name:
+        type: string
+        default: null
+        description: Optional artifact containing an image tarball to scan
+      registry:
+        type: string
+        default: null
+        description: Container registry to authenticate to before scanning images
+      registry-user:
+        type: string
+        default: ${{ github.repository_owner }}
+        description: Username for container registry authentication
       report-artifact-name:
         type: string
         default: dep-scan-report
-        description: Artifact name for raw OWASP dep-scan evidence (may contain private paths)
+        description: Artifact name for raw OWASP dep-scan evidence (may contain private paths; image scans append -<index>)
+      runs-on:
+        type: string
+        default: ubuntu-latest
+        description: Runner label for OWASP dep-scan
+    secrets:
+      DOCKER_TOKEN:
+        required: false
+        description: Registry token
 permissions: {}
 defaults:
   run:
     shell: bash -euo pipefail {0}
     working-directory: .
 jobs:
-  owasp-dep-scan:
+  owasp-dep-scan-prepare:
     if: >-
       github.event_name == 'workflow_dispatch'
       || github.event_name == 'schedule'
       || (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read
+    outputs:
+      targets: ${{ steps.targets.outputs.targets }}
+    steps:
+      - id: targets
+        env:
+          SCAN_TYPE: ${{ inputs.scan-type }}
+          SCAN_REF: ${{ inputs.package-path }}
+          IMAGE_REFS: ${{ inputs.image-refs-json }}
+        run: |
+          case "${SCAN_TYPE}" in
+            filesystem)
+              [[ -n "${SCAN_REF}" ]] || exit 1
+              targets="$(jq -cn --arg ref "${SCAN_REF}" '[{id:"0",ref:$ref}]')"
+              ;;
+            image)
+              targets="$(jq -ce 'if type == "array" and length > 0 and all(.[]; type == "string" and length > 0) then to_entries | map({id:(.key|tostring),ref:.value}) else error("Invalid image references") end' <<< "${IMAGE_REFS}")"
+              ;;
+            *) echo '::error::Invalid scan-type'; exit 1 ;;
+          esac
+          echo "targets=${targets}" >> "${GITHUB_OUTPUT}"
+  owasp-dep-scan:
+    name: ${{ inputs.scan-type == 'image' && format('owasp-dep-scan ({0})', matrix.id) || 'owasp-dep-scan' }}
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || github.event_name == 'schedule'
+      || (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch)
+    needs: owasp-dep-scan-prepare
+    runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 40
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.owasp-dep-scan-prepare.outputs.targets) }}
     env:
       # v6 CLI; digest-only so Renovate cannot move it to incompatible v7.
       DEPSCAN_IMAGE: ghcr.io/owasp-dep-scan/depscan@sha256:085282708983374b216a9d75851898014fe5f6f244a706165b33405bcc3cd7e8
@@ -47,9 +109,28 @@ jobs:
             fi
           fi
       - name: Checkout repository
+        if: inputs.scan-type == 'filesystem'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - name: Download image tarball
+        if: inputs.scan-type == 'image' && inputs.image-artifact-name != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: ${{ inputs.image-artifact-name }}
+          path: ${{ runner.temp }}/image
+      - name: Load image tarball
+        if: inputs.scan-type == 'image' && inputs.image-artifact-name != ''
+        env:
+          IMAGE_TAR: ${{ runner.temp }}/image/${{ inputs.image-artifact-name }}.tar
+        run: docker load -i "${IMAGE_TAR}"
+      - name: Login to Docker registry
+        if: inputs.scan-type == 'image' && inputs.registry != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ${{ inputs.registry }}
+          username: ${{ inputs.registry-user }}
+          password: ${{ secrets.DOCKER_TOKEN }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
       - name: Verify pinned dep-scan CLI
         run: |
           docker run --rm --network none --read-only --cap-drop ALL \
@@ -57,46 +138,89 @@ jobs:
       - name: Scan dependencies and reachability
         id: scan
         env:
-          PACKAGE_PATH: ${{ inputs.package-path }}
+          SCAN_TYPE: ${{ inputs.scan-type }}
+          PACKAGE_PATH: ${{ matrix.ref }}
+          IMAGE_ARTIFACT_NAME: ${{ inputs.image-artifact-name || '' }}
         run: |
-          if [[ ! "${PACKAGE_PATH}" =~ ^(\.|[[:alnum:]_.-]+(/[[:alnum:]_.-]+)*)$ ]] ||
-             [[ "/${PACKAGE_PATH}/" == *"/../"* ]]; then
-            echo "::error::package-path must be a repository-relative directory without parent traversal."
-            exit 1
-          fi
           if [[ ! "${DEPSCAN_IMAGE}" =~ ^ghcr\.io/owasp-dep-scan/depscan@sha256:[0-9a-f]{64}$ ]]; then
             echo "::error::dep-scan image must be pinned to an official GHCR image digest."
             exit 1
           fi
-          scan_dir="$(realpath -e -- "${GITHUB_WORKSPACE}/${PACKAGE_PATH}")"
-          if [[ ! -d "${scan_dir}" ]] ||
-             [[ "${scan_dir}" != "${GITHUB_WORKSPACE}" && "${scan_dir}" != "${GITHUB_WORKSPACE}/"* ]]; then
-            echo "::error::package-path must resolve to a directory inside the checkout."
-            exit 1
-          fi
           mkdir -p "${RUNNER_TEMP}/dep-scan-reports" "${RUNNER_TEMP}/dep-scan-cache"
-          docker run --rm \
-            --user "$(id -u):$(id -g)" \
-            --read-only \
-            --cap-drop ALL \
-            --security-opt no-new-privileges \
-            --tmpfs /tmp:rw,nosuid,nodev,size=2g \
-            --mount "type=bind,source=${scan_dir},target=/app,readonly" \
-            --mount "type=bind,source=${RUNNER_TEMP}/dep-scan-reports,target=/reports" \
-            --mount "type=bind,source=${RUNNER_TEMP}/dep-scan-cache,target=/cache" \
-            --env HOME=/cache \
-            --env XDG_CACHE_HOME=/cache/.cache \
-            --env VDB_HOME=/cache/vdb \
-            --env CDXGEN_NO_BANNER=true \
-            --workdir /app \
-            "${DEPSCAN_IMAGE}" depscan \
-              --src /app \
-              --reports-dir /reports \
-              --profile research \
-              --lifecycle pre-build \
-              --cdxgen-args=--no-install-deps \
-              --csaf \
-              --fail-on-error
+          scan_type="${SCAN_TYPE:-filesystem}"
+          case "${scan_type}" in
+            filesystem)
+              if [[ ! "${PACKAGE_PATH}" =~ ^(\.|[[:alnum:]_.-]+(/[[:alnum:]_.-]+)*)$ ]] ||
+                 [[ "/${PACKAGE_PATH}/" == *"/../"* ]]; then
+                echo "::error::package-path must be a repository-relative directory without parent traversal."
+                exit 1
+              fi
+              scan_dir="$(realpath -e -- "${GITHUB_WORKSPACE}/${PACKAGE_PATH}")"
+              if [[ ! -d "${scan_dir}" ]] ||
+                 [[ "${scan_dir}" != "${GITHUB_WORKSPACE}" && "${scan_dir}" != "${GITHUB_WORKSPACE}/"* ]]; then
+                echo "::error::package-path must resolve to a directory inside the checkout."
+                exit 1
+              fi
+              docker run --rm \
+                --user "$(id -u):$(id -g)" \
+                --read-only \
+                --cap-drop ALL \
+                --security-opt no-new-privileges \
+                --tmpfs /tmp:rw,nosuid,nodev,size=2g \
+                --mount "type=bind,source=${scan_dir},target=/app,readonly" \
+                --mount "type=bind,source=${RUNNER_TEMP}/dep-scan-reports,target=/reports" \
+                --mount "type=bind,source=${RUNNER_TEMP}/dep-scan-cache,target=/cache" \
+                --env HOME=/cache \
+                --env XDG_CACHE_HOME=/cache/.cache \
+                --env VDB_HOME=/cache/vdb \
+                --env CDXGEN_NO_BANNER=true \
+                --workdir /app \
+                "${DEPSCAN_IMAGE}" depscan \
+                  --src /app \
+                  --reports-dir /reports \
+                  --profile research \
+                  --lifecycle pre-build \
+                  --cdxgen-args=--no-install-deps \
+                  --csaf \
+                  --fail-on-error
+              ;;
+            image)
+              if [[ -z "${PACKAGE_PATH}" || "${PACKAGE_PATH}" =~ [[:space:]] || "${PACKAGE_PATH}" == -* ]]; then
+                echo "::error::Invalid container image reference: ${PACKAGE_PATH}"
+                exit 1
+              fi
+              if [[ -z "${IMAGE_ARTIFACT_NAME}" ]] || ! docker image inspect "${PACKAGE_PATH}" >/dev/null 2>&1; then
+                docker pull "${PACKAGE_PATH}"
+              fi
+              docker save -o "${RUNNER_TEMP}/image.tar" "${PACKAGE_PATH}"
+              docker run --rm \
+                --user "$(id -u):$(id -g)" \
+                --read-only \
+                --cap-drop ALL \
+                --security-opt no-new-privileges \
+                --tmpfs /tmp:rw,nosuid,nodev,size=2g \
+                --mount "type=bind,source=${RUNNER_TEMP}/image.tar,target=/input/image.tar,readonly" \
+                --mount "type=bind,source=${RUNNER_TEMP}/dep-scan-reports,target=/reports" \
+                --mount "type=bind,source=${RUNNER_TEMP}/dep-scan-cache,target=/cache" \
+                --env HOME=/cache \
+                --env XDG_CACHE_HOME=/cache/.cache \
+                --env VDB_HOME=/cache/vdb \
+                --env CDXGEN_NO_BANNER=true \
+                --workdir /tmp \
+                "${DEPSCAN_IMAGE}" depscan \
+                  --src /input/image.tar \
+                  --type docker \
+                  --reports-dir /reports \
+                  --profile research \
+                  --cdxgen-args=--no-install-deps \
+                  --csaf \
+                  --fail-on-error
+              ;;
+            *)
+              echo "::error::Invalid scan-type: ${scan_type}"
+              exit 1
+              ;;
+          esac
           if [[ -z "$(find "${RUNNER_TEMP}/dep-scan-reports" -type f -print -quit)" ]]; then
             echo "::error::dep-scan produced no reports."
             exit 1
@@ -105,7 +229,7 @@ jobs:
         if: ${{ !cancelled() && steps.scan.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: ${{ inputs.report-artifact-name }}
+          name: ${{ inputs.scan-type == 'image' && format('{0}-{1}', inputs.report-artifact-name, matrix.id) || inputs.report-artifact-name }}
           path: ${{ runner.temp }}/dep-scan-reports/
           retention-days: 7
           if-no-files-found: error

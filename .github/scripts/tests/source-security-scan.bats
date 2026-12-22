@@ -351,3 +351,145 @@ JS
   run_osv_scan "${target}" "" OSV_EXIT_CODE=2
   [ "${status}" -eq 2 ]
 }
+
+@test "OSV-Scanner scans container images and rejects invalid image references" {
+  prepare_osv_stub
+  # Stub docker and the OSV binary in one ordered log so the test can assert
+  # the pull precedes the scan when no image artifact is supplied.
+  export CALL_LOG="${BATS_TEST_TMPDIR}/call-log"
+  mkdir -p "${BATS_TEST_TMPDIR}/docker-bin"
+  cat > "${BATS_TEST_TMPDIR}/docker-bin/docker" << 'SH'
+#!/usr/bin/env bash
+printf 'docker %s\n' "$*" >> "${CALL_LOG}"
+exit 0
+SH
+  chmod +x "${BATS_TEST_TMPDIR}/docker-bin/docker"
+  cat > "${BATS_TEST_TMPDIR}/osv-scanner" << 'SH'
+#!/usr/bin/env bash
+printf '%s\0' "$@" > "${OSV_ARGS}"
+printf 'scan %s\n' "$*" >> "${CALL_LOG}"
+exit "${OSV_EXIT_CODE:-0}"
+SH
+  chmod +x "${BATS_TEST_TMPDIR}/osv-scanner"
+  local ref='ghcr.io/example/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+  : > "${CALL_LOG}"
+  run_osv_scan "${ref}" "" SCAN_TYPE=image "PATH=${BATS_TEST_TMPDIR}/docker-bin:${PATH}" "IMAGE_ARTIFACT_NAME="
+  [ "${status}" -eq 0 ]
+  mapfile -d '' -t args < "${OSV_ARGS}"
+  [ "${args[0]}" = scan ]
+  [ "${args[1]}" = image ]
+  [ "${args[2]}" = "${ref}" ]
+  # No artifact supplied: the validated ref is pulled before scanning so a
+  # stale local tag cannot be scanned when the registry tag has moved.
+  grep -Fqx "docker pull ${ref}" "${CALL_LOG}"
+  [ "$(head -n 1 "${CALL_LOG}")" = "docker pull ${ref}" ]
+  # Artifact supplied (tarball already loaded): no pull.
+  : > "${CALL_LOG}"
+  run_osv_scan "${ref}" "" SCAN_TYPE=image "PATH=${BATS_TEST_TMPDIR}/docker-bin:${PATH}" "IMAGE_ARTIFACT_NAME=saved-image"
+  [ "${status}" -eq 0 ]
+  run ! grep -Fq "docker pull" "${CALL_LOG}"
+
+  run_osv_scan "${ref}" "" SCAN_TYPE=image "PATH=${BATS_TEST_TMPDIR}/docker-bin:${PATH}" "IMAGE_ARTIFACT_NAME=" OSV_EXIT_CODE=128
+  [ "${status}" -eq 128 ]
+
+  rm -f "${OSV_ARGS}"
+  run_osv_scan "--bad-flag" "" SCAN_TYPE=image "PATH=${BATS_TEST_TMPDIR}/docker-bin:${PATH}" "IMAGE_ARTIFACT_NAME="
+  [ "${status}" -eq 1 ]
+  [ ! -f "${OSV_ARGS}" ]
+
+  run_osv_scan "ghcr.io/example/app with space" "" SCAN_TYPE=image "PATH=${BATS_TEST_TMPDIR}/docker-bin:${PATH}" "IMAGE_ARTIFACT_NAME="
+  [ "${status}" -eq 1 ]
+  [ ! -f "${OSV_ARGS}" ]
+}
+
+@test "OWASP dep-scan saves and scans container images in read-only mode" {
+  local scan_script="${BATS_TEST_TMPDIR}/owasp-scan.sh"
+  yq -r '.jobs."owasp-dep-scan".steps[] | select(.id == "scan") | .run' "${OWASP_WORKFLOW}" > "${scan_script}"
+  local depscan_image
+  depscan_image="$(yq -r '.jobs."owasp-dep-scan".env.DEPSCAN_IMAGE' "${OWASP_WORKFLOW}")"
+
+  mkdir -p "${BATS_TEST_TMPDIR}/docker-bin" "${BATS_TEST_TMPDIR}/runner-temp"
+  export DOCKER_LOG="${BATS_TEST_TMPDIR}/docker-log"
+  cat > "${BATS_TEST_TMPDIR}/docker-bin/docker" << 'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${DOCKER_LOG}"
+case "$1" in
+  image)
+    # docker image inspect <ref>: DOCKER_INSPECT_EXIT_CODE defaults to success.
+    exit "${DOCKER_INSPECT_EXIT_CODE:-0}"
+    ;;
+  pull) exit 0 ;;
+  save)
+    shift
+    while (( $# )); do
+      if [[ "$1" == -o ]]; then
+        printf 'tar' > "$2"
+        exit 0
+      fi
+      shift
+    done
+    exit 1
+    ;;
+  run)
+    printf '{}' > "${RUNNER_TEMP}/dep-scan-reports/report.json"
+    exit 0
+    ;;
+  *) exit 1 ;;
+esac
+SH
+  chmod +x "${BATS_TEST_TMPDIR}/docker-bin/docker"
+
+  local ref='ghcr.io/example/app:1.0.0'
+  : > "${DOCKER_LOG}"
+  run env "PATH=${BATS_TEST_TMPDIR}/docker-bin:${PATH}" \
+    "RUNNER_TEMP=${BATS_TEST_TMPDIR}/runner-temp" \
+    "DEPSCAN_IMAGE=${depscan_image}" \
+    "SCAN_TYPE=image" \
+    "PACKAGE_PATH=${ref}" \
+    "IMAGE_ARTIFACT_NAME=" \
+    bash -euo pipefail "${scan_script}"
+  [ "${status}" -eq 0 ]
+  grep -Fqx "pull ${ref}" "${DOCKER_LOG}"
+  grep -Fq "save -o ${BATS_TEST_TMPDIR}/runner-temp/image.tar ${ref}" "${DOCKER_LOG}"
+  grep -Fq -- '--read-only' "${DOCKER_LOG}"
+  grep -Fq -- '--cap-drop ALL' "${DOCKER_LOG}"
+  grep -Fq -- '--security-opt no-new-privileges' "${DOCKER_LOG}"
+  grep -Fq "source=${BATS_TEST_TMPDIR}/runner-temp/image.tar,target=/input/image.tar,readonly" "${DOCKER_LOG}"
+  grep -Fq -- '--src /input/image.tar --type docker' "${DOCKER_LOG}"
+
+  : > "${DOCKER_LOG}"
+  run env "PATH=${BATS_TEST_TMPDIR}/docker-bin:${PATH}" \
+    "RUNNER_TEMP=${BATS_TEST_TMPDIR}/runner-temp" \
+    "DEPSCAN_IMAGE=${depscan_image}" \
+    "SCAN_TYPE=image" \
+    "PACKAGE_PATH=${ref}" \
+    "IMAGE_ARTIFACT_NAME=saved-image" \
+    bash -euo pipefail "${scan_script}"
+  [ "${status}" -eq 0 ]
+  run ! grep -Fq "pull ${ref}" "${DOCKER_LOG}"
+  grep -Fq "save -o ${BATS_TEST_TMPDIR}/runner-temp/image.tar ${ref}" "${DOCKER_LOG}"
+
+  # The ref may not resolve locally (e.g. a digest ref loaded from a tarball
+  # saved by tag); pull when inspect misses instead of failing at save.
+  : > "${DOCKER_LOG}"
+  run env "PATH=${BATS_TEST_TMPDIR}/docker-bin:${PATH}" \
+    "RUNNER_TEMP=${BATS_TEST_TMPDIR}/runner-temp" \
+    "DEPSCAN_IMAGE=${depscan_image}" \
+    "SCAN_TYPE=image" \
+    "PACKAGE_PATH=${ref}" \
+    "IMAGE_ARTIFACT_NAME=saved-image" \
+    "DOCKER_INSPECT_EXIT_CODE=1" \
+    bash -euo pipefail "${scan_script}"
+  [ "${status}" -eq 0 ]
+  grep -Fqx "pull ${ref}" "${DOCKER_LOG}"
+  grep -Fq "save -o ${BATS_TEST_TMPDIR}/runner-temp/image.tar ${ref}" "${DOCKER_LOG}"
+
+  run env "PATH=${BATS_TEST_TMPDIR}/docker-bin:${PATH}" \
+    "RUNNER_TEMP=${BATS_TEST_TMPDIR}/runner-temp" \
+    "DEPSCAN_IMAGE=${depscan_image}" \
+    "SCAN_TYPE=image" \
+    "PACKAGE_PATH=--bad-ref" \
+    "IMAGE_ARTIFACT_NAME=" \
+    bash -euo pipefail "${scan_script}"
+  [ "${status}" -eq 1 ]
+}
