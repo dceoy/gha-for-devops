@@ -1,10 +1,6 @@
 ---
 name: Pull request review using Claude Code
 on:
-  # pull_request:
-  #   types:
-  #     - opened
-  #     - ready_for_review
   workflow_call:
     inputs:
       claude-args:

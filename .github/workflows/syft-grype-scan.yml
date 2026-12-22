@@ -87,8 +87,6 @@ jobs:
         include: ${{ fromJSON(needs.syft-grype-prepare.outputs.targets) }}
     env:
       MISE_USE_VERSIONS_HOST_TRACK: 'false'
-      # renovate: datasource=github-releases depName=jdx/mise
-      MISE_VERSION: 2026.8.5
       # renovate: datasource=github-releases depName=anchore/syft
       SYFT_VERSION: 1.54.1
       # renovate: datasource=github-releases depName=anchore/grype
@@ -119,39 +117,21 @@ jobs:
           registry: ${{ inputs.registry }}
           username: ${{ inputs.registry-user }}
           password: ${{ secrets.DOCKER_TOKEN }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
+      - name: Write pinned Syft and Grype mise config
+        run: |
+          config_dir="${RUNNER_TEMP}/syft-grype-mise"
+          mkdir -p "${config_dir}"
+          printf '[tools]\nsyft = "%s"\ngrype = "%s"\n' "${SYFT_VERSION}" "${GRYPE_VERSION}" > "${config_dir}/mise.toml"
       - name: Set up mise
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
-        with:
-          version: ${{ env.MISE_VERSION }}
-          install: false
-          cache: false
-          working_directory: ${{ runner.temp }}
-      - name: Restore pinned Syft and Grype installations
-        id: scanner-tool-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.local/share/mise/installs
-          key: syft-grype-tools-${{ runner.os }}-${{ runner.arch }}-${{ env.SYFT_VERSION }}-${{ env.GRYPE_VERSION }}
-      - name: Install pinned Syft and Grype
-        working-directory: ${{ runner.temp }}
         env:
-          MISE_GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          trusted_dir="${RUNNER_TEMP}/syft-grype-mise"
-          mkdir -p "${trusted_dir}"
-          cd "${trusted_dir}"
-          export MISE_CEILING_PATHS="${RUNNER_TEMP}"
-          printf '[tools]\nsyft = "%s"\ngrype = "%s"\n' "${SYFT_VERSION}" "${GRYPE_VERSION}" > mise.toml
-          mise trust "${trusted_dir}/mise.toml"
-          mise install
-          echo "SYFT_BIN=$(mise which syft)" >> "${GITHUB_ENV}"
-          echo "GRYPE_BIN=$(mise which grype)" >> "${GITHUB_ENV}"
-      - name: Save pinned Syft and Grype installations
-        if: steps.scanner-tool-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+          MISE_CEILING_PATHS: ${{ runner.temp }}
+          MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}
         with:
-          path: ~/.local/share/mise/installs
-          key: ${{ steps.scanner-tool-cache.outputs.cache-primary-key }}
+          working_directory: ${{ runner.temp }}/syft-grype-mise
+          add_shims_to_path: false
+          cache: true
+          cache_key_prefix: syft-grype-tools-v2
       - name: Generate Syft SBOM
         env:
           SCAN_TYPE: ${{ inputs.scan-type }}
@@ -165,13 +145,13 @@ jobs:
           else
             source="${SCAN_REF}"
           fi
-          "${SYFT_BIN}" "${source}" -o "syft-json=${SBOM}" -o "cyclonedx-json=${CYCLONEDX}"
+          syft "${source}" -o "syft-json=${SBOM}" -o "cyclonedx-json=${CYCLONEDX}"
           jq -e '.artifacts | type == "array"' "${SBOM}" > /dev/null
           echo "Syft packages: $(jq '.artifacts | length' "${SBOM}")" >> "${GITHUB_STEP_SUMMARY}"
       - name: Set Grype database cache period
         id: grype-db-date
         run: |
-          # Rotate with Grype's default two-hour DB update-check frequency.
+          # Grype checks for DB updates every two hours by default.
           printf 'slot=%s-%s\n' "$(date -u +%Y%m%d)" "$((10#$(date -u +%H) / 2))" >> "${GITHUB_OUTPUT}"
       - name: Restore Grype vulnerability database
         id: grype-db-cache
@@ -197,7 +177,7 @@ jobs:
           fi
           if [[ "${ONLY_FIXED}" == true ]]; then args+=(--only-fixed); fi
           status=0
-          "${GRYPE_BIN}" "sbom:${SBOM}" "${args[@]}" || status=$?
+          grype "sbom:${SBOM}" "${args[@]}" || status=$?
           [[ -s "${REPORT}" ]] || { echo '::error::Grype report missing'; exit 1; }
           echo "exit-code=${status}" >> "${GITHUB_OUTPUT}"
           jq -r '"Grype vulnerabilities: \(.matches | length)"' "${REPORT}" >> "${GITHUB_STEP_SUMMARY}"

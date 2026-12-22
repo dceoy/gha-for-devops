@@ -120,8 +120,8 @@ defaults:
 jobs:
   aws-codebuild-run-build:
     permissions:
-      contents: read    # This is required for actions/checkout
-      id-token: write   # This is required for requesting the JWT
+      contents: read
+      id-token: write
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     outputs:

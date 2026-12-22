@@ -97,7 +97,7 @@ validate() {
   [ "$(yq -r '.on.workflow_call.inputs.provenance.default' "${BUILD_WORKFLOW}")" = false ]
   [ "$(yq -r '.jobs | to_entries | .[] | select(.value.steps != null) | .value.permissions."id-token"' "${BUILD_WORKFLOW}" | grep -c write)" -ge 1 ]
   # The documented policy values must match the build workflow's signer identity.
-  grep -Fq 'docker-build-and-push\.yml@(refs/.+|[0-9a-f]{40})' "${WORKFLOW}"
+  grep -Fq 'docker-build-and-push\.yml@(refs/.+|[0-9a-f]{40})' "${REPO_ROOT}/README.md"
 }
 
 @test "Container security keeps OSV-Scanner and OWASP dep-scan opt-in and forwards image inputs" {

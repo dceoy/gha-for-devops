@@ -7,33 +7,11 @@ setup() {
   WORKFLOW="${REPO_ROOT}/.github/workflows/opengrep-scan.yml"
   OPENGREP_VERSION="$(yq -r '.jobs."opengrep-scan".env.OPENGREP_VERSION' "${WORKFLOW}")"
   export CALL_LOG="${BATS_TEST_TMPDIR}/calls"
-  export GITHUB_ENV="${BATS_TEST_TMPDIR}/github-env"
   mkdir -p "${BATS_TEST_TMPDIR}/bin"
-  : > "${GITHUB_ENV}"
 }
 
 extract_step() {
   STEP_NAME="$1" yq -r '.jobs."opengrep-scan".steps[] | select(.name == strenv(STEP_NAME)) | .run' "${WORKFLOW}" > "${BATS_TEST_TMPDIR}/step.sh"
-}
-
-run_install() {
-  cat > "${BATS_TEST_TMPDIR}/bin/gh" << 'SH'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >> "${CALL_LOG}"
-case "$2" in
-  download)
-    while (($# > 0)); do
-      [[ "$1" == --output ]] && touch "$2"
-      shift
-    done
-    ;;
-  verify-asset) exit "${VERIFY_EXIT_CODE:-0}" ;;
-esac
-SH
-  chmod +x "${BATS_TEST_TMPDIR}/bin/gh"
-  extract_step "Install Opengrep"
-  run env "PATH=${BATS_TEST_TMPDIR}/bin:${PATH}" "RUNNER_TEMP=${BATS_TEST_TMPDIR}" \
-    "OPENGREP_VERSION=${OPENGREP_VERSION}" "$@" bash -euo pipefail "${BATS_TEST_TMPDIR}/step.sh"
 }
 
 run_scan() {
@@ -44,36 +22,45 @@ exit "${OPENGREP_EXIT_CODE:-0}"
 SH
   chmod +x "${BATS_TEST_TMPDIR}/bin/opengrep"
   extract_step "Run Opengrep SAST scan"
-  run env "OPENGREP_BIN=${BATS_TEST_TMPDIR}/bin/opengrep" OPENGREP_CONFIG=p/default \
+  run env "PATH=${BATS_TEST_TMPDIR}/bin:${PATH}" OPENGREP_CONFIG=p/default \
     OPENGREP_TARGET=. OPENGREP_INCLUDES= OPENGREP_EXCLUDE_RULES= "$@" \
     bash -euo pipefail "${BATS_TEST_TMPDIR}/step.sh"
 }
 
-@test "Opengrep installs the pinned release asset for each runner architecture" {
+@test "Opengrep is installed by mise outside the checkout with explicit Linux platform assets" {
+  local step='.jobs."opengrep-scan".steps[] | select(.name == "Set up Opengrep with mise")'
   [[ "${OPENGREP_VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-  local arch asset
-  while read -r arch asset; do
-    rm -f "${CALL_LOG}"
-    run_install RUNNER_OS=Linux "RUNNER_ARCH=${arch}"
-    [ "${status}" -eq 0 ]
-    grep -Fq "release download ${OPENGREP_VERSION} --repo opengrep/opengrep --pattern ${asset} " "${CALL_LOG}"
-    grep -Fxq "release verify-asset ${OPENGREP_VERSION} ${BATS_TEST_TMPDIR}/${asset} --repo opengrep/opengrep" "${CALL_LOG}"
-    [ -x "${BATS_TEST_TMPDIR}/${asset}" ]
-    [ "$(tail -n 1 "${GITHUB_ENV}")" = "OPENGREP_BIN=${BATS_TEST_TMPDIR}/${asset}" ]
-  done << 'CASES'
-X64 opengrep_linux_x86
-ARM64 opengrep_linux_aarch64
-CASES
+  # The mise version is unpinned: mise-action's default is used as-is.
+  [ "$(yq -r '.jobs."opengrep-scan".env.MISE_VERSION' "${WORKFLOW}")" = null ]
+  [[ "$(yq -r "${step} | .uses" "${WORKFLOW}")" =~ ^jdx/mise-action@[a-f0-9]{40}$ ]]
+  [ "$(yq -r "${step} | .env.MISE_CEILING_PATHS" "${WORKFLOW}")" = "\${{ runner.temp }}" ]
+  [ "$(yq -r "${step} | .env.MISE_TRUSTED_CONFIG_PATHS" "${WORKFLOW}")" = "\${{ runner.temp }}" ]
+  [ "$(yq -r "${step} | .with.version" "${WORKFLOW}")" = null ]
+  [ "$(yq -r "${step} | .with.auto_update" "${WORKFLOW}")" = null ]
+  [ "$(yq -r "${step} | .with.working_directory" "${WORKFLOW}")" = "\${{ runner.temp }}/opengrep-mise" ]
+  [ "$(yq -r "${step} | .with.add_shims_to_path" "${WORKFLOW}")" = false ]
+  [ "$(yq -r "${step} | .with.cache" "${WORKFLOW}")" = true ]
+  [ "$(yq -r "${step} | .with.cache_key_prefix" "${WORKFLOW}")" = opengrep-v1 ]
+
+  extract_step "Write pinned Opengrep mise config"
+  run env "RUNNER_TEMP=${BATS_TEST_TMPDIR}/runner-temp" "OPENGREP_VERSION=${OPENGREP_VERSION}" \
+    bash -euo pipefail "${BATS_TEST_TMPDIR}/step.sh"
+  [ "${status}" -eq 0 ]
+  local mise_toml="${BATS_TEST_TMPDIR}/runner-temp/opengrep-mise/mise.toml"
+  [ -f "${mise_toml}" ]
+  grep -Fxq '[tools."github:opengrep/opengrep"]' "${mise_toml}"
+  grep -Fxq "version = \"${OPENGREP_VERSION}\"" "${mise_toml}"
+  grep -Fxq 'rename_exe = "opengrep"' "${mise_toml}"
+  grep -Fq 'linux-x64 = { asset_pattern = "opengrep_linux_x86" }' "${mise_toml}"
+  grep -Fq 'linux-arm64 = { asset_pattern = "opengrep_linux_aarch64" }' "${mise_toml}"
 }
 
-@test "Opengrep is not exported when attestation verification fails or the runner is unsupported" {
-  local case_env
-  for case_env in "VERIFY_EXIT_CODE=1 RUNNER_OS=Linux RUNNER_ARCH=X64" "RUNNER_OS=macOS RUNNER_ARCH=ARM64"; do
-    # shellcheck disable=SC2086
-    run_install ${case_env}
-    [ "${status}" -eq 1 ]
-    [ ! -s "${GITHUB_ENV}" ]
-  done
+@test "Opengrep rejects invalid version strings before writing mise config" {
+  extract_step "Write pinned Opengrep mise config"
+  run env "RUNNER_TEMP=${BATS_TEST_TMPDIR}/runner-temp" "OPENGREP_VERSION=v2.2.0;id" \
+    bash -euo pipefail "${BATS_TEST_TMPDIR}/step.sh"
+  [ "${status}" -eq 1 ]
+  [ ! -e "${BATS_TEST_TMPDIR}/runner-temp/opengrep-mise/mise.toml" ]
 }
 
 @test "Opengrep forwards rule sources, includes, and rule exclusions as separate arguments" {

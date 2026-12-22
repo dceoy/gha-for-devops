@@ -46,14 +46,14 @@ setup() {
 }
 
 @test "Grype workflow writes reports without downloading a vulnerability database" {
-  export GRYPE_BIN="${BATS_TEST_TMPDIR}/grype"
+  mkdir -p "${BATS_TEST_TMPDIR}/stub-bin"
   export SBOM="${BATS_TEST_TMPDIR}/sbom.json"
   export REPORT="${BATS_TEST_TMPDIR}/grype.json"
   export FAIL_ON='' ONLY_FIXED=true
   export GITHUB_STEP_SUMMARY="${BATS_TEST_TMPDIR}/summary"
   export GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output"
   printf '{"artifacts":[]}\n' > "${SBOM}"
-  cat > "${GRYPE_BIN}" << 'SH'
+  cat > "${BATS_TEST_TMPDIR}/stub-bin/grype" << 'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 [[ "$1" == "sbom:${SBOM}" ]]
@@ -68,8 +68,8 @@ while (( $# )); do
 done
 exit 1
 SH
-  chmod +x "${GRYPE_BIN}"
-  bash -euo pipefail -c "$(yq -r '.jobs."syft-grype-scan".steps[] | select(.name == "Scan SBOM with Grype") | .run' "$SCAN")"
+  chmod +x "${BATS_TEST_TMPDIR}/stub-bin/grype"
+  PATH="${BATS_TEST_TMPDIR}/stub-bin:${PATH}" bash -euo pipefail -c "$(yq -r '.jobs."syft-grype-scan".steps[] | select(.name == "Scan SBOM with Grype") | .run' "$SCAN")"
   jq -e '.matches | type == "array"' "${REPORT}"
   grep -Fxq 'exit-code=0' "${GITHUB_OUTPUT}"
 }
@@ -77,8 +77,31 @@ SH
 @test "Scanner caches refresh DB versions and save before the severity gate" {
   local steps
   steps="$(yq -o=json '.jobs."syft-grype-scan".steps' "$SCAN")"
-  [ "$(jq -r '.[] | select(.name == "Restore pinned Syft and Grype installations") | .with.key' <<< "$steps")" = 'syft-grype-tools-${{ runner.os }}-${{ runner.arch }}-${{ env.SYFT_VERSION }}-${{ env.GRYPE_VERSION }}' ]
-  [ "$(jq -r '.[] | select(.name == "Save pinned Syft and Grype installations") | .with.key' <<< "$steps")" = '${{ steps.scanner-tool-cache.outputs.cache-primary-key }}' ]
+  [ "$(jq -r '.[] | select(.name == "Set up mise") | .env.MISE_CEILING_PATHS' <<< "$steps")" = '${{ runner.temp }}' ]
+  [ "$(jq -r '.[] | select(.name == "Set up mise") | .env.MISE_TRUSTED_CONFIG_PATHS' <<< "$steps")" = '${{ runner.temp }}' ]
+  [ "$(jq -r '.[] | select(.name == "Set up mise") | .with.working_directory' <<< "$steps")" = '${{ runner.temp }}/syft-grype-mise' ]
+  [ "$(jq -r '.[] | select(.name == "Set up mise") | .with.add_shims_to_path' <<< "$steps")" = false ]
+  # `env` must stay enabled so the action exports tool bin dirs to GITHUB_PATH.
+  [ "$(jq -r '.[] | select(.name == "Set up mise") | .with.env' <<< "$steps")" = null ]
+  [ "$(jq -r '.[] | select(.name == "Set up mise") | .with.cache' <<< "$steps")" = true ]
+  [ "$(jq -r '.[] | select(.name == "Set up mise") | .with.cache_key_prefix' <<< "$steps")" = syft-grype-tools-v2 ]
+  [ "$(jq -r '.[] | select(.name == "Set up mise") | .with.cache_save_post // false' <<< "$steps")" = false ]
+  [ "$(jq -r '.[] | select(.name == "Set up mise") | .with.mise_toml' <<< "$steps")" = null ]
+  # The pinned action writes `mise_toml` to the caller checkout, so the config
+  # is planted in the trusted directory by a preceding step instead.
+  local syft_version grype_version
+  syft_version="$(yq -r '.jobs."syft-grype-scan".env.SYFT_VERSION' "$SCAN")"
+  grype_version="$(yq -r '.jobs."syft-grype-scan".env.GRYPE_VERSION' "$SCAN")"
+  jq -r '.[] | select(.name == "Write pinned Syft and Grype mise config") | .run' <<< "$steps" \
+    > "${BATS_TEST_TMPDIR}/write-config.sh"
+  run env "RUNNER_TEMP=${BATS_TEST_TMPDIR}/runner-temp" \
+    "SYFT_VERSION=${syft_version}" "GRYPE_VERSION=${grype_version}" \
+    bash -euo pipefail "${BATS_TEST_TMPDIR}/write-config.sh"
+  [ "${status}" -eq 0 ]
+  printf '[tools]\nsyft = "%s"\ngrype = "%s"\n' "${syft_version}" "${grype_version}" \
+    > "${BATS_TEST_TMPDIR}/expected-mise.toml"
+  diff -u "${BATS_TEST_TMPDIR}/expected-mise.toml" \
+    "${BATS_TEST_TMPDIR}/runner-temp/syft-grype-mise/mise.toml"
   [ "$(jq -r '.[] | select(.name == "Restore Grype vulnerability database") | .with.path' <<< "$steps")" = '${{ runner.temp }}/grype-db' ]
   [ "$(jq -r '.[] | select(.name == "Save Grype vulnerability database") | .with.key' <<< "$steps")" = '${{ steps.grype-db-cache.outputs.cache-primary-key }}' ]
   [ "$(jq -r '.[] | select(.name == "Restore Grype vulnerability database") | .with.key' <<< "$steps")" = 'grype-db-${{ runner.os }}-${{ runner.arch }}-${{ env.GRYPE_VERSION }}-${{ steps.grype-db-date.outputs.slot }}' ]
@@ -98,9 +121,8 @@ SH
   export RUNNER_TEMP="$BATS_TEST_TMPDIR/runner temp"
   mkdir -p "$RUNNER_TEMP" "$BATS_TEST_TMPDIR/source"
   printf '%s\n' 'scan-smoke-fixture==1.0.0' > "$BATS_TEST_TMPDIR/source/requirements.txt"
-  export SYFT_BIN GRYPE_BIN
-  SYFT_BIN="$(command -v syft)"
-  GRYPE_BIN="$(command -v grype)"
+  command -v syft > /dev/null
+  command -v grype > /dev/null
   export SCAN_TYPE=filesystem SCAN_REF="$BATS_TEST_TMPDIR/source"
   export SYFT_CHECK_FOR_APP_UPDATE=false GRYPE_CHECK_FOR_APP_UPDATE=false
   export GITHUB_STEP_SUMMARY="$RUNNER_TEMP/summary" GITHUB_OUTPUT="$RUNNER_TEMP/output"

@@ -100,7 +100,6 @@ jobs:
           fi
           jq -e 'length > 0 and all(.[]; (.ref|type)=="string" and (.ref|length)>0 and (.correlator|type)=="string" and (.correlator|length)>0)' <<< "${targets}" >/dev/null
           echo "targets=${targets}" >> "${GITHUB_OUTPUT}"
-          # Isolate artifacts even when concurrent callers use identical inputs.
           namespace="$(cat /proc/sys/kernel/random/uuid)"
           echo "snapshot-namespace=${namespace}" >> "${GITHUB_OUTPUT}"
   trivy-scan:
@@ -162,7 +161,6 @@ jobs:
         run: |
           case "${REPORT_FORMAT}" in table | sarif) ;; *) exit 1 ;; esac
           trivy convert --scanners "${TRIVY_SCANNERS}" --format "${REPORT_FORMAT}" --severity "${TRIVY_SEVERITY}" --exit-code 0 --output "${REPORT}" "${RAW_REPORT}"
-          # Allowlisted metadata only: messages, titles and snippets can contain secrets.
           jq -r '
             def cell($limit): tostring | .[:$limit] | gsub("[[:cntrl:]]"; " ") | @html;
             [.Results[]?] as $results
@@ -244,8 +242,7 @@ jobs:
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     needs: [trivy-prepare, trivy-scan]
     runs-on: ubuntu-latest
-    # Inherit caller permissions: read-only security scans cannot grant write access.
-    # For submissions, the caller must grant contents: write explicitly.
+    # Requesting contents: write here would break read-only callers; submitting callers must grant it.
     strategy:
       fail-fast: false
       matrix:

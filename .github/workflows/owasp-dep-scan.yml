@@ -1,7 +1,5 @@
 ---
-# Optional SCA depth scan. cdxgen may invoke project tooling, so only trusted
-# default-branch pushes, schedules, and explicitly dispatched runs are accepted.
-# Do not invoke from pull_request_target or untrusted pull requests.
+# cdxgen may execute project tooling: run on trusted refs only.
 name: OWASP dep-scan
 on:
   workflow_call:
@@ -92,7 +90,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.owasp-dep-scan-prepare.outputs.targets) }}
     env:
-      # v6 CLI; digest-only to prevent automatic upgrades to incompatible v7.
+      # v6 CLI; digest-only so Renovate cannot move it to incompatible v7.
       DEPSCAN_IMAGE: ghcr.io/owasp-dep-scan/depscan@sha256:085282708983374b216a9d75851898014fe5f6f244a706165b33405bcc3cd7e8
     steps:
       - name: Verify trusted ref
@@ -102,9 +100,7 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          # GitHub expression string comparisons are case-insensitive, so an
-          # explicit shell check is required to reject case-variant refs such
-          # as a branch named "Main" when the default branch is "main".
+          # GitHub expression string comparisons are case-insensitive.
           if [[ "${EVENT_NAME}" == "push" ]]; then
             if [[ "${REF_TYPE}" != "branch" ]] ||
                [[ "${REF}" != "refs/heads/${DEFAULT_BRANCH}" ]]; then

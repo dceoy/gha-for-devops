@@ -1,16 +1,4 @@
 ---
-# Private/internal OpenSSF Scorecard assessment profile (publication disabled).
-#
-# Differences from the public publishing job in .github/workflows/maintenance.yml:
-# - Results are NEVER published to the OpenSSF API or scorecard.dev: `publish_results` is false and
-#   `id-token: write` is not requested. Public publishing has a separate job with
-#   restricted steps and explicit write permissions.
-# - The JSON result is kept as a workflow artifact (visible to anyone who can read the run; for
-#   public repositories that includes the public) and failing checks are listed in the job summary.
-# - Private repositories: the default GITHUB_TOKEN cannot read everything Scorecard needs (for example
-#   branch protection). Pass a fine-grained token with read access as the SCORECARD_TOKEN secret;
-#   checks that cannot be evaluated are reported as inconclusive rather than as vulnerabilities.
-# - The aggregate score is not a vulnerability count; `min-score` is an optional gate and is off by default.
 name: OpenSSF Scorecard assessment
 on:
   workflow_call:
