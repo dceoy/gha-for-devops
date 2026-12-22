@@ -111,8 +111,11 @@ jobs:
           CHECKOV_SOFT_FAIL: ${{ inputs.soft-fail }}
           BC_API_KEY: ${{ secrets.BC_API_KEY }}
         run: |
-          [[ -n "${BC_API_KEY}" ]] || unset BC_API_KEY
+          [[ -n "${BC_API_KEY:-}" ]] || unset BC_API_KEY
           args=(--directory "${CHECKOV_DIRECTORY}")
+          if [[ -n "${BC_API_KEY:-}" ]]; then
+            args+=(--repo-id "${GITHUB_REPOSITORY}" --branch "${GITHUB_HEAD_REF:-${GITHUB_REF_NAME:-master}}")
+          fi
           [[ -n "${CHECKOV_FRAMEWORK}" ]] && args+=(--framework "${CHECKOV_FRAMEWORK}")
           [[ -n "${CHECKOV_SKIP_FRAMEWORK}" ]] && args+=(--skip-framework "${CHECKOV_SKIP_FRAMEWORK}")
           [[ -n "${CHECKOV_CHECK}" ]] && args+=(--check "${CHECKOV_CHECK}")

@@ -38,15 +38,18 @@ SH
 
   yq -r '.jobs."docker-lint-and-scan".steps[] | select(.name == "Lint the code using hadolint") | .run' "${DOCKER_LINT}" > "${BATS_TEST_TMPDIR}/hadolint.sh"
   local work="${BATS_TEST_TMPDIR}/work"
-  mkdir -p "${work}/app" "${work}/.git"
-  touch "${work}/Dockerfile" "${work}/app/Dockerfile" "${work}/.git/Dockerfile"
+  mkdir -p "${work}/app" "${work}/.git" "${work}/services/app" "${work}/services/.hidden" "${work}/services/.devcontainer"
+  touch "${work}/Dockerfile" "${work}/app/Dockerfile" "${work}/.git/Dockerfile" \
+    "${work}/services/app/Dockerfile" "${work}/services/.hidden/Dockerfile" "${work}/services/.devcontainer/Dockerfile"
 
   cd "${work}"
   run env HADOLINT_DOCKERFILE=Dockerfile HADOLINT_FAILURE_THRESHOLD=warning HADOLINT_RECURSIVE=true bash -euo pipefail "${BATS_TEST_TMPDIR}/hadolint.sh"
   [ "${status}" -eq 0 ]
   mapfile -t args < "${STUB_ARGS}"
-  [[ " ${args[*]} " == *" --failure-threshold warning -- ./Dockerfile ./app/Dockerfile "* ]]
+  [[ " ${args[*]} " == *" --failure-threshold warning -- ./Dockerfile ./app/Dockerfile ./services/app/Dockerfile "* ]]
   [[ " ${args[*]} " != *".git/Dockerfile"* ]]
+  [[ " ${args[*]} " != *"services/.hidden/Dockerfile"* ]]
+  [[ " ${args[*]} " != *"services/.devcontainer/Dockerfile"* ]]
 
   run env HADOLINT_DOCKERFILE=MissingDockerfile HADOLINT_FAILURE_THRESHOLD=error HADOLINT_RECURSIVE=true bash -euo pipefail "${BATS_TEST_TMPDIR}/hadolint.sh"
   [ "${status}" -eq 1 ]
@@ -56,6 +59,11 @@ SH
   [ "${status}" -eq 0 ]
   mapfile -t args < "${STUB_ARGS}"
   [[ " ${args[*]} " == *" --failure-threshold error -- app/Dockerfile "* ]]
+
+  run env HADOLINT_DOCKERFILE=app/Dockerfile HADOLINT_FAILURE_THRESHOLD=error HADOLINT_RECURSIVE=true bash -euo pipefail "${BATS_TEST_TMPDIR}/hadolint.sh"
+  [ "${status}" -eq 0 ]
+  mapfile -t args < "${STUB_ARGS}"
+  [[ " ${args[*]} " == *" --failure-threshold error -- ./app/Dockerfile ./services/app/Dockerfile "* ]]
 }
 
 @test "Checkov runs via reusable checkov-scan.yml on ubuntu-slim and maps all CLI flags" {
@@ -96,6 +104,50 @@ SH
   [[ " ${args[*]} " == *" --output-file-path console,results.sarif "* ]]
   [[ " ${args[*]} " == *" --soft-fail "* ]]
   [ "$(cat "${STUB_ENV}")" = '__UNSET__' ]
+
+  run env \
+    CHECKOV_DIRECTORY=. \
+    CHECKOV_FRAMEWORK='' \
+    CHECKOV_SKIP_FRAMEWORK='' \
+    CHECKOV_CHECK='' \
+    CHECKOV_SKIP_CHECK='' \
+    CHECKOV_CONFIG_FILE='' \
+    CHECKOV_OUTPUT_FORMAT='' \
+    CHECKOV_OUTPUT_FILE_PATH='' \
+    CHECKOV_SOFT_FAIL=false \
+    BC_API_KEY='dummy-secret-key' \
+    GITHUB_REPOSITORY=owner/repo \
+    GITHUB_REF_NAME=main \
+    GITHUB_HEAD_REF='' \
+    bash -euo pipefail "${BATS_TEST_TMPDIR}/checkov.sh"
+  [ "${status}" -eq 0 ]
+  mapfile -t args < "${STUB_ARGS}"
+  [[ " ${args[*]} " == *" --repo-id owner/repo "* ]]
+  [[ " ${args[*]} " == *" --branch main "* ]]
+  [[ " ${args[*]} " != *"dummy-secret-key"* ]]
+  [ "$(cat "${STUB_ENV}")" = 'dummy-secret-key' ]
+
+  run env \
+    CHECKOV_DIRECTORY=. \
+    CHECKOV_FRAMEWORK='' \
+    CHECKOV_SKIP_FRAMEWORK='' \
+    CHECKOV_CHECK='' \
+    CHECKOV_SKIP_CHECK='' \
+    CHECKOV_CONFIG_FILE='' \
+    CHECKOV_OUTPUT_FORMAT='' \
+    CHECKOV_OUTPUT_FILE_PATH='' \
+    CHECKOV_SOFT_FAIL=false \
+    BC_API_KEY='dummy-secret-key' \
+    GITHUB_REPOSITORY=owner/repo \
+    GITHUB_REF_NAME='42/merge' \
+    GITHUB_HEAD_REF='feature-branch' \
+    bash -euo pipefail "${BATS_TEST_TMPDIR}/checkov.sh"
+  [ "${status}" -eq 0 ]
+  mapfile -t args < "${STUB_ARGS}"
+  [[ " ${args[*]} " == *" --repo-id owner/repo "* ]]
+  [[ " ${args[*]} " == *" --branch feature-branch "* ]]
+  [[ " ${args[*]} " != *"dummy-secret-key"* ]]
+  [ "$(cat "${STUB_ENV}")" = 'dummy-secret-key' ]
 }
 
 @test "Scorecard CLI runs against GITHUB_REPOSITORY and writes JSON output" {
