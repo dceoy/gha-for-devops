@@ -154,6 +154,7 @@ jobs:
           SCAN_TYPE: ${{ inputs.scan-type }}
           SCAN_PATH: ${{ matrix.ref }}
           REQUIREMENTS_TXT_PATH: ${{ inputs.requirements-txt }}
+          IMAGE_ARTIFACT_NAME: ${{ inputs.image-artifact-name || '' }}
         run: |
           scan_type="${SCAN_TYPE:-filesystem}"
           case "${scan_type}" in
@@ -184,6 +185,9 @@ jobs:
               if [[ -z "${SCAN_PATH}" || "${SCAN_PATH}" =~ [[:space:]] || "${SCAN_PATH}" == -* ]]; then
                 echo "::error::Invalid container image reference: ${SCAN_PATH}"
                 exit 1
+              fi
+              if [[ -z "${IMAGE_ARTIFACT_NAME}" ]]; then
+                docker pull "${SCAN_PATH}"
               fi
               args=(scan image "${SCAN_PATH}")
               ;;

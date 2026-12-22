@@ -370,23 +370,50 @@ JS
 
 @test "OSV-Scanner scans container images and rejects invalid image references" {
   prepare_osv_stub
+  # Stub docker and the OSV binary in one ordered log so the test can assert
+  # the pull precedes the scan when no image artifact is supplied.
+  export CALL_LOG="${BATS_TEST_TMPDIR}/call-log"
+  mkdir -p "${BATS_TEST_TMPDIR}/docker-bin"
+  cat > "${BATS_TEST_TMPDIR}/docker-bin/docker" << 'SH'
+#!/usr/bin/env bash
+printf 'docker %s\n' "$*" >> "${CALL_LOG}"
+exit 0
+SH
+  chmod +x "${BATS_TEST_TMPDIR}/docker-bin/docker"
+  cat > "${BATS_TEST_TMPDIR}/osv-scanner" << 'SH'
+#!/usr/bin/env bash
+printf '%s\0' "$@" > "${OSV_ARGS}"
+printf 'scan %s\n' "$*" >> "${CALL_LOG}"
+exit "${OSV_EXIT_CODE:-0}"
+SH
+  chmod +x "${BATS_TEST_TMPDIR}/osv-scanner"
   local ref='ghcr.io/example/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
-  run_osv_scan "${ref}" "" SCAN_TYPE=image
+  : > "${CALL_LOG}"
+  run_osv_scan "${ref}" "" SCAN_TYPE=image "PATH=${BATS_TEST_TMPDIR}/docker-bin:${PATH}" "IMAGE_ARTIFACT_NAME="
   [ "${status}" -eq 0 ]
   mapfile -d '' -t args < "${OSV_ARGS}"
   [ "${args[0]}" = scan ]
   [ "${args[1]}" = image ]
   [ "${args[2]}" = "${ref}" ]
+  # No artifact supplied: the validated ref is pulled before scanning so a
+  # stale local tag cannot be scanned when the registry tag has moved.
+  grep -Fqx "docker pull ${ref}" "${CALL_LOG}"
+  [ "$(head -n 1 "${CALL_LOG}")" = "docker pull ${ref}" ]
+  # Artifact supplied (tarball already loaded): no pull.
+  : > "${CALL_LOG}"
+  run_osv_scan "${ref}" "" SCAN_TYPE=image "PATH=${BATS_TEST_TMPDIR}/docker-bin:${PATH}" "IMAGE_ARTIFACT_NAME=saved-image"
+  [ "${status}" -eq 0 ]
+  run ! grep -Fq "docker pull" "${CALL_LOG}"
 
-  run_osv_scan "${ref}" "" SCAN_TYPE=image OSV_EXIT_CODE=128
+  run_osv_scan "${ref}" "" SCAN_TYPE=image "PATH=${BATS_TEST_TMPDIR}/docker-bin:${PATH}" "IMAGE_ARTIFACT_NAME=" OSV_EXIT_CODE=128
   [ "${status}" -eq 128 ]
 
   rm -f "${OSV_ARGS}"
-  run_osv_scan "--bad-flag" "" SCAN_TYPE=image
+  run_osv_scan "--bad-flag" "" SCAN_TYPE=image "PATH=${BATS_TEST_TMPDIR}/docker-bin:${PATH}" "IMAGE_ARTIFACT_NAME="
   [ "${status}" -eq 1 ]
   [ ! -f "${OSV_ARGS}" ]
 
-  run_osv_scan "ghcr.io/example/app with space" "" SCAN_TYPE=image
+  run_osv_scan "ghcr.io/example/app with space" "" SCAN_TYPE=image "PATH=${BATS_TEST_TMPDIR}/docker-bin:${PATH}" "IMAGE_ARTIFACT_NAME="
   [ "${status}" -eq 1 ]
   [ ! -f "${OSV_ARGS}" ]
 }
