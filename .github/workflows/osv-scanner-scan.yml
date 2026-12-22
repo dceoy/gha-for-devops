@@ -3,28 +3,81 @@ name: OSV-Scanner scan
 on:
   workflow_call:
     inputs:
+      scan-type:
+        type: string
+        default: filesystem
+        description: Target type to scan, either filesystem or image
       package-path:
         type: string
         default: .
-        description: Directory to scan
+        description: Directory to scan when scan-type is filesystem
       requirements-txt:
         type: string
         default: null
         description: Optional Python requirements file relative to package-path
+      image-refs-json:
+        type: string
+        default: '[]'
+        description: JSON array of container image references to scan when scan-type is image
+      image-artifact-name:
+        type: string
+        default: null
+        description: Optional artifact containing an image tarball to scan
+      registry:
+        type: string
+        default: null
+        description: Container registry to authenticate to before scanning images
+      registry-user:
+        type: string
+        default: ${{ github.repository_owner }}
+        description: Username for container registry authentication
       runs-on:
         type: string
         default: ubuntu-slim
-        description: Runner label for OSV-Scanner scan
+        description: Runner label for OSV-Scanner scan (use a runner with Docker such as ubuntu-latest for image scans)
+    secrets:
+      DOCKER_TOKEN:
+        required: false
+        description: Registry token
 permissions: {}
 defaults:
   run:
     shell: bash -euo pipefail {0}
     working-directory: .
 jobs:
+  osv-scanner-prepare:
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read
+    outputs:
+      targets: ${{ steps.targets.outputs.targets }}
+    steps:
+      - id: targets
+        env:
+          SCAN_TYPE: ${{ inputs.scan-type }}
+          SCAN_REF: ${{ inputs.package-path }}
+          IMAGE_REFS: ${{ inputs.image-refs-json }}
+        run: |
+          case "${SCAN_TYPE}" in
+            filesystem)
+              [[ -n "${SCAN_REF}" ]] || exit 1
+              targets="$(jq -cn --arg ref "${SCAN_REF}" '[{id:"0",ref:$ref}]')"
+              ;;
+            image)
+              targets="$(jq -ce 'if type == "array" and length > 0 and all(.[]; type == "string" and length > 0) then to_entries | map({id:(.key|tostring),ref:.value}) else error("Invalid image references") end' <<< "${IMAGE_REFS}")"
+              ;;
+            *) echo '::error::Invalid scan-type'; exit 1 ;;
+          esac
+          echo "targets=${targets}" >> "${GITHUB_OUTPUT}"
   osv-scanner-scan:
+    needs: osv-scanner-prepare
     permissions:
       contents: read
     runs-on: ${{ inputs.runs-on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.osv-scanner-prepare.outputs.targets) }}
     env:
       # renovate: datasource=github-releases depName=google/osv-scanner
       OSV_SCANNER_VERSION: 2.7.0
@@ -33,9 +86,28 @@ jobs:
       MISE_USE_VERSIONS_HOST_TRACK: 'false'
     steps:
       - name: Checkout repository
+        if: inputs.scan-type == 'filesystem'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - name: Download image tarball
+        if: inputs.scan-type == 'image' && inputs.image-artifact-name != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: ${{ inputs.image-artifact-name }}
+          path: ${{ runner.temp }}/image
+      - name: Load image tarball
+        if: inputs.scan-type == 'image' && inputs.image-artifact-name != ''
+        env:
+          IMAGE_TAR: ${{ runner.temp }}/image/${{ inputs.image-artifact-name }}.tar
+        run: docker load -i "${IMAGE_TAR}"
+      - name: Login to Docker registry
+        if: inputs.scan-type == 'image' && inputs.registry != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ${{ inputs.registry }}
+          username: ${{ inputs.registry-user }}
+          password: ${{ secrets.DOCKER_TOKEN }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
       # mise runs only in a trusted directory outside the caller's checkout.
       - name: Set up mise
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
@@ -70,6 +142,7 @@ jobs:
           path: ~/.local/share/mise/installs
           key: ${{ steps.osv-tool-cache.outputs.cache-primary-key }}
       - name: Set up Go for call analysis
+        if: inputs.scan-type == 'filesystem'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
           go-version: stable
@@ -77,30 +150,47 @@ jobs:
       - name: Run OSV-Scanner
         id: osv
         env:
-          SCAN_PATH: ${{ inputs.package-path }}
+          SCAN_TYPE: ${{ inputs.scan-type }}
+          SCAN_PATH: ${{ matrix.ref }}
           REQUIREMENTS_TXT_PATH: ${{ inputs.requirements-txt }}
         run: |
-          if [[ ! -d "${SCAN_PATH}" ]]; then
-            echo "::error::Scan directory not found: ${SCAN_PATH}"
-            exit 1
-          fi
-          if [[ "${SCAN_PATH}" == *$'\n'* || "${REQUIREMENTS_TXT_PATH}" == *$'\n'* ]]; then
-            echo "::error::Newlines are not allowed in scan paths."
-            exit 1
-          fi
-          args=(scan source --recursive --include-git-root)
-          if [[ -n "${REQUIREMENTS_TXT_PATH}" && ! -f "${SCAN_PATH%/}/uv.lock" ]]; then
-            requirements_file="${REQUIREMENTS_TXT_PATH}"
-            if [[ "${requirements_file}" != /* ]]; then
-              requirements_file="${SCAN_PATH%/}/${requirements_file}"
-            fi
-            if [[ ! -f "${requirements_file}" ]]; then
-              echo "::error::Requirements file not found: ${requirements_file}"
+          scan_type="${SCAN_TYPE:-filesystem}"
+          case "${scan_type}" in
+            filesystem)
+              if [[ ! -d "${SCAN_PATH}" ]]; then
+                echo "::error::Scan directory not found: ${SCAN_PATH}"
+                exit 1
+              fi
+              if [[ "${SCAN_PATH}" == *$'\n'* || "${REQUIREMENTS_TXT_PATH}" == *$'\n'* ]]; then
+                echo "::error::Newlines are not allowed in scan paths."
+                exit 1
+              fi
+              args=(scan source --recursive --include-git-root)
+              if [[ -n "${REQUIREMENTS_TXT_PATH}" && ! -f "${SCAN_PATH%/}/uv.lock" ]]; then
+                requirements_file="${REQUIREMENTS_TXT_PATH}"
+                if [[ "${requirements_file}" != /* ]]; then
+                  requirements_file="${SCAN_PATH%/}/${requirements_file}"
+                fi
+                if [[ ! -f "${requirements_file}" ]]; then
+                  echo "::error::Requirements file not found: ${requirements_file}"
+                  exit 1
+                fi
+                args+=("--lockfile=requirements.txt:${requirements_file}")
+              fi
+              args+=("${SCAN_PATH}")
+              ;;
+            image)
+              if [[ -z "${SCAN_PATH}" || "${SCAN_PATH}" =~ [[:space:]] || "${SCAN_PATH}" == -* ]]; then
+                echo "::error::Invalid container image reference: ${SCAN_PATH}"
+                exit 1
+              fi
+              args=(scan image "${SCAN_PATH}")
+              ;;
+            *)
+              echo "::error::Invalid scan-type: ${scan_type}"
               exit 1
-            fi
-            args+=("--lockfile=requirements.txt:${requirements_file}")
-          fi
-          args+=("${SCAN_PATH}")
+              ;;
+          esac
           status=0
           "${OSV_SCANNER_BIN}" "${args[@]}" || status=$?
           if [[ "${status}" -eq 128 ]]; then

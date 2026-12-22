@@ -367,3 +367,100 @@ JS
   run_osv_scan "${target}" "" OSV_EXIT_CODE=2
   [ "${status}" -eq 2 ]
 }
+
+@test "OSV-Scanner scans container images and rejects invalid image references" {
+  prepare_osv_stub
+  local ref='ghcr.io/example/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+  run_osv_scan "${ref}" "" SCAN_TYPE=image
+  [ "${status}" -eq 0 ]
+  mapfile -d '' -t args < "${OSV_ARGS}"
+  [ "${args[0]}" = scan ]
+  [ "${args[1]}" = image ]
+  [ "${args[2]}" = "${ref}" ]
+
+  run_osv_scan "${ref}" "" SCAN_TYPE=image OSV_EXIT_CODE=128
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"no dependencies"* ]]
+
+  rm -f "${OSV_ARGS}"
+  run_osv_scan "--bad-flag" "" SCAN_TYPE=image
+  [ "${status}" -eq 1 ]
+  [ ! -f "${OSV_ARGS}" ]
+
+  run_osv_scan "ghcr.io/example/app with space" "" SCAN_TYPE=image
+  [ "${status}" -eq 1 ]
+  [ ! -f "${OSV_ARGS}" ]
+}
+
+@test "OWASP dep-scan saves and scans container images in read-only mode" {
+  local scan_script="${BATS_TEST_TMPDIR}/owasp-scan.sh"
+  yq -r '.jobs."owasp-dep-scan".steps[] | select(.id == "scan") | .run' "${OWASP_WORKFLOW}" > "${scan_script}"
+  local depscan_image
+  depscan_image="$(yq -r '.jobs."owasp-dep-scan".env.DEPSCAN_IMAGE' "${OWASP_WORKFLOW}")"
+
+  mkdir -p "${BATS_TEST_TMPDIR}/docker-bin" "${BATS_TEST_TMPDIR}/runner-temp"
+  export DOCKER_LOG="${BATS_TEST_TMPDIR}/docker-log"
+  cat > "${BATS_TEST_TMPDIR}/docker-bin/docker" << 'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${DOCKER_LOG}"
+case "$1" in
+  pull) exit 0 ;;
+  save)
+    shift
+    while (( $# )); do
+      if [[ "$1" == -o ]]; then
+        printf 'tar' > "$2"
+        exit 0
+      fi
+      shift
+    done
+    exit 1
+    ;;
+  run)
+    printf '{}' > "${RUNNER_TEMP}/dep-scan-reports/report.json"
+    exit 0
+    ;;
+  *) exit 1 ;;
+esac
+SH
+  chmod +x "${BATS_TEST_TMPDIR}/docker-bin/docker"
+
+  local ref='ghcr.io/example/app:1.0.0'
+  : > "${DOCKER_LOG}"
+  run env "PATH=${BATS_TEST_TMPDIR}/docker-bin:${PATH}" \
+    "RUNNER_TEMP=${BATS_TEST_TMPDIR}/runner-temp" \
+    "DEPSCAN_IMAGE=${depscan_image}" \
+    "SCAN_TYPE=image" \
+    "PACKAGE_PATH=${ref}" \
+    "IMAGE_ARTIFACT_NAME=" \
+    bash -euo pipefail "${scan_script}"
+  [ "${status}" -eq 0 ]
+  grep -Fqx "pull ${ref}" "${DOCKER_LOG}"
+  grep -Fq "save -o ${BATS_TEST_TMPDIR}/runner-temp/image.tar ${ref}" "${DOCKER_LOG}"
+  grep -Fq -- '--read-only' "${DOCKER_LOG}"
+  grep -Fq -- '--cap-drop ALL' "${DOCKER_LOG}"
+  grep -Fq -- '--security-opt no-new-privileges' "${DOCKER_LOG}"
+  grep -Fq "source=${BATS_TEST_TMPDIR}/runner-temp/image.tar,target=/input/image.tar,readonly" "${DOCKER_LOG}"
+  grep -Fq -- '--src /input/image.tar --type docker' "${DOCKER_LOG}"
+
+  : > "${DOCKER_LOG}"
+  run env "PATH=${BATS_TEST_TMPDIR}/docker-bin:${PATH}" \
+    "RUNNER_TEMP=${BATS_TEST_TMPDIR}/runner-temp" \
+    "DEPSCAN_IMAGE=${depscan_image}" \
+    "SCAN_TYPE=image" \
+    "PACKAGE_PATH=${ref}" \
+    "IMAGE_ARTIFACT_NAME=saved-image" \
+    bash -euo pipefail "${scan_script}"
+  [ "${status}" -eq 0 ]
+  run ! grep -Fq "pull ${ref}" "${DOCKER_LOG}"
+  grep -Fq "save -o ${BATS_TEST_TMPDIR}/runner-temp/image.tar ${ref}" "${DOCKER_LOG}"
+
+  run env "PATH=${BATS_TEST_TMPDIR}/docker-bin:${PATH}" \
+    "RUNNER_TEMP=${BATS_TEST_TMPDIR}/runner-temp" \
+    "DEPSCAN_IMAGE=${depscan_image}" \
+    "SCAN_TYPE=image" \
+    "PACKAGE_PATH=--bad-ref" \
+    "IMAGE_ARTIFACT_NAME=" \
+    bash -euo pipefail "${scan_script}"
+  [ "${status}" -eq 1 ]
+}

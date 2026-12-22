@@ -38,6 +38,18 @@ on:
       sbom-artifact-name:
         type: string
         default: null
+      use-osv-scanner:
+        type: boolean
+        default: false
+        description: Whether to enable optional OSV-Scanner container image scanning
+      use-owasp-dep-scan:
+        type: boolean
+        default: false
+        description: Whether to run optional OWASP dep-scan container depth scan on trusted events
+      owasp-dep-scan-report-artifact-name:
+        type: string
+        default: dep-scan-report
+        description: Artifact name for raw OWASP dep-scan evidence (may contain private paths)
       trivy-scanners:
         required: false
         type: string
@@ -142,6 +154,35 @@ jobs:
       grype-fail-on: ${{ inputs.grype-fail-on }}
       grype-only-fixed: ${{ inputs.grype-only-fixed }}
       sbom-artifact-name: ${{ inputs.sbom-artifact-name }}
+      runs-on: ${{ inputs.runs-on }}
+    secrets:
+      DOCKER_TOKEN: ${{ secrets.DOCKER_TOKEN }}
+  osv-scanner-scan:
+    if: inputs.use-osv-scanner
+    permissions:
+      contents: read
+    uses: $/.github/workflows/osv-scanner-scan.yml
+    with:
+      scan-type: image
+      image-refs-json: ${{ inputs.image-refs-json }}
+      image-artifact-name: ${{ inputs.image-artifact-name || '' }}
+      registry: ${{ inputs.registry || '' }}
+      registry-user: ${{ inputs.registry-user }}
+      runs-on: ${{ inputs.runs-on }}
+    secrets:
+      DOCKER_TOKEN: ${{ secrets.DOCKER_TOKEN }}
+  owasp-dep-scan:
+    if: inputs.use-owasp-dep-scan
+    permissions:
+      contents: read
+    uses: $/.github/workflows/owasp-dep-scan.yml
+    with:
+      scan-type: image
+      image-refs-json: ${{ inputs.image-refs-json }}
+      image-artifact-name: ${{ inputs.image-artifact-name || '' }}
+      registry: ${{ inputs.registry || '' }}
+      registry-user: ${{ inputs.registry-user }}
+      report-artifact-name: ${{ inputs.owasp-dep-scan-report-artifact-name }}
       runs-on: ${{ inputs.runs-on }}
     secrets:
       DOCKER_TOKEN: ${{ secrets.DOCKER_TOKEN }}
