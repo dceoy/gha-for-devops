@@ -29,9 +29,12 @@ run_summary() {
   [ "$(yq -r '.jobs."scorecard-assessment".permissions.actions' "${REUSABLE}")" = read ]
   [ "$(yq -r '.on.workflow_call.inputs | has("publish-results")' "${REUSABLE}")" = false ]
   [ "$(yq -r '.jobs | has("analysis")' "${REUSABLE}")" = false ]
-  [ "$(yq -r '.jobs."scorecard-assessment".steps[] | select(.uses == "ossf/scorecard-action*") | .with.publish_results' "${REUSABLE}")" = false ]
-  yq -r '.jobs."scorecard-assessment".steps[] | select(.uses == "ossf/scorecard-action*") | .uses' "${REUSABLE}" \
-    | grep -Eq '^ossf/scorecard-action@[a-f0-9]{40}$'
+  [ "$(yq -r '.jobs."scorecard-assessment"."runs-on"' "${REUSABLE}")" = ubuntu-slim ]
+  [ "$(yq -r '.jobs."scorecard-assessment".env.MISE_USE_VERSIONS_HOST_TRACK' "${REUSABLE}")" = false ]
+  yq -r '.jobs."scorecard-assessment".env.SCORECARD_VERSION' "${REUSABLE}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'
+  yq -r '.jobs."scorecard-assessment".steps[] | select(.name == "Set up Scorecard with mise") | .uses' "${REUSABLE}" \
+    | grep -Eq '^jdx/mise-action@[a-f0-9]{40}$'
+  run ! grep -Fq 'ossf/scorecard-action' "${REUSABLE}"
   [ "$(yq -r '.on.workflow_call.inputs."min-score".default' "${REUSABLE}")" = "" ]
   [ "$(yq -r '.on.workflow_call.secrets.SCORECARD_TOKEN.required' "${REUSABLE}")" = false ]
 }
@@ -73,7 +76,7 @@ run_summary() {
   for caller in "${ci}" "${DEDICATED}"; do
     [ "$(yq -r '.jobs."github-actions-lint-and-scan".with | has("checkov-exempt-file")' "${caller}")" = false ]
   done
-  [ "$(yq -r '[.jobs."source-checkov".steps[] | select(.name == "Verify top-level permissions except approved reusable workflow")] | length' "${scanner}")" = 0 ]
+  [ "$(yq -r '[.jobs."checkov-scan".steps[] | select(.name == "Verify top-level permissions except approved reusable workflow")] | length' "${scanner}")" = 0 ]
   grep -Fq -- 'uv run --locked checkov --framework=all --output=github_failed_only --directory=.' "${qa}"
   run ! grep -Fq -- '--skip-check CKV2_GHA_1' "${qa}"
 }

@@ -16,15 +16,15 @@ setup() {
   : > "${GITHUB_OUTPUT}"
   : > "${GITHUB_STEP_SUMMARY}"
   export PATH="${BATS_TEST_TMPDIR}/bin:${PATH}"
-  cat > "${BATS_TEST_TMPDIR}/bin/docker" << 'SH'
+  cat > "${BATS_TEST_TMPDIR}/bin/trufflehog" << 'SH'
 #!/usr/bin/env bash
-printf '%s\n' "$@" > "${DOCKER_ARGS}"
-printf '%s' "${DOCKER_STDOUT:-}"
-printf '%s\n' "${DOCKER_STDERR:-}" >&2
-exit "${DOCKER_EXIT_CODE:-0}"
+printf '%s\n' "$@" > "${TRUFFLEHOG_ARGS}"
+printf '%s' "${TRUFFLEHOG_STDOUT:-}"
+printf '%s\n' "${TRUFFLEHOG_STDERR:-}" >&2
+exit "${TRUFFLEHOG_EXIT_CODE:-0}"
 SH
-  chmod +x "${BATS_TEST_TMPDIR}/bin/docker"
-  export DOCKER_ARGS="${BATS_TEST_TMPDIR}/docker-args"
+  chmod +x "${BATS_TEST_TMPDIR}/bin/trufflehog"
+  export TRUFFLEHOG_ARGS="${BATS_TEST_TMPDIR}/trufflehog-args"
 }
 
 make_repo() {
@@ -51,7 +51,11 @@ step_output() {
   [ "$(yq -r '.on.workflow_call.inputs."fail-on-findings".default' "${WORKFLOW}")" = true ]
   [ "$(yq -r '.on.workflow_call.inputs."fail-on-unverified".default' "${WORKFLOW}")" = false ]
   [ "$(yq -r '.on.workflow_call.secrets // "none"' "${WORKFLOW}")" = none ]
-  grep -Eq 'trufflesecurity/trufflehog:[0-9.]+@sha256:[0-9a-f]{64}' "${WORKFLOW}"
+  [ "$(yq -r '.jobs."git-secret-scan"."runs-on"' "${WORKFLOW}")" = ubuntu-slim ]
+  [ "$(yq -r '.jobs."git-secret-scan".env.MISE_USE_VERSIONS_HOST_TRACK' "${WORKFLOW}")" = false ]
+  yq -r '.jobs."git-secret-scan".env.TRUFFLEHOG_VERSION' "${WORKFLOW}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'
+  yq -r '.jobs."git-secret-scan".steps[] | select(.name == "Set up TruffleHog with mise") | .uses' "${WORKFLOW}" \
+    | grep -Eq '^jdx/mise-action@[a-f0-9]{40}$'
   yq -r '.jobs."git-secret-scan".steps[] | select(.name == "Checkout repository") | .uses' "${WORKFLOW}" \
     | grep -Eq '^actions/checkout@[a-f0-9]{40}$'
   [ "$(yq -r '.jobs."git-secret-scan".steps[] | select(.name == "Checkout repository") | .with."persist-credentials"' "${WORKFLOW}")" = false ]
@@ -64,7 +68,7 @@ step_output() {
   local src="${REPO_ROOT}/.github/workflows/source-security-scan.yml"
   run ! grep -Eqi 'trufflehog|scorecard|zaproxy|zap-|cosign' "${src}"
   [ "$(yq -r '.permissions | length' "${src}")" = 0 ]
-  for job in osv-scanner-scan semgrep-scan trivy-scan syft-grype-scan owasp-dep-scan source-checkov; do
+  for job in osv-scanner-scan semgrep-scan trivy-scan syft-grype-scan owasp-dep-scan checkov-scan; do
     [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].permissions.contents' "${src}")" = read ]
   done
 }
@@ -123,25 +127,24 @@ step_output() {
   [ "${status}" -eq 1 ]
 }
 
-@test "TruffleHog runs offline when verification is off and bounds the range" {
-  run env GITHUB_WORKSPACE="${BATS_TEST_TMPDIR}" TRUFFLEHOG_IMAGE=img@sha256:x SCAN_MODE=range BASE_SHA=aaa HEAD_SHA=bbb VERIFY=false bash -euo pipefail "${BATS_TEST_TMPDIR}/trufflehog.sh"
+@test "TruffleHog disables verification when requested and bounds the range" {
+  run env GITHUB_WORKSPACE="${BATS_TEST_TMPDIR}" SCAN_MODE=range BASE_SHA=aaa HEAD_SHA=bbb VERIFY=false bash -euo pipefail "${BATS_TEST_TMPDIR}/trufflehog.sh"
   [ "${status}" -eq 0 ]
-  mapfile -t args < "${DOCKER_ARGS}"
-  [[ " ${args[*]} " == *" --network none "* ]]
+  mapfile -t args < "${TRUFFLEHOG_ARGS}"
+  [[ " ${args[*]} " == *" git file://${BATS_TEST_TMPDIR} "* ]]
   [[ " ${args[*]} " == *" --no-verification "* ]]
   [[ " ${args[*]} " == *" --since-commit aaa --branch bbb "* ]]
   [[ " ${args[*]} " != *" --fail "* ]]
-  [[ " ${args[*]} " == *"type=bind,source=${BATS_TEST_TMPDIR},target=/repo,readonly"* ]]
 
-  run env GITHUB_WORKSPACE="${BATS_TEST_TMPDIR}" TRUFFLEHOG_IMAGE=img@sha256:x SCAN_MODE=full BASE_SHA= HEAD_SHA=bbb VERIFY=true bash -euo pipefail "${BATS_TEST_TMPDIR}/trufflehog.sh"
+  run env GITHUB_WORKSPACE="${BATS_TEST_TMPDIR}" SCAN_MODE=full BASE_SHA= HEAD_SHA=bbb VERIFY=true bash -euo pipefail "${BATS_TEST_TMPDIR}/trufflehog.sh"
   [ "${status}" -eq 0 ]
-  mapfile -t args < "${DOCKER_ARGS}"
-  [[ " ${args[*]} " != *" --network none "* ]]
+  mapfile -t args < "${TRUFFLEHOG_ARGS}"
+  [[ " ${args[*]} " != *" --no-verification "* ]]
   [[ " ${args[*]} " != *" --since-commit "* ]]
 }
 
 @test "Scanner failure fails the job without a results output" {
-  run env GITHUB_WORKSPACE="${BATS_TEST_TMPDIR}" TRUFFLEHOG_IMAGE=img SCAN_MODE=full BASE_SHA= HEAD_SHA=bbb VERIFY=true DOCKER_EXIT_CODE=2 DOCKER_STDERR='boom' bash -euo pipefail "${BATS_TEST_TMPDIR}/trufflehog.sh"
+  run env GITHUB_WORKSPACE="${BATS_TEST_TMPDIR}" SCAN_MODE=full BASE_SHA= HEAD_SHA=bbb VERIFY=true TRUFFLEHOG_EXIT_CODE=2 TRUFFLEHOG_STDERR='boom' bash -euo pipefail "${BATS_TEST_TMPDIR}/trufflehog.sh"
   [ "${status}" -eq 2 ]
   [[ "${output}" == *"TruffleHog failed with exit code 2"* ]]
   run ! grep -q '^results=' "${GITHUB_OUTPUT}"

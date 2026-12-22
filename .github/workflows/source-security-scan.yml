@@ -179,7 +179,7 @@ on:
       runs-on:
         type: string
         default: ubuntu-slim
-        description: Runner label for Docker-free OSV-Scanner, Trivy, Syft/Grype, Semgrep, and Opengrep scans
+        description: Runner label for Docker-free OSV-Scanner, Trivy, Syft/Grype, Semgrep, Opengrep, and Checkov scans
     secrets:
       BC_API_KEY:
         required: false
@@ -282,26 +282,21 @@ jobs:
     with:
       package-path: ${{ inputs.package-path }}
       report-artifact-name: ${{ inputs.owasp-dep-scan-report-artifact-name }}
-  source-checkov:
+  checkov-scan:
+    if: inputs.use-checkov
     permissions:
       contents: read
-    if: inputs.use-checkov
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Run Checkov
-        uses: bridgecrewio/checkov-action@172e92467db810283fc976574dcdd08a704bc432  # v12.3151.0
-        with:
-          directory: ${{ inputs.package-path }}
-          framework: ${{ inputs.checkov-framework }}
-          skip_framework: ${{ inputs.checkov-skip-framework }}
-          check: ${{ inputs.checkov-check }}
-          skip_check: ${{ inputs.checkov-skip-check }}
-          config_file: ${{ inputs.checkov-config-file }}
-          output_format: ${{ inputs.checkov-output-format }}
-          output_file_path: ${{ inputs.checkov-output-file-path }}
-          soft_fail: ${{ inputs.checkov-soft-fail }}
-          api-key: ${{ secrets.BC_API_KEY }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
+    uses: $/.github/workflows/checkov-scan.yml
+    with:
+      directory: ${{ inputs.package-path }}
+      framework: ${{ inputs.checkov-framework }}
+      skip-framework: ${{ inputs.checkov-skip-framework }}
+      check: ${{ inputs.checkov-check }}
+      skip-check: ${{ inputs.checkov-skip-check }}
+      config-file: ${{ inputs.checkov-config-file }}
+      output-format: ${{ inputs.checkov-output-format }}
+      output-file-path: ${{ inputs.checkov-output-file-path }}
+      soft-fail: ${{ inputs.checkov-soft-fail }}
+      runs-on: ${{ inputs.runs-on }}
+    secrets:
+      BC_API_KEY: ${{ secrets.BC_API_KEY }}

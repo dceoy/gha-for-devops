@@ -72,7 +72,7 @@ on:
         required: false
         type: string
         description: Runner to use
-        default: ubuntu-latest
+        default: ubuntu-slim
     secrets:
       BC_API_KEY:
         required: false
@@ -117,17 +117,21 @@ jobs:
         run: >  # zizmor: ignore[adhoc-packages] runs cfn-lint through uvx
           git ls-files -z -- '*.cfn.yml' '*.cfn.yaml'
           | xargs -0 -r -t uvx --from cfn-lint cfn-lint
-      - name: Run Checkov
-        if: inputs.use-checkov
-        uses: bridgecrewio/checkov-action@172e92467db810283fc976574dcdd08a704bc432  # v12.3151.0
-        with:
-          directory: ${{ inputs.search-path }}
-          framework: ${{ inputs.checkov-framework }}
-          skip_framework: ${{ inputs.checkov-skip-framework }}
-          check: ${{ inputs.checkov-check }}
-          skip_check: ${{ inputs.checkov-skip-check }}
-          config_file: ${{ inputs.checkov-config-file }}
-          output_format: ${{ inputs.checkov-output-format }}
-          output_file_path: ${{ inputs.checkov-output-file-path }}
-          soft_fail: ${{ inputs.checkov-soft-fail }}
-          api-key: ${{ secrets.BC_API_KEY }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
+  checkov-scan:
+    if: inputs.use-checkov
+    permissions:
+      contents: read
+    uses: $/.github/workflows/checkov-scan.yml
+    with:
+      directory: ${{ inputs.search-path }}
+      framework: ${{ inputs.checkov-framework }}
+      skip-framework: ${{ inputs.checkov-skip-framework }}
+      check: ${{ inputs.checkov-check }}
+      skip-check: ${{ inputs.checkov-skip-check }}
+      config-file: ${{ inputs.checkov-config-file }}
+      output-format: ${{ inputs.checkov-output-format }}
+      output-file-path: ${{ inputs.checkov-output-file-path }}
+      soft-fail: ${{ inputs.checkov-soft-fail }}
+      runs-on: ${{ inputs.runs-on }}
+    secrets:
+      BC_API_KEY: ${{ secrets.BC_API_KEY }}
