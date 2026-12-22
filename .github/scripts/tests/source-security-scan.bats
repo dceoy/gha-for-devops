@@ -225,7 +225,7 @@ JS
   evaluate_verify() {
     local event_name="$1" ref="$2" ref_type="$3" default_branch="$4"
     if env EVENT_NAME="${event_name}" REF="${ref}" REF_TYPE="${ref_type}" \
-         DEFAULT_BRANCH="${default_branch}" bash -euo pipefail -c "${verify_run}" >/dev/null 2>&1; then
+      DEFAULT_BRANCH="${default_branch}" bash -euo pipefail -c "${verify_run}" > /dev/null 2>&1; then
       echo true
     else
       echo false
