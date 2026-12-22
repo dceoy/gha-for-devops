@@ -291,72 +291,21 @@ jobs:
     with:
       package-path: ${{ inputs.package-path }}
       report-artifact-name: ${{ inputs.owasp-dep-scan-report-artifact-name }}
-  source-checkov:
+  checkov-scan:
+    if: inputs.use-checkov
     permissions:
       contents: read
-    if: inputs.use-checkov
-    runs-on: ${{ inputs.runs-on }}
-    env:
-      UV_EXCLUDE_NEWER: 1 day
-      MISE_USE_VERSIONS_HOST_TRACK: 'false'
-      # renovate: datasource=pypi depName=checkov versioning=pep440
-      CHECKOV_VERSION: 3.4.15
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Setup uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
-      - name: Write pinned Checkov mise config
-        run: |
-          [[ "${CHECKOV_VERSION}" =~ ^[0-9]+(\.[0-9]+)*([._+-][A-Za-z0-9]+)*$ ]] || { echo "::error::Invalid CHECKOV_VERSION: ${CHECKOV_VERSION}"; exit 1; }
-          config_dir="${RUNNER_TEMP}/checkov-mise"
-          mkdir -p "${config_dir}"
-          cat > "${config_dir}/mise.toml" <<EOF
-          [tools]
-          "pypi:checkov" = "${CHECKOV_VERSION}"
-          EOF
-      - name: Set up Checkov with mise
-        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
-        env:
-          MISE_CEILING_PATHS: ${{ runner.temp }}
-          MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}
-        with:
-          working_directory: ${{ runner.temp }}/checkov-mise
-          add_shims_to_path: false
-          cache: true
-          cache_key_prefix: checkov-v1
-      - name: Run Checkov
-        env:
-          CHECKOV_DIRECTORY: ${{ inputs.package-path }}
-          CHECKOV_FRAMEWORK: ${{ inputs.checkov-framework }}
-          CHECKOV_SKIP_FRAMEWORK: ${{ inputs.checkov-skip-framework }}
-          CHECKOV_CHECK: ${{ inputs.checkov-check }}
-          CHECKOV_SKIP_CHECK: ${{ inputs.checkov-skip-check }}
-          CHECKOV_CONFIG_FILE: ${{ inputs.checkov-config-file }}
-          CHECKOV_OUTPUT_FORMAT: ${{ inputs.checkov-output-format }}
-          CHECKOV_OUTPUT_FILE_PATH: ${{ inputs.checkov-output-file-path }}
-          CHECKOV_SOFT_FAIL: ${{ inputs.checkov-soft-fail }}
-          BC_API_KEY: ${{ secrets.BC_API_KEY }}
-        run: |
-          [[ -n "${BC_API_KEY}" ]] || unset BC_API_KEY
-          args=(--directory "${CHECKOV_DIRECTORY}")
-          [[ -n "${CHECKOV_FRAMEWORK}" ]] && args+=(--framework "${CHECKOV_FRAMEWORK}")
-          [[ -n "${CHECKOV_SKIP_FRAMEWORK}" ]] && args+=(--skip-framework "${CHECKOV_SKIP_FRAMEWORK}")
-          [[ -n "${CHECKOV_CHECK}" ]] && args+=(--check "${CHECKOV_CHECK}")
-          [[ -n "${CHECKOV_SKIP_CHECK}" ]] && args+=(--skip-check "${CHECKOV_SKIP_CHECK}")
-          [[ -n "${CHECKOV_CONFIG_FILE}" ]] && args+=(--config-file "${CHECKOV_CONFIG_FILE}")
-          if [[ -n "${CHECKOV_OUTPUT_FORMAT}" ]]; then
-            IFS=',' read -r -a output_formats <<< "${CHECKOV_OUTPUT_FORMAT}"
-            for fmt in "${output_formats[@]}"; do
-              fmt="${fmt#"${fmt%%[![:space:]]*}"}"
-              fmt="${fmt%"${fmt##*[![:space:]]}"}"
-              [[ -n "${fmt}" ]] && args+=(-o "${fmt}")
-            done
-          fi
-          [[ -n "${CHECKOV_OUTPUT_FILE_PATH}" ]] && args+=(--output-file-path "${CHECKOV_OUTPUT_FILE_PATH}")
-          if [[ "${CHECKOV_SOFT_FAIL}" == 'true' ]]; then
-            args+=(--soft-fail)
-          fi
-          checkov "${args[@]}"
+    uses: $/.github/workflows/checkov-scan.yml
+    with:
+      directory: ${{ inputs.package-path }}
+      framework: ${{ inputs.checkov-framework }}
+      skip-framework: ${{ inputs.checkov-skip-framework }}
+      check: ${{ inputs.checkov-check }}
+      skip-check: ${{ inputs.checkov-skip-check }}
+      config-file: ${{ inputs.checkov-config-file }}
+      output-format: ${{ inputs.checkov-output-format }}
+      output-file-path: ${{ inputs.checkov-output-file-path }}
+      soft-fail: ${{ inputs.checkov-soft-fail }}
+      runs-on: ${{ inputs.runs-on }}
+    secrets:
+      BC_API_KEY: ${{ secrets.BC_API_KEY }}

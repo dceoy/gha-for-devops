@@ -68,7 +68,7 @@ step_output() {
   local src="${REPO_ROOT}/.github/workflows/source-security-scan.yml"
   run ! grep -Eqi 'trufflehog|scorecard|zaproxy|zap-|cosign' "${src}"
   [ "$(yq -r '.permissions | length' "${src}")" = 0 ]
-  for job in osv-scanner-scan semgrep-scan trivy-scan syft-grype-scan owasp-dep-scan source-checkov; do
+  for job in osv-scanner-scan semgrep-scan trivy-scan syft-grype-scan owasp-dep-scan checkov-scan; do
     [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].permissions.contents' "${src}")" = read ]
   done
 }

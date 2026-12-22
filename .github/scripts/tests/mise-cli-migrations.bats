@@ -7,6 +7,7 @@ setup() {
   DOCKER_LINT="${REPO_ROOT}/.github/workflows/docker-lint-and-scan.yml"
   SOURCE_SCAN="${REPO_ROOT}/.github/workflows/source-security-scan.yml"
   CFN_LINT="${REPO_ROOT}/.github/workflows/aws-cloudformation-lint.yml"
+  CHECKOV_SCAN="${REPO_ROOT}/.github/workflows/checkov-scan.yml"
   SCORECARD="${REPO_ROOT}/.github/workflows/scorecard-assessment.yml"
 
   export RUNNER_TEMP="${BATS_TEST_TMPDIR}/runner"
@@ -57,14 +58,20 @@ SH
   [[ " ${args[*]} " == *" --failure-threshold error -- app/Dockerfile "* ]]
 }
 
-@test "Checkov runs via pinned mise on ubuntu-slim and maps all CLI flags" {
-  [ "$(yq -r '.jobs."source-checkov"."runs-on"' "${SOURCE_SCAN}")" = "\${{ inputs.runs-on }}" ]
+@test "Checkov runs via reusable checkov-scan.yml on ubuntu-slim and maps all CLI flags" {
+  [ "$(yq -r '.on.workflow_call.inputs."runs-on".default' "${CHECKOV_SCAN}")" = ubuntu-slim ]
+  [ "$(yq -r '.jobs."checkov-scan".env.MISE_USE_VERSIONS_HOST_TRACK' "${CHECKOV_SCAN}")" = false ]
+  yq -r '.jobs."checkov-scan".env.CHECKOV_VERSION' "${CHECKOV_SCAN}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+  yq -r '.jobs."checkov-scan".steps[] | select(.name == "Set up Checkov with mise") | .uses' "${CHECKOV_SCAN}" \
+    | grep -Eq '^jdx/mise-action@[a-f0-9]{40}$'
+  [ "$(yq -r '.jobs."checkov-scan".uses' "${SOURCE_SCAN}")" = '$/.github/workflows/checkov-scan.yml' ]
+  [ "$(yq -r '.jobs."checkov-scan".uses' "${CFN_LINT}")" = '$/.github/workflows/checkov-scan.yml' ]
   [ "$(yq -r '.on.workflow_call.inputs."runs-on".default' "${CFN_LINT}")" = ubuntu-slim ]
-  for wf in "${SOURCE_SCAN}" "${CFN_LINT}"; do
+  for wf in "${CHECKOV_SCAN}" "${SOURCE_SCAN}" "${CFN_LINT}"; do
     run ! grep -Fq 'bridgecrewio/checkov-action' "${wf}"
   done
 
-  yq -r '.jobs."source-checkov".steps[] | select(.name == "Run Checkov") | .run' "${SOURCE_SCAN}" > "${BATS_TEST_TMPDIR}/checkov.sh"
+  yq -r '.jobs."checkov-scan".steps[] | select(.name == "Run Checkov") | .run' "${CHECKOV_SCAN}" > "${BATS_TEST_TMPDIR}/checkov.sh"
   run env \
     CHECKOV_DIRECTORY=infra \
     CHECKOV_FRAMEWORK=terraform,dockerfile \

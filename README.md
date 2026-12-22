@@ -32,6 +32,7 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | [aws-codebuild-run.yml](.github/workflows/aws-codebuild-run.yml)                                                 | AWS CodeBuild project execution                                   |
 | [aws-parameter-store-update.yml](.github/workflows/aws-parameter-store-update.yml)                               | AWS Parameter Store value updates                                 |
 | [bats-test.yml](.github/workflows/bats-test.yml)                                                                 | Bats tests                                                        |
+| [checkov-scan.yml](.github/workflows/checkov-scan.yml)                                                           | Checkov scan                                                      |
 | [claude-code-bot.yml](.github/workflows/claude-code-bot.yml)                                                     | Claude Code mention bot                                           |
 | [container-security.yml](.github/workflows/container-security.yml)                                               | Container security scan and signature verification                |
 | [dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml)                                         | Dependabot auto-merge                                             |
@@ -113,7 +114,7 @@ PR checks need `contents: read`. Audits skip PR events; set `codeql-languages` a
 
 Container verification needs digest-pinned `image-refs-json` and either `certificate-identity` or `certificate-identity-regexp`. For scans without signature verification, set `verify-signatures: false`. Images signed by `docker-build-and-push.yml` match the `certificate-identity-regexp` `^https://github\.com/dceoy/gha-for-devops/\.github/workflows/docker-build-and-push\.yml@(refs/.+|[0-9a-f]{40})$`. Use ZAP only for explicitly authorized non-production targets.
 
-Language lint workflows share `source-security-scan.yml`, which delegates to standalone reusable workflows (`osv-scanner-scan.yml`, `semgrep-scan.yml`, `opengrep-scan.yml`, `sonarqube-scan.yml`, `trivy-scan.yml`, `syft-grype-scan.yml`, and `owasp-dep-scan.yml`). Trivy runs once per target and converts its JSON into reports and optional dependency snapshots. Summaries omit secret values; full reports may contain sensitive matches, so upload them only when needed with `trivy-report-artifact-name`.
+Language lint workflows share `source-security-scan.yml`, which delegates to standalone reusable workflows (`osv-scanner-scan.yml`, `semgrep-scan.yml`, `opengrep-scan.yml`, `sonarqube-scan.yml`, `trivy-scan.yml`, `syft-grype-scan.yml`, `owasp-dep-scan.yml`, and `checkov-scan.yml`). Trivy runs once per target and converts its JSON into reports and optional dependency snapshots. Summaries omit secret values; full reports may contain sensitive matches, so upload them only when needed with `trivy-report-artifact-name`.
 
 `docker-lint-and-scan.yml`, `terraform-lint-and-scan.yml`, and `source-security-scan.yml` run their scans with read-only `contents` permission at both the workflow and job level. To publish dependencies, call `trivy-scan.yml` directly and grant `contents: write` to that caller job. Set `use-trivy: false` on `docker-lint-and-scan.yml` when invoking `trivy-scan.yml` separately to avoid duplicate scans.
 

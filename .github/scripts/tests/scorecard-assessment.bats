@@ -76,7 +76,7 @@ run_summary() {
   for caller in "${ci}" "${DEDICATED}"; do
     [ "$(yq -r '.jobs."github-actions-lint-and-scan".with | has("checkov-exempt-file")' "${caller}")" = false ]
   done
-  [ "$(yq -r '[.jobs."source-checkov".steps[] | select(.name == "Verify top-level permissions except approved reusable workflow")] | length' "${scanner}")" = 0 ]
+  [ "$(yq -r '[.jobs."checkov-scan".steps[] | select(.name == "Verify top-level permissions except approved reusable workflow")] | length' "${scanner}")" = 0 ]
   grep -Fq -- 'uv run --locked checkov --framework=all --output=github_failed_only --directory=.' "${qa}"
   run ! grep -Fq -- '--skip-check CKV2_GHA_1' "${qa}"
 }
