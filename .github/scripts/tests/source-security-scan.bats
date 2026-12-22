@@ -179,21 +179,35 @@ JS
 @test "OWASP dep-scan trusted-event guard accepts only branches, schedules, and dispatches" {
   # github.ref_name is 'main' for both the default branch and a tag named
   # 'main'; only the branch form must be trusted for containerized scans.
-  local cond event_name ref_name ref_type default_branch
+  # GitHub expression string comparisons are case-insensitive, so a branch
+  # named 'Main' would also pass the expression guard; the shell step before
+  # checkout must therefore require the exact, case-sensitive ref.
+  local cond verify_run
   cond="$(yq -r '.jobs."owasp-dep-scan".if' "${OWASP_WORKFLOW}")"
   [[ "${cond}" == *"github.event_name == 'push'"* ]]
   [[ "${cond}" == *"github.ref_type == 'branch'"* ]]
   [[ "${cond}" == *"github.ref_name == github.event.repository.default_branch"* ]]
 
+  verify_run="$(yq -r '.jobs."owasp-dep-scan".steps[] | select(.name == "Verify trusted ref") | .run' "${OWASP_WORKFLOW}")"
+  [[ -n "${verify_run}" ]]
+  [[ "${verify_run}" == *"refs/heads/"* ]]
+  local verify_index checkout_index
+  verify_index="$(yq -r '.jobs."owasp-dep-scan".steps | to_entries[] | select(.value.name == "Verify trusted ref") | .key' "${OWASP_WORKFLOW}")"
+  checkout_index="$(yq -r '.jobs."owasp-dep-scan".steps | to_entries[] | select(.value.name == "Checkout repository") | .key' "${OWASP_WORKFLOW}")"
+  [ "${verify_index}" -lt "${checkout_index}" ]
+
+  # GitHub compares expression strings case-insensitively; model that here by
+  # lowercasing both sides of each == comparison so the simulation stays
+  # faithful (a case-sensitive simulation would hide the 'Main' bypass).
   evaluate_guard() {
     local event_name="$1" ref_name="$2" ref_type="$3" default_branch="$4"
     local expr="${cond}"
-    # Map the GitHub expression subset onto POSIX [ ... ] tests joined by
-    # shell operators, with parentheses becoming subshell groupings.
-    expr="${expr//github.event.repository.default_branch/\"${default_branch}\"}"
-    expr="${expr//github.event_name/\"${event_name}\"}"
-    expr="${expr//github.ref_type/\"${ref_type}\"}"
-    expr="${expr//github.ref_name/\"${ref_name}\"}"
+    local lowered_ref_name="${ref_name,,}" lowered_default_branch="${default_branch,,}"
+    local lowered_event_name="${event_name,,}" lowered_ref_type="${ref_type,,}"
+    expr="${expr//github.event.repository.default_branch/\"${lowered_default_branch}\"}"
+    expr="${expr//github.event_name/\"${lowered_event_name}\"}"
+    expr="${expr//github.ref_type/\"${lowered_ref_type}\"}"
+    expr="${expr//github.ref_name/\"${lowered_ref_name}\"}"
     expr="${expr//==/=}"
     expr="${expr//&&/-a}"
     expr="${expr//||/-o}"
@@ -206,13 +220,35 @@ JS
     fi
   }
 
+  # The shell guard is case-sensitive: only an exact refs/heads/<default>
+  # push passes; every other push fails closed before checkout.
+  evaluate_verify() {
+    local event_name="$1" ref="$2" ref_type="$3" default_branch="$4"
+    if env EVENT_NAME="${event_name}" REF="${ref}" REF_TYPE="${ref_type}" \
+         DEFAULT_BRANCH="${default_branch}" bash -euo pipefail -c "${verify_run}" >/dev/null 2>&1; then
+      echo true
+    else
+      echo false
+    fi
+  }
+
+  # Expression guard passes the exact default branch and (case-insensitively)
+  # the case-variant branch; the shell guard below is what rejects the latter.
   [ "$(evaluate_guard push main branch main)" = true ]
+  [ "$(evaluate_guard push Main branch main)" = true ]
   [ "$(evaluate_guard push main tag main)" = false ]
   [ "$(evaluate_guard push v1.2.3 tag main)" = false ]
   [ "$(evaluate_guard push feature-x branch main)" = false ]
   [ "$(evaluate_guard pull_request main branch main)" = false ]
   [ "$(evaluate_guard schedule main branch main)" = true ]
   [ "$(evaluate_guard workflow_dispatch main branch main)" = true ]
+
+  [ "$(evaluate_verify push refs/heads/main branch main)" = true ]
+  [ "$(evaluate_verify push refs/heads/Main branch main)" = false ]
+  [ "$(evaluate_verify push refs/tags/main tag main)" = false ]
+  [ "$(evaluate_verify push refs/heads/feature-x branch main)" = false ]
+  [ "$(evaluate_verify schedule refs/heads/main branch main)" = true ]
+  [ "$(evaluate_verify workflow_dispatch refs/heads/feature-x branch main)" = true ]
 }
 
 @test "Package lint workflows delegate optional scans to the shared workflow" {
