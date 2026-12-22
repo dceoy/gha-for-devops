@@ -42,6 +42,14 @@ on:
         type: string
         default: null
         description: Optional artifact name prefix for Syft SBOMs and Grype JSON; empty disables report upload
+      use-owasp-dep-scan:
+        type: boolean
+        default: false
+        description: Whether to run optional OWASP dep-scan depth scan on trusted events
+      owasp-dep-scan-report-artifact-name:
+        type: string
+        default: dep-scan-report
+        description: Artifact name for raw OWASP dep-scan evidence (may contain private paths)
       trivy-scanners:
         type: string
         default: vuln,secret,misconfig
@@ -126,7 +134,7 @@ on:
       runs-on:
         type: string
         default: ubuntu-slim
-        description: Runner label for Docker-free Trivy and Semgrep scans
+        description: Runner label for Docker-free OSV-Scanner, Trivy, Syft/Grype, and Semgrep scans
     secrets:
       BC_API_KEY:
         required: false
@@ -136,166 +144,28 @@ defaults:
     shell: bash -euo pipefail {0}
     working-directory: .
 jobs:
-  source-osv-scan:
-    permissions:
-      contents: read
+  osv-scanner-scan:
     if: inputs.use-osv-scanner
-    runs-on: ${{ inputs.runs-on }}
-    env:
-      # renovate: datasource=github-releases depName=google/osv-scanner
-      OSV_SCANNER_VERSION: 2.7.0
-      # renovate: datasource=github-releases depName=jdx/mise
-      MISE_VERSION: 2026.8.5
-      MISE_USE_VERSIONS_HOST_TRACK: 'false'
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      # mise runs only in a trusted directory outside the caller's checkout.
-      - name: Set up mise
-        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
-        with:
-          version: ${{ env.MISE_VERSION }}
-          install: false
-          cache: false
-          working_directory: ${{ runner.temp }}
-      - name: Restore pinned OSV-Scanner installation
-        id: osv-tool-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.local/share/mise/installs
-          key: osv-scanner-tools-${{ runner.os }}-${{ runner.arch }}-${{ env.OSV_SCANNER_VERSION }}
-      - name: Install OSV-Scanner
-        working-directory: ${{ runner.temp }}
-        env:
-          MISE_GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          mise_dir="${RUNNER_TEMP}/osv-scanner-mise"
-          mkdir -p "${mise_dir}"
-          cd "${mise_dir}"
-          export MISE_CEILING_PATHS="${RUNNER_TEMP}"
-          printf '[tools]\n"aqua:google/osv-scanner" = "%s"\n' "${OSV_SCANNER_VERSION}" > mise.toml
-          mise trust "${mise_dir}/mise.toml"
-          mise install
-          echo "OSV_SCANNER_BIN=$(mise which osv-scanner)" >> "${GITHUB_ENV}"
-      - name: Save pinned OSV-Scanner installation
-        if: steps.osv-tool-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.local/share/mise/installs
-          key: ${{ steps.osv-tool-cache.outputs.cache-primary-key }}
-      - name: Set up Go for call analysis
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
-        with:
-          go-version: stable
-          cache: false
-      - name: Run OSV-Scanner
-        id: osv
-        env:
-          SCAN_PATH: ${{ inputs.package-path }}
-          REQUIREMENTS_TXT_PATH: ${{ inputs.requirements-txt }}
-        run: |
-          if [[ ! -d "${SCAN_PATH}" ]]; then
-            echo "::error::Scan directory not found: ${SCAN_PATH}"
-            exit 1
-          fi
-          if [[ "${SCAN_PATH}" == *$'\n'* || "${REQUIREMENTS_TXT_PATH}" == *$'\n'* ]]; then
-            echo "::error::Newlines are not allowed in scan paths."
-            exit 1
-          fi
-          args=(scan source --recursive --include-git-root)
-          if [[ -n "${REQUIREMENTS_TXT_PATH}" && ! -f "${SCAN_PATH%/}/uv.lock" ]]; then
-            requirements_file="${REQUIREMENTS_TXT_PATH}"
-            if [[ "${requirements_file}" != /* ]]; then
-              requirements_file="${SCAN_PATH%/}/${requirements_file}"
-            fi
-            if [[ ! -f "${requirements_file}" ]]; then
-              echo "::error::Requirements file not found: ${requirements_file}"
-              exit 1
-            fi
-            args+=("--lockfile=requirements.txt:${requirements_file}")
-          fi
-          args+=("${SCAN_PATH}")
-          status=0
-          "${OSV_SCANNER_BIN}" "${args[@]}" || status=$?
-          if [[ "${status}" -eq 128 ]]; then
-            echo "::notice::OSV-Scanner found no dependencies."
-            exit 0
-          fi
-          exit "${status}"
-  source-security-scan:
     permissions:
       contents: read
+    uses: $/.github/workflows/osv-scanner-scan.yml
+    with:
+      package-path: ${{ inputs.package-path }}
+      requirements-txt: ${{ inputs.requirements-txt }}
+      runs-on: ${{ inputs.runs-on }}
+  semgrep-scan:
     if: inputs.use-semgrep
-    runs-on: ${{ inputs.runs-on }}
-    env:
-      UV_EXCLUDE_NEWER: 1 day
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up uv for Semgrep
-        if: ${{ !cancelled() && inputs.use-semgrep }}
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
-        with:
-          enable-cache: auto
-      - name: Run Semgrep SAST scan
-        id: semgrep
-        if: ${{ !cancelled() && inputs.use-semgrep }}
-        continue-on-error: true
-        working-directory: ${{ inputs.semgrep-working-directory }}
-        env:
-          SEMGREP_INCLUDES: ${{ inputs.semgrep-includes }}
-          SEMGREP_TARGET: ${{ inputs.semgrep-target }}
-          SEMGREP_FILE_NAMES: ${{ inputs.semgrep-file-names }}
-          SEMGREP_RESTRICT_TO_FILES: ${{ inputs.semgrep-restrict-to-files }}
-          SEMGREP_EXCLUDE_COOLDOWN_RULES: ${{ inputs.semgrep-exclude-cooldown-rules }}
-        run: | # zizmor: ignore[adhoc-packages] runs Semgrep via uvx
-          args=(semgrep scan --config p/default --metrics off --error)
-          if [[ "${SEMGREP_EXCLUDE_COOLDOWN_RULES}" == true ]]; then
-            args+=(
-              --exclude-rule package_managers.bun.bun-missing-minimum-release-age.bun-missing-minimum-release-age
-              --exclude-rule package_managers.dependabot.dependabot-missing-cooldown.dependabot-missing-cooldown
-              --exclude-rule package_managers.npm.npm-missing-minimum-release-age.npm-missing-minimum-release-age
-              --exclude-rule package_managers.pnpm.pnpm-missing-minimum-release-age.pnpm-minimum-release-age
-              --exclude-rule package_managers.poetry.poetry-missing-solver-min-release-age.poetry-missing-solver-min-release-age
-              --exclude-rule package_managers.renovate.renovate-missing-minimum-release-age.renovate-missing-minimum-release-age
-              --exclude-rule package_managers.ruby.bundler-gemfile-missing-cooldown.bundler-gemfile-missing-cooldown
-              --exclude-rule package_managers.uv.uv-missing-dependency-cooldown.uv-missing-dependency-cooldown
-              --exclude-rule package_managers.yarn.yarn-missing-minimal-age-gate.yarn-missing-minimal-age-gate
-            )
-          fi
-          while IFS= read -r pattern; do
-            if [[ -n "${pattern}" ]]; then
-              args+=(--include "${pattern}")
-            fi
-          done <<< "${SEMGREP_INCLUDES}"
-          if [[ "${SEMGREP_RESTRICT_TO_FILES}" == true ]]; then
-            files=()
-            while IFS= read -r f; do
-              [[ -n "${f}" ]] && files+=("${f}")
-            done <<< "${SEMGREP_FILE_NAMES}"
-            if (( ${#files[@]} == 0 )); then
-              echo "::error::semgrep-file-names input produced no entries"
-              exit 1
-            fi
-            targets=()
-            while IFS= read -r -d '' f; do
-              targets+=("${f}")
-            done < <(git ls-files -z -- "${files[@]}")
-            if (( ${#targets[@]} == 0 )); then
-              echo "No tracked files matched semgrep-file-names; skipping Semgrep."
-              exit 0
-            fi
-            uvx "${args[@]}" -- "${targets[@]}"
-          else
-            uvx "${args[@]}" -- "${SEMGREP_TARGET}"
-          fi
-      - name: Enforce security scan results
-        if: ${{ !cancelled() && steps.semgrep.outcome == 'failure' }}
-        run: exit 1
+    permissions:
+      contents: read
+    uses: $/.github/workflows/semgrep-scan.yml
+    with:
+      working-directory: ${{ inputs.semgrep-working-directory }}
+      target: ${{ inputs.semgrep-target }}
+      includes: ${{ inputs.semgrep-includes }}
+      file-names: ${{ inputs.semgrep-file-names }}
+      restrict-to-files: ${{ inputs.semgrep-restrict-to-files }}
+      exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
+      runs-on: ${{ inputs.runs-on }}
   trivy-scan:
     if: inputs.use-trivy
     permissions:
@@ -327,6 +197,14 @@ jobs:
       grype-only-fixed: ${{ inputs.grype-only-fixed }}
       sbom-artifact-name: ${{ inputs.sbom-artifact-name }}
       runs-on: ${{ inputs.runs-on }}
+  owasp-dep-scan:
+    if: inputs.use-owasp-dep-scan
+    permissions:
+      contents: read
+    uses: $/.github/workflows/owasp-dep-scan.yml
+    with:
+      package-path: ${{ inputs.package-path }}
+      report-artifact-name: ${{ inputs.owasp-dep-scan-report-artifact-name }}
   source-checkov:
     permissions:
       contents: read

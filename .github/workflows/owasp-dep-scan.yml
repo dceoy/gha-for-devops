@@ -20,7 +20,7 @@ defaults:
     shell: bash -euo pipefail {0}
     working-directory: .
 jobs:
-  dep-scan:
+  owasp-dep-scan:
     if: >-
       github.event_name == 'workflow_dispatch'
       || github.event_name == 'schedule'

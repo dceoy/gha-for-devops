@@ -41,7 +41,7 @@ use_conversion_config() {
   [ "$(yq -r '.jobs."trivy-submit".permissions.contents' "$TRIVY")" = null ]
   [ "$(yq -r '.jobs."trivy-scan".permissions.contents' "$TRIVY")" = read ]
   [ "$(yq -r '.permissions | length' "$SOURCE")" = 0 ]
-  for job in source-osv-scan source-security-scan source-checkov; do
+  for job in osv-scanner-scan semgrep-scan trivy-scan syft-grype-scan owasp-dep-scan source-checkov; do
     [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].permissions.contents' "$SOURCE")" = read ]
   done
   [ "$(yq -r '.jobs."trivy-scan".permissions.contents' "$SOURCE")" = read ]
