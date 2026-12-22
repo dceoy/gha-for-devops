@@ -32,7 +32,7 @@ on:
         required: false
 permissions: {}
 jobs:
-  security-audit-source:
+  source-security-scan:
     permissions:
       contents: read
     if: github.event_name != 'pull_request' && github.event_name != 'pull_request_target'
@@ -44,14 +44,14 @@ jobs:
       use-trivy: true
       use-semgrep: true
       semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
-  security-audit-history:
+  git-secret-scan:
     permissions:
       contents: read
     if: inputs.use-git-history && github.event_name != 'pull_request' && github.event_name != 'pull_request_target'
     uses: $/.github/workflows/git-secret-scan.yml
     with:
       scan-mode: full
-  security-audit-codeql:
+  github-codeql-analysis:
     if: inputs.use-codeql && github.event_name != 'pull_request' && github.event_name != 'pull_request_target'
     permissions:
       contents: read
@@ -60,14 +60,14 @@ jobs:
     uses: $/.github/workflows/github-codeql-analysis.yml
     with:
       language: ${{ inputs.codeql-languages }}
-  security-audit-joern:
+  joern-scan:
     permissions:
       contents: read
     if: inputs.use-joern && github.event_name != 'pull_request' && github.event_name != 'pull_request_target'
     uses: $/.github/workflows/joern-scan.yml
     with:
       scan-path: ${{ inputs.package-path }}
-  security-audit-scorecard:
+  scorecard-assessment:
     if: inputs.use-scorecard && github.event_name != 'pull_request' && github.event_name != 'pull_request_target'
     permissions:
       contents: read

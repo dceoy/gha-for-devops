@@ -165,7 +165,7 @@ defaults:
     working-directory: .
 permissions: {}
 jobs:
-  docker-security-scan:
+  source-security-scan:
     permissions:
       contents: read
     uses: $/.github/workflows/source-security-scan.yml

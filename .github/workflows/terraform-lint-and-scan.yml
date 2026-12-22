@@ -156,7 +156,7 @@ env:
   CHECKPOINT_DISABLE: '1'
 permissions: {}
 jobs:
-  terraform-security-scan:
+  source-security-scan:
     permissions:
       contents: read
     if: inputs.use-semgrep || inputs.use-trivy || inputs.use-checkov

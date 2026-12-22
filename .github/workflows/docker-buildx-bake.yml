@@ -198,7 +198,7 @@ defaults:
     shell: bash -euo pipefail {0}
     working-directory: .
 jobs:
-  docker-bake-prebuild-lint:
+  docker-lint-and-scan:
     permissions:
       contents: read
     if: >
@@ -227,7 +227,7 @@ jobs:
     if: >
       (! (failure() || cancelled()))
     needs:
-      - docker-bake-prebuild-lint
+      - docker-lint-and-scan
     permissions:
       contents: read
       packages: write
@@ -351,7 +351,7 @@ jobs:
           path: ${{ env.IMAGE_TAR }}
           retention-days: ${{ inputs.image-artifact-retention-days }}
           overwrite: ${{ inputs.image-artifact-overwrite }}
-  docker-bake-postbuild-scan:
+  trivy-scan:
     if: >-
       inputs.scan-after-build
       || (
@@ -385,7 +385,7 @@ jobs:
       runs-on: ${{ inputs.runs-on }}
     secrets:
       DOCKER_TOKEN: ${{ secrets.DOCKER_TOKEN }}
-  docker-bake-postbuild-syft-grype:
+  syft-grype-scan:
     if: inputs.use-syft-grype && inputs.scan-after-build
     needs: docker-buildx-bake
     permissions:

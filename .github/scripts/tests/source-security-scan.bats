@@ -113,9 +113,9 @@ JS
 @test "Source scanner uses mise for OSV and delegates Trivy to the read-only core" {
   [ "$(yq -r '.on.workflow_call.inputs."runs-on".default' "$WORKFLOW")" = ubuntu-slim ]
   [ "$(yq -r '.jobs."source-osv-scan".runs-on' "$WORKFLOW")" = "\${{ inputs.runs-on }}" ]
-  [ "$(yq -r '.jobs."source-trivy-scan".uses' "$WORKFLOW")" = '$/.github/workflows/trivy-scan.yml' ]
-  [ "$(yq -r '.jobs."source-trivy-scan".with."scan-type"' "$WORKFLOW")" = filesystem ]
-  [ "$(yq -r '.jobs."source-trivy-scan".with."report-format"' "$WORKFLOW")" = sarif ]
+  [ "$(yq -r '.jobs."trivy-scan".uses' "$WORKFLOW")" = '$/.github/workflows/trivy-scan.yml' ]
+  [ "$(yq -r '.jobs."trivy-scan".with."scan-type"' "$WORKFLOW")" = filesystem ]
+  [ "$(yq -r '.jobs."trivy-scan".with."report-format"' "$WORKFLOW")" = sarif ]
   [ "$(yq -r '.on.workflow_call.inputs."use-osv-scanner".default' "$WORKFLOW")" = true ]
   [ "$(yq -r '.on.workflow_call.inputs."use-trivy".default' "$WORKFLOW")" = true ]
   [ "$(yq -r '.on.workflow_call.inputs."trivy-exit-code".default' "$WORKFLOW")" = 1 ]

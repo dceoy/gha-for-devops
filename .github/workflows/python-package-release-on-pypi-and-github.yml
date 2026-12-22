@@ -106,7 +106,7 @@ on:
     outputs:
       release-tag:
         description: Prepared draft tag (empty if no release required)
-        value: ${{ jobs.prepare-draft-release.outputs.release-tag }}
+        value: ${{ jobs.github-release.outputs.release-tag }}
       project-name:
         description: Project name of the distribution
         value: ${{ jobs.python-release-build.outputs.project-name }}
@@ -513,7 +513,7 @@ jobs:
             fi
           fi
           echo 'current=true' >> "${GITHUB_OUTPUT}"
-  prepare-draft-release:
+  github-release:
     needs:
       - prepare-plan
       - python-release-build
@@ -531,7 +531,7 @@ jobs:
   prepare-attach-assets:
     needs:
       - python-release-build
-      - prepare-draft-release
+      - github-release
     runs-on: ${{ inputs.runs-on }}
     permissions:
       contents: write
@@ -544,7 +544,7 @@ jobs:
           path: dist/
       - name: Check distribution names and version
         env:
-          RELEASE_TAG: ${{ needs.prepare-draft-release.outputs.release-tag }}
+          RELEASE_TAG: ${{ needs.github-release.outputs.release-tag }}
           PROJECT_NAME: ${{ needs.python-release-build.outputs.project-name }}
         run: |
           python3 - <<'PY'
@@ -570,13 +570,13 @@ jobs:
       - name: Attach distributions and signatures
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.prepare-draft-release.outputs.release-tag }}
+          RELEASE_TAG: ${{ needs.github-release.outputs.release-tag }}
         run: |
           gh release upload "${RELEASE_TAG}" dist/* --repo "${GITHUB_REPOSITORY}" --clobber
   release-finalize:
     needs:
       - validate
-      - prepare-draft-release
+      - github-release
       - prepare-attach-assets
       - python-release-build
     if: >-
@@ -584,7 +584,7 @@ jobs:
       && needs.validate.result == 'success'
       && (inputs.mode == 'finalize'
           || (inputs.mode == 'github-only'
-              && needs.prepare-draft-release.result == 'success'
+              && needs.github-release.result == 'success'
               && needs.prepare-attach-assets.result == 'success'
               && needs.python-release-build.result == 'success'))
     runs-on: ${{ inputs.runs-on }}
@@ -594,7 +594,7 @@ jobs:
       - name: Verify source, tag, and draft assets before publication
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.mode == 'github-only' && needs.prepare-draft-release.outputs.release-tag || inputs.release-tag }}
+          RELEASE_TAG: ${{ inputs.mode == 'github-only' && needs.github-release.outputs.release-tag || inputs.release-tag }}
           RELEASE_BRANCH: ${{ inputs.release-branch }}
           SOURCE_SHA: ${{ github.sha }}
           PROJECT_NAME: ${{ inputs.mode == 'github-only' && needs.python-release-build.outputs.project-name || inputs.project-name }}

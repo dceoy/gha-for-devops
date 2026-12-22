@@ -78,7 +78,7 @@ on:
     outputs:
       page-url:
         description: URL of the deployed GitHub Pages site
-        value: ${{ jobs.hugo-deploy.outputs.page-url }}
+        value: ${{ jobs.github-pages-deploy.outputs.page-url }}
 permissions: {}
 concurrency:
   group: hugo-pages
@@ -138,7 +138,7 @@ jobs:
         with:
           name: github-pages
           path: ${{ inputs.site-path }}/${{ inputs.destination-dir }}
-  hugo-deploy:
+  github-pages-deploy:
     needs:
       - hugo-build
     permissions:

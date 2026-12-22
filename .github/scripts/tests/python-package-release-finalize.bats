@@ -118,12 +118,12 @@ MOCK
   local finalize_if
   finalize_if="$(yq -r '.jobs."release-finalize".if' "${workflow}")"
   [[ "${finalize_if}" == *"inputs.mode == 'github-only'"* ]]
-  [[ "${finalize_if}" == *"needs.prepare-draft-release.result == 'success'"* ]]
+  [[ "${finalize_if}" == *"needs.github-release.result == 'success'"* ]]
   [[ "${finalize_if}" == *"needs.prepare-attach-assets.result == 'success'"* ]]
   [[ "${finalize_if}" == *"needs.python-release-build.result == 'success'"* ]]
   [[ "${finalize_if}" == *"!cancelled()"* ]]
-  [ "$(yq -r '.jobs."release-finalize".needs | contains(["validate", "prepare-draft-release", "prepare-attach-assets", "python-release-build"])' "${workflow}")" = true ]
-  [[ "$(yq -r '.jobs."release-finalize".steps[0].env.RELEASE_TAG' "${workflow}")" == *"needs.prepare-draft-release.outputs.release-tag"* ]]
+  [ "$(yq -r '.jobs."release-finalize".needs | contains(["validate", "github-release", "prepare-attach-assets", "python-release-build"])' "${workflow}")" = true ]
+  [[ "$(yq -r '.jobs."release-finalize".steps[0].env.RELEASE_TAG' "${workflow}")" == *"needs.github-release.outputs.release-tag"* ]]
   [[ "$(yq -r '.jobs."release-finalize".steps[0].env.PROJECT_NAME' "${workflow}")" == *"needs.python-release-build.outputs.project-name"* ]]
   [[ "$(yq -r '.jobs."python-release-pypi".if' "${workflow}")" == *"inputs.mode == 'tag-release'"* ]]
   [[ "$(yq -r '.jobs."python-release-testpypi".if' "${workflow}")" == *"inputs.mode == 'tag-release'"* ]]

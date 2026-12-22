@@ -27,7 +27,7 @@ on:
         default: ""
 permissions: {}
 jobs:
-  security-pr-source:
+  source-security-scan:
     permissions:
       contents: read
     if: inputs.use-osv-scanner || inputs.use-trivy || inputs.use-semgrep
@@ -40,7 +40,7 @@ jobs:
       use-semgrep: ${{ inputs.use-semgrep }}
       semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
       trivy-report-artifact-name: ${{ inputs.trivy-report-artifact-name }}
-  security-pr-history:
+  git-secret-scan:
     permissions:
       contents: read
     if: inputs.use-git-history && (github.event_name == 'pull_request' || github.event_name == 'push')
