@@ -68,16 +68,6 @@ on:
         type: boolean
         description: Whether to scan dependencies using OSV-Scanner
         default: true
-      use-trivy:
-        required: false
-        type: boolean
-        description: Whether to scan dependencies, secrets, and misconfiguration using Trivy
-        default: true
-      trivy-report-artifact-name:
-        required: false
-        type: string
-        description: Optional artifact name for the Trivy SARIF report
-        default: ""
       semgrep-exclude-cooldown-rules:
         type: boolean
         default: false
@@ -95,7 +85,7 @@ on:
       security-runs-on:
         required: false
         type: string
-        description: Runner for Docker-free source security scans (Trivy and Semgrep)
+        description: Runner for Docker-free source security scans (OSV-Scanner and Semgrep)
         default: ubuntu-slim
 permissions: {}
 defaults:
@@ -106,15 +96,14 @@ jobs:
   python-security-scan:
     permissions:
       contents: read
-    if: inputs.use-osv-scanner || inputs.use-trivy || inputs.use-semgrep
+    if: inputs.use-osv-scanner || inputs.use-semgrep
     uses: $/.github/workflows/source-security-scan.yml
     with:
       runs-on: ${{ inputs.security-runs-on }}
       package-path: ${{ inputs.package-path }}
       requirements-txt: ${{ inputs.requirements-txt }}
       use-osv-scanner: ${{ inputs.use-osv-scanner }}
-      use-trivy: ${{ inputs.use-trivy }}
-      trivy-report-artifact-name: ${{ inputs.trivy-report-artifact-name }}
+      use-trivy: false
       use-semgrep: ${{ inputs.use-semgrep }}
       semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
       semgrep-working-directory: ${{ inputs.package-path }}
