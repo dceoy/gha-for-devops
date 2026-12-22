@@ -20,11 +20,11 @@ defaults:
     shell: bash -euo pipefail {0}
     working-directory: .
 jobs:
-  dep-scan:
+  owasp-dep-scan:
     if: >-
       github.event_name == 'workflow_dispatch'
       || github.event_name == 'schedule'
-      || (github.event_name == 'push' && github.ref_name == github.event.repository.default_branch)
+      || (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -33,6 +33,23 @@ jobs:
       # v6 CLI; digest-only to prevent automatic upgrades to incompatible v7.
       DEPSCAN_IMAGE: ghcr.io/owasp-dep-scan/depscan@sha256:085282708983374b216a9d75851898014fe5f6f244a706165b33405bcc3cd7e8
     steps:
+      - name: Verify trusted ref
+        env:
+          REF: ${{ github.ref }}
+          REF_TYPE: ${{ github.ref_type }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          # GitHub expression string comparisons are case-insensitive, so an
+          # explicit shell check is required to reject case-variant refs such
+          # as a branch named "Main" when the default branch is "main".
+          if [[ "${EVENT_NAME}" == "push" ]]; then
+            if [[ "${REF_TYPE}" != "branch" ]] ||
+               [[ "${REF}" != "refs/heads/${DEFAULT_BRANCH}" ]]; then
+              echo "::error::push must target the exact default branch ref."
+              exit 1
+            fi
+          fi
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

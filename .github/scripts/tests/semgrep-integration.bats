@@ -5,6 +5,7 @@ bats_require_minimum_version 1.5.0
 setup() {
   REPO_ROOT="$(git -C "${BATS_TEST_DIRNAME}" rev-parse --show-toplevel)"
   SCAN_WORKFLOW="${REPO_ROOT}/.github/workflows/source-security-scan.yml"
+  SEMGREP_WORKFLOW="${REPO_ROOT}/.github/workflows/semgrep-scan.yml"
   WORKFLOWS=(
     python-package-lint-and-scan.yml
     typescript-package-lint-and-scan.yml
@@ -37,7 +38,7 @@ run_semgrep_step() {
   local directory="$1"
   shift
   local script="${BATS_TEST_TMPDIR}/semgrep-step.sh"
-  yq -r '.jobs."source-security-scan".steps[] | select(.name == "Run Semgrep SAST scan") | .run' "${SCAN_WORKFLOW}" > "${script}"
+  yq -r '.jobs."semgrep-scan".steps[] | select(.name == "Run Semgrep SAST scan") | .run' "${SEMGREP_WORKFLOW}" > "${script}"
   # shellcheck disable=SC2016
   run env "SEMGREP_INCLUDES=*.sh" "SEMGREP_TARGET=." "SEMGREP_FILE_NAMES=" \
     "SEMGREP_RESTRICT_TO_FILES=false" "SEMGREP_EXCLUDE_COOLDOWN_RULES=false" "$@" \
@@ -117,7 +118,9 @@ run_semgrep_step() {
 @test "All Semgrep reusable workflows forward the cooldown exclusion input" {
   # shellcheck disable=SC2016
   local forwarded='${{ inputs.semgrep-exclude-cooldown-rules }}'
+  [ "$(yq -r '.on.workflow_call.inputs."exclude-cooldown-rules".default' "${SEMGREP_WORKFLOW}")" = false ]
   [ "$(yq -r '.on.workflow_call.inputs."semgrep-exclude-cooldown-rules".default' "${SCAN_WORKFLOW}")" = false ]
+  [ "$(yq -r '.jobs."semgrep-scan".with."exclude-cooldown-rules"' "${SCAN_WORKFLOW}")" = "${forwarded}" ]
   for workflow in "${WORKFLOWS[@]}" security-pr.yml security-audit.yml; do
     local path="${REPO_ROOT}/.github/workflows/${workflow}"
     [ "$(yq -r '.on.workflow_call.inputs."semgrep-exclude-cooldown-rules".default' "${path}")" = false ]
@@ -164,8 +167,8 @@ run_semgrep_step() {
 @test "Shared Semgrep uses uvx with one-day cooldown and setup-uv caching" {
   run ! grep -q semgrep "${REPO_ROOT}/mise.toml"
   # shellcheck disable=SC2016
-  grep -Fq 'uvx "${args[@]}"' "${SCAN_WORKFLOW}"
-  [ "$(yq -r '.jobs."source-security-scan".env.UV_EXCLUDE_NEWER' "${SCAN_WORKFLOW}")" = "1 day" ]
-  [ "$(yq -r '.jobs."source-security-scan".steps[] | select(.name == "Set up uv for Semgrep") | .with."enable-cache"' "${SCAN_WORKFLOW}")" = auto ]
-  run ! grep -Fq SEMGREP_VERSION "${SCAN_WORKFLOW}"
+  grep -Fq 'uvx "${args[@]}"' "${SEMGREP_WORKFLOW}"
+  [ "$(yq -r '.jobs."semgrep-scan".env.UV_EXCLUDE_NEWER' "${SEMGREP_WORKFLOW}")" = "1 day" ]
+  [ "$(yq -r '.jobs."semgrep-scan".steps[] | select(.name == "Set up uv for Semgrep") | .with."enable-cache"' "${SEMGREP_WORKFLOW}")" = auto ]
+  run ! grep -Fq SEMGREP_VERSION "${SEMGREP_WORKFLOW}"
 }

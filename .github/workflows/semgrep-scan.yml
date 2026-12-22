@@ -1,0 +1,108 @@
+---
+name: Semgrep scan
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        type: string
+        default: .
+        description: Directory in which to execute Semgrep
+      target:
+        type: string
+        default: .
+        description: Semgrep target relative to the working directory
+      includes:
+        type: string
+        default: null
+        description: Newline-separated Semgrep include patterns
+      file-names:
+        type: string
+        default: null
+        description: Newline-separated tracked file patterns (for Shell scans)
+      restrict-to-files:
+        type: boolean
+        default: false
+        description: Restrict Semgrep targets to git-tracked files matching file-names
+      exclude-cooldown-rules:
+        type: boolean
+        default: false
+        description: Exclude Semgrep p/default dependency cooldown and minimum release age rules
+      runs-on:
+        type: string
+        default: ubuntu-slim
+        description: Runner label for Semgrep scan
+permissions: {}
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+    working-directory: .
+jobs:
+  semgrep-scan:
+    permissions:
+      contents: read
+    runs-on: ${{ inputs.runs-on }}
+    env:
+      UV_EXCLUDE_NEWER: 1 day
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up uv for Semgrep
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: auto
+      - name: Run Semgrep SAST scan
+        id: semgrep
+        continue-on-error: true
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          SEMGREP_INCLUDES: ${{ inputs.includes }}
+          SEMGREP_TARGET: ${{ inputs.target }}
+          SEMGREP_FILE_NAMES: ${{ inputs.file-names }}
+          SEMGREP_RESTRICT_TO_FILES: ${{ inputs.restrict-to-files }}
+          SEMGREP_EXCLUDE_COOLDOWN_RULES: ${{ inputs.exclude-cooldown-rules }}
+        run: | # zizmor: ignore[adhoc-packages] runs Semgrep via uvx
+          args=(semgrep scan --config p/default --metrics off --error)
+          if [[ "${SEMGREP_EXCLUDE_COOLDOWN_RULES}" == true ]]; then
+            args+=(
+              --exclude-rule package_managers.bun.bun-missing-minimum-release-age.bun-missing-minimum-release-age
+              --exclude-rule package_managers.dependabot.dependabot-missing-cooldown.dependabot-missing-cooldown
+              --exclude-rule package_managers.npm.npm-missing-minimum-release-age.npm-missing-minimum-release-age
+              --exclude-rule package_managers.pnpm.pnpm-missing-minimum-release-age.pnpm-minimum-release-age
+              --exclude-rule package_managers.poetry.poetry-missing-solver-min-release-age.poetry-missing-solver-min-release-age
+              --exclude-rule package_managers.renovate.renovate-missing-minimum-release-age.renovate-missing-minimum-release-age
+              --exclude-rule package_managers.ruby.bundler-gemfile-missing-cooldown.bundler-gemfile-missing-cooldown
+              --exclude-rule package_managers.uv.uv-missing-dependency-cooldown.uv-missing-dependency-cooldown
+              --exclude-rule package_managers.yarn.yarn-missing-minimal-age-gate.yarn-missing-minimal-age-gate
+            )
+          fi
+          while IFS= read -r pattern; do
+            if [[ -n "${pattern}" ]]; then
+              args+=(--include "${pattern}")
+            fi
+          done <<< "${SEMGREP_INCLUDES}"
+          if [[ "${SEMGREP_RESTRICT_TO_FILES}" == true ]]; then
+            files=()
+            while IFS= read -r f; do
+              [[ -n "${f}" ]] && files+=("${f}")
+            done <<< "${SEMGREP_FILE_NAMES}"
+            if (( ${#files[@]} == 0 )); then
+              echo "::error::file-names (semgrep-file-names) input produced no entries"
+              exit 1
+            fi
+            targets=()
+            while IFS= read -r -d '' f; do
+              targets+=("${f}")
+            done < <(git ls-files -z -- "${files[@]}")
+            if (( ${#targets[@]} == 0 )); then
+              echo "No tracked files matched file-names (semgrep-file-names); skipping Semgrep."
+              exit 0
+            fi
+            uvx "${args[@]}" -- "${targets[@]}"
+          else
+            uvx "${args[@]}" -- "${SEMGREP_TARGET}"
+          fi
+      - name: Enforce security scan results
+        if: ${{ !cancelled() && steps.semgrep.outcome == 'failure' }}
+        run: exit 1

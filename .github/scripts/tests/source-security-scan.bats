@@ -5,10 +5,13 @@ bats_require_minimum_version 1.5.0
 setup() {
   REPO_ROOT="$(git -C "${BATS_TEST_DIRNAME}" rev-parse --show-toplevel)"
   WORKFLOW="${REPO_ROOT}/.github/workflows/source-security-scan.yml"
-  OSV_VERSION="$(yq -r '.jobs."source-osv-scan".env.OSV_SCANNER_VERSION' "${WORKFLOW}")"
-  MISE_VERSION="$(yq -r '.jobs."source-osv-scan".env.MISE_VERSION' "${WORKFLOW}")"
+  OSV_WORKFLOW="${REPO_ROOT}/.github/workflows/osv-scanner-scan.yml"
+  SEMGREP_WORKFLOW="${REPO_ROOT}/.github/workflows/semgrep-scan.yml"
+  OWASP_WORKFLOW="${REPO_ROOT}/.github/workflows/owasp-dep-scan.yml"
+  OSV_VERSION="$(yq -r '.jobs."osv-scanner-scan".env.OSV_SCANNER_VERSION' "${OSV_WORKFLOW}")"
+  MISE_VERSION="$(yq -r '.jobs."osv-scanner-scan".env.MISE_VERSION' "${OSV_WORKFLOW}")"
   OSV_SCRIPT="${BATS_TEST_TMPDIR}/osv.sh"
-  yq -r '.jobs."source-osv-scan".steps[] | select(.id == "osv") | .run' "${WORKFLOW}" > "${OSV_SCRIPT}"
+  yq -r '.jobs."osv-scanner-scan".steps[] | select(.id == "osv") | .run' "${OSV_WORKFLOW}" > "${OSV_SCRIPT}"
 }
 
 prepare_osv_stub() {
@@ -50,16 +53,16 @@ run_osv_scan() {
 
 @test "OSV-Scanner is installed by mise outside the checkout and run directly" {
   prepare_mise_stub
-  local step='.jobs."source-osv-scan".steps[] | select(.name == "Install OSV-Scanner")'
+  local step='.jobs."osv-scanner-scan".steps[] | select(.name == "Install OSV-Scanner")'
   [[ "${OSV_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
   [[ "${MISE_VERSION}" =~ ^[0-9]{4}\.[0-9]+\.[0-9]+$ ]]
-  [[ "$(yq -r '.jobs."source-osv-scan".steps[] | select(.name == "Set up mise") | .uses' "${WORKFLOW}")" =~ ^jdx/mise-action@[a-f0-9]{40}$ ]]
-  [ "$(yq -r '.jobs."source-osv-scan".steps[] | select(.name == "Set up mise") | .with.install' "${WORKFLOW}")" = false ]
-  [ "$(yq -r '.jobs."source-osv-scan".steps[] | select(.name == "Set up mise") | .with.version' "${WORKFLOW}")" = "\${{ env.MISE_VERSION }}" ]
-  [ "$(yq -r '.jobs."source-osv-scan".steps[] | select(.name == "Set up mise") | .with.cache' "${WORKFLOW}")" = false ]
-  [ "$(yq -r '.jobs."source-osv-scan".steps[] | select(.name == "Set up mise") | .with.working_directory' "${WORKFLOW}")" = "\${{ runner.temp }}" ]
-  [ "$(yq -r "${step} | .\"working-directory\"" "${WORKFLOW}")" = "\${{ runner.temp }}" ]
-  yq -r "${step} | .run" "${WORKFLOW}" > "${BATS_TEST_TMPDIR}/install.sh"
+  [[ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Set up mise") | .uses' "${OSV_WORKFLOW}")" =~ ^jdx/mise-action@[a-f0-9]{40}$ ]]
+  [ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Set up mise") | .with.install' "${OSV_WORKFLOW}")" = false ]
+  [ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Set up mise") | .with.version' "${OSV_WORKFLOW}")" = "\${{ env.MISE_VERSION }}" ]
+  [ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Set up mise") | .with.cache' "${OSV_WORKFLOW}")" = false ]
+  [ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Set up mise") | .with.working_directory' "${OSV_WORKFLOW}")" = "\${{ runner.temp }}" ]
+  [ "$(yq -r "${step} | .\"working-directory\"" "${OSV_WORKFLOW}")" = "\${{ runner.temp }}" ]
+  yq -r "${step} | .run" "${OSV_WORKFLOW}" > "${BATS_TEST_TMPDIR}/install.sh"
   mkdir -p "${BATS_TEST_TMPDIR}/runner-temp"
   : > "${BATS_TEST_TMPDIR}/github-env"
   run env "PATH=${BATS_TEST_TMPDIR}/stub-bin:${PATH}" "OSV_SCANNER_VERSION=${OSV_VERSION}" \
@@ -73,17 +76,17 @@ run_osv_scan() {
   grep -Fq '|install' "${MISE_LOG}"
   grep -Fxq "\"aqua:google/osv-scanner\" = \"${OSV_VERSION}\"" "${MISE_LOG}.toml"
   grep -Fxq "OSV_SCANNER_BIN=${BATS_TEST_TMPDIR}/runner-temp/osv-scanner-mise/installs/osv-scanner" "${BATS_TEST_TMPDIR}/github-env"
-  run ! grep -Fq 'mise exec' "${WORKFLOW}"
-  run ! grep -Fq 'checksum=' "${WORKFLOW}"
+  run ! grep -Fq 'mise exec' "${OSV_WORKFLOW}"
+  run ! grep -Fq 'checksum=' "${OSV_WORKFLOW}"
 }
 
 @test "OSV binary cache is saved before security scanning" {
-  [[ "$(yq -r '.jobs."source-osv-scan".steps[] | select(.name == "Restore pinned OSV-Scanner installation") | .with.path' "${WORKFLOW}")" == */mise/installs ]]
-  [ "$(yq -r '.jobs."source-osv-scan".steps[] | select(.name == "Restore pinned OSV-Scanner installation") | .with.key' "${WORKFLOW}")" = "osv-scanner-tools-\${{ runner.os }}-\${{ runner.arch }}-\${{ env.OSV_SCANNER_VERSION }}" ]
-  [ "$(yq -r '.jobs."source-osv-scan".steps[] | select(.name == "Save pinned OSV-Scanner installation") | .with.key' "${WORKFLOW}")" = "\${{ steps.osv-tool-cache.outputs.cache-primary-key }}" ]
-  [ "$(yq -r '.jobs."source-osv-scan".steps[] | select(.name == "Save pinned OSV-Scanner installation") | .if' "${WORKFLOW}")" = "steps.osv-tool-cache.outputs.cache-hit != 'true'" ]
+  [[ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Restore pinned OSV-Scanner installation") | .with.path' "${OSV_WORKFLOW}")" == */mise/installs ]]
+  [ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Restore pinned OSV-Scanner installation") | .with.key' "${OSV_WORKFLOW}")" = "osv-scanner-tools-\${{ runner.os }}-\${{ runner.arch }}-\${{ env.OSV_SCANNER_VERSION }}" ]
+  [ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Save pinned OSV-Scanner installation") | .with.key' "${OSV_WORKFLOW}")" = "\${{ steps.osv-tool-cache.outputs.cache-primary-key }}" ]
+  [ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Save pinned OSV-Scanner installation") | .if' "${OSV_WORKFLOW}")" = "steps.osv-tool-cache.outputs.cache-hit != 'true'" ]
   local steps
-  steps="$(yq -o=json '.jobs."source-osv-scan".steps' "${WORKFLOW}")"
+  steps="$(yq -o=json '.jobs."osv-scanner-scan".steps' "${OSV_WORKFLOW}")"
   [ "$(jq -r '[.[] | select(.name == "Restore pinned OSV-Scanner installation") | .uses][0]' <<< "${steps}")" = 'actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9' ]
   [ "$(jq -r '[.[] | select(.name == "Save pinned OSV-Scanner installation") | .uses][0]' <<< "${steps}")" = 'actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9' ]
   local save_index scan_index
@@ -98,7 +101,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const root = process.argv[2];
 const cfg = JSON.parse(readFileSync(`${root}/.github/renovate.json`, 'utf8'));
-const workflow = readFileSync(`${root}/.github/workflows/source-security-scan.yml`, 'utf8');
+const workflow = readFileSync(`${root}/.github/workflows/osv-scanner-scan.yml`, 'utf8');
 const manager = cfg.customManagers.find(m => m.description === 'Update tool versions declared in GitHub Actions workflow env blocks');
 assert.ok(manager);
 const matches = [...workflow.matchAll(new RegExp(manager.matchStrings[0], 'g'))];
@@ -110,27 +113,136 @@ for (const [name, envVar] of [['google/osv-scanner', 'OSV_SCANNER_VERSION'], ['j
 JS
 }
 
-@test "Source scanner uses mise for OSV and delegates Trivy to the read-only core" {
+@test "Source scanner delegates OSV-Scanner, Semgrep, Trivy, Syft/Grype, and OWASP dep-scan to reusable workflows" {
   [ "$(yq -r '.on.workflow_call.inputs."runs-on".default' "$WORKFLOW")" = ubuntu-slim ]
-  [ "$(yq -r '.jobs."source-osv-scan".runs-on' "$WORKFLOW")" = "\${{ inputs.runs-on }}" ]
+  [ "$(yq -r '.jobs."osv-scanner-scan".uses' "$WORKFLOW")" = '$/.github/workflows/osv-scanner-scan.yml' ]
+  [ "$(yq -r '.jobs."osv-scanner-scan".if' "$WORKFLOW")" = inputs.use-osv-scanner ]
+  [ "$(yq -r '.jobs."osv-scanner-scan".with."runs-on"' "$WORKFLOW")" = "\${{ inputs.runs-on }}" ]
+  [ "$(yq -r '.jobs."semgrep-scan".uses' "$WORKFLOW")" = '$/.github/workflows/semgrep-scan.yml' ]
+  [ "$(yq -r '.jobs."semgrep-scan".if' "$WORKFLOW")" = inputs.use-semgrep ]
+  [ "$(yq -r '.jobs."semgrep-scan".with."runs-on"' "$WORKFLOW")" = "\${{ inputs.runs-on }}" ]
   [ "$(yq -r '.jobs."trivy-scan".uses' "$WORKFLOW")" = '$/.github/workflows/trivy-scan.yml' ]
   [ "$(yq -r '.jobs."trivy-scan".with."scan-type"' "$WORKFLOW")" = filesystem ]
   [ "$(yq -r '.jobs."trivy-scan".with."report-format"' "$WORKFLOW")" = sarif ]
+  [ "$(yq -r '.jobs."owasp-dep-scan".uses' "$WORKFLOW")" = '$/.github/workflows/owasp-dep-scan.yml' ]
+  [ "$(yq -r '.jobs."owasp-dep-scan".if' "$WORKFLOW")" = inputs.use-owasp-dep-scan ]
+  [ "$(yq -r '.jobs."owasp-dep-scan".with."package-path"' "$WORKFLOW")" = "\${{ inputs.package-path }}" ]
+  [ "$(yq -r '.jobs."owasp-dep-scan".with."report-artifact-name"' "$WORKFLOW")" = "\${{ inputs.owasp-dep-scan-report-artifact-name }}" ]
   [ "$(yq -r '.on.workflow_call.inputs."use-osv-scanner".default' "$WORKFLOW")" = true ]
   [ "$(yq -r '.on.workflow_call.inputs."use-trivy".default' "$WORKFLOW")" = true ]
   [ "$(yq -r '.on.workflow_call.inputs."trivy-exit-code".default' "$WORKFLOW")" = 1 ]
   [ "$(yq -r '.on.workflow_call.inputs."use-semgrep".default' "$WORKFLOW")" = false ]
-  grep -Fq "\"\${OSV_SCANNER_BIN}\" \"\${args[@]}\"" "$WORKFLOW"
-  [[ "$(yq -r '.jobs."source-osv-scan".steps[] | select(.name == "Set up Go for call analysis") | .uses' "$WORKFLOW")" =~ ^actions/setup-go@[a-f0-9]{40}$ ]]
-  [ "$(yq -r '.jobs."source-osv-scan".steps[] | select(.name == "Set up Go for call analysis") | .with."go-version"' "$WORKFLOW")" = stable ]
-  [ "$(yq -r '.jobs."source-osv-scan".steps[] | select(.name == "Set up Go for call analysis") | .with.cache' "$WORKFLOW")" = false ]
+  [ "$(yq -r '.on.workflow_call.inputs."use-owasp-dep-scan".default' "$WORKFLOW")" = false ]
+  run ! test -e "${REPO_ROOT}/.github/workflows/dep-scan.yml"
+  [ -f "${OWASP_WORKFLOW}" ]
+  local osv_input osv_expr semgrep_input semgrep_expr
+  for osv_input in package-path requirements-txt runs-on; do
+    osv_expr="$(yq -r ".jobs.\"osv-scanner-scan\".with.\"${osv_input}\"" "$WORKFLOW")"
+    case "${osv_input}" in
+      runs-on) [ "${osv_expr}" = "\${{ inputs.runs-on }}" ] ;;
+      *) [ "${osv_expr}" = "\${{ inputs.${osv_input} }}" ] ;;
+    esac
+  done
+  for semgrep_input in exclude-cooldown-rules target includes file-names restrict-to-files runs-on; do
+    case "${semgrep_input}" in
+      runs-on) semgrep_expr="\${{ inputs.runs-on }}" ;;
+      *) semgrep_expr="\${{ inputs.semgrep-${semgrep_input} }}" ;;
+    esac
+    [ "$(yq -r ".jobs.\"semgrep-scan\".with.\"${semgrep_input}\"" "$WORKFLOW")" = "${semgrep_expr}" ]
+  done
+  [ "$(yq -r '.jobs."semgrep-scan".with."working-directory"' "$WORKFLOW")" = "\${{ inputs.semgrep-working-directory }}" ]
+  grep -Fq 'file-names (semgrep-file-names) input produced no entries' "${SEMGREP_WORKFLOW}"
+  grep -Fq 'No tracked files matched file-names (semgrep-file-names); skipping Semgrep.' "${SEMGREP_WORKFLOW}"
+  [ "$(yq -r '.jobs."owasp-dep-scan".permissions.contents' "${OWASP_WORKFLOW}")" = read ]
+  [ "$(yq -r '.on.workflow_call.inputs."runs-on".default' "${OSV_WORKFLOW}")" = ubuntu-slim ]
+  [ "$(yq -r '.jobs."osv-scanner-scan".runs-on' "${OSV_WORKFLOW}")" = "\${{ inputs.runs-on }}" ]
+  [ "$(yq -r '.jobs."osv-scanner-scan".permissions.contents' "${OSV_WORKFLOW}")" = read ]
+  grep -Fq "\"\${OSV_SCANNER_BIN}\" \"\${args[@]}\"" "${OSV_WORKFLOW}"
+  [[ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Set up Go for call analysis") | .uses' "${OSV_WORKFLOW}")" =~ ^actions/setup-go@[a-f0-9]{40}$ ]]
+  [ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Set up Go for call analysis") | .with."go-version"' "${OSV_WORKFLOW}")" = stable ]
+  [ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Set up Go for call analysis") | .with.cache' "${OSV_WORKFLOW}")" = false ]
   local setup_index scan_index
-  setup_index="$(yq -r '.jobs."source-osv-scan".steps | to_entries[] | select(.value.name == "Set up Go for call analysis") | .key' "$WORKFLOW")"
-  scan_index="$(yq -r '.jobs."source-osv-scan".steps | to_entries[] | select(.value.id == "osv") | .key' "$WORKFLOW")"
+  setup_index="$(yq -r '.jobs."osv-scanner-scan".steps | to_entries[] | select(.value.name == "Set up Go for call analysis") | .key' "${OSV_WORKFLOW}")"
+  scan_index="$(yq -r '.jobs."osv-scanner-scan".steps | to_entries[] | select(.value.id == "osv") | .key' "${OSV_WORKFLOW}")"
   [ "${setup_index}" -lt "${scan_index}" ]
-  run ! grep -Fq 'OSV_IMAGE:' "$WORKFLOW"
+  run ! grep -Fq 'OSV_IMAGE:' "${OSV_WORKFLOW}"
   run ! grep -Fq 'aquasecurity/trivy-action@' "$WORKFLOW"
-  grep -Fq 'steps.semgrep.outcome' "$WORKFLOW"
+  grep -Fq 'steps.semgrep.outcome' "${SEMGREP_WORKFLOW}"
+}
+
+@test "OWASP dep-scan trusted-event guard accepts only branches, schedules, and dispatches" {
+  # github.ref_name is 'main' for both the default branch and a tag named
+  # 'main'; only the branch form must be trusted for containerized scans.
+  # GitHub expression string comparisons are case-insensitive, so a branch
+  # named 'Main' would also pass the expression guard; the shell step before
+  # checkout must therefore require the exact, case-sensitive ref.
+  local cond verify_run
+  cond="$(yq -r '.jobs."owasp-dep-scan".if' "${OWASP_WORKFLOW}")"
+  [[ "${cond}" == *"github.event_name == 'push'"* ]]
+  [[ "${cond}" == *"github.ref_type == 'branch'"* ]]
+  [[ "${cond}" == *"github.ref_name == github.event.repository.default_branch"* ]]
+
+  verify_run="$(yq -r '.jobs."owasp-dep-scan".steps[] | select(.name == "Verify trusted ref") | .run' "${OWASP_WORKFLOW}")"
+  [[ -n "${verify_run}" ]]
+  [[ "${verify_run}" == *"refs/heads/"* ]]
+  local verify_index checkout_index
+  verify_index="$(yq -r '.jobs."owasp-dep-scan".steps | to_entries[] | select(.value.name == "Verify trusted ref") | .key' "${OWASP_WORKFLOW}")"
+  checkout_index="$(yq -r '.jobs."owasp-dep-scan".steps | to_entries[] | select(.value.name == "Checkout repository") | .key' "${OWASP_WORKFLOW}")"
+  [ "${verify_index}" -lt "${checkout_index}" ]
+
+  # GitHub compares expression strings case-insensitively; model that here by
+  # lowercasing both sides of each == comparison so the simulation stays
+  # faithful (a case-sensitive simulation would hide the 'Main' bypass).
+  evaluate_guard() {
+    local event_name="$1" ref_name="$2" ref_type="$3" default_branch="$4"
+    local expr="${cond}"
+    local lowered_ref_name="${ref_name,,}" lowered_default_branch="${default_branch,,}"
+    local lowered_event_name="${event_name,,}" lowered_ref_type="${ref_type,,}"
+    expr="${expr//github.event.repository.default_branch/\"${lowered_default_branch}\"}"
+    expr="${expr//github.event_name/\"${lowered_event_name}\"}"
+    expr="${expr//github.ref_type/\"${lowered_ref_type}\"}"
+    expr="${expr//github.ref_name/\"${lowered_ref_name}\"}"
+    expr="${expr//==/=}"
+    expr="${expr//&&/-a}"
+    expr="${expr//||/-o}"
+    expr="${expr//(/\\( }"
+    expr="${expr//)/ \\)}"
+    if eval "[ ${expr} ]"; then
+      echo true
+    else
+      echo false
+    fi
+  }
+
+  # The shell guard is case-sensitive: only an exact refs/heads/<default>
+  # push passes; every other push fails closed before checkout.
+  evaluate_verify() {
+    local event_name="$1" ref="$2" ref_type="$3" default_branch="$4"
+    if env EVENT_NAME="${event_name}" REF="${ref}" REF_TYPE="${ref_type}" \
+      DEFAULT_BRANCH="${default_branch}" bash -euo pipefail -c "${verify_run}" > /dev/null 2>&1; then
+      echo true
+    else
+      echo false
+    fi
+  }
+
+  # Expression guard passes the exact default branch and (case-insensitively)
+  # the case-variant branch; the shell guard below is what rejects the latter.
+  [ "$(evaluate_guard push main branch main)" = true ]
+  [ "$(evaluate_guard push Main branch main)" = true ]
+  [ "$(evaluate_guard push main tag main)" = false ]
+  [ "$(evaluate_guard push v1.2.3 tag main)" = false ]
+  [ "$(evaluate_guard push feature-x branch main)" = false ]
+  [ "$(evaluate_guard pull_request main branch main)" = false ]
+  [ "$(evaluate_guard schedule main branch main)" = true ]
+  [ "$(evaluate_guard workflow_dispatch main branch main)" = true ]
+
+  [ "$(evaluate_verify push refs/heads/main branch main)" = true ]
+  [ "$(evaluate_verify push refs/heads/Main branch main)" = false ]
+  [ "$(evaluate_verify push refs/tags/main tag main)" = false ]
+  [ "$(evaluate_verify push refs/heads/feature-x branch main)" = false ]
+  [ "$(evaluate_verify schedule refs/heads/main branch main)" = true ]
+  [ "$(evaluate_verify workflow_dispatch refs/heads/feature-x branch main)" = true ]
 }
 
 @test "Package lint workflows delegate optional scans to the shared workflow" {
