@@ -9,7 +9,6 @@ setup() {
   SEMGREP_WORKFLOW="${REPO_ROOT}/.github/workflows/semgrep-scan.yml"
   OWASP_WORKFLOW="${REPO_ROOT}/.github/workflows/owasp-dep-scan.yml"
   OSV_VERSION="$(yq -r '.jobs."osv-scanner-scan".env.OSV_SCANNER_VERSION' "${OSV_WORKFLOW}")"
-  MISE_VERSION="$(yq -r '.jobs."osv-scanner-scan".env.MISE_VERSION' "${OSV_WORKFLOW}")"
   OSV_SCRIPT="${BATS_TEST_TMPDIR}/osv.sh"
   yq -r '.jobs."osv-scanner-scan".steps[] | select(.id == "osv") | .run' "${OSV_WORKFLOW}" > "${OSV_SCRIPT}"
 }
@@ -39,11 +38,13 @@ run_osv_scan() {
 @test "OSV-Scanner is installed by mise outside the checkout and run directly" {
   local step='.jobs."osv-scanner-scan".steps[] | select(.name == "Set up mise")'
   [[ "${OSV_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-  [[ "${MISE_VERSION}" =~ ^[0-9]{4}\.[0-9]+\.[0-9]+$ ]]
+  # The mise version is unpinned: mise-action's default is used as-is.
+  [ "$(yq -r '.jobs."osv-scanner-scan".env.MISE_VERSION' "${OSV_WORKFLOW}")" = null ]
   [[ "$(yq -r "${step} | .uses" "${OSV_WORKFLOW}")" =~ ^jdx/mise-action@[a-f0-9]{40}$ ]]
   [ "$(yq -r "${step} | .env.MISE_CEILING_PATHS" "${OSV_WORKFLOW}")" = "\${{ runner.temp }}" ]
   [ "$(yq -r "${step} | .env.MISE_TRUSTED_CONFIG_PATHS" "${OSV_WORKFLOW}")" = "\${{ runner.temp }}" ]
-  [ "$(yq -r "${step} | .with.version" "${OSV_WORKFLOW}")" = "\${{ env.MISE_VERSION }}" ]
+  [ "$(yq -r "${step} | .with.version" "${OSV_WORKFLOW}")" = null ]
+  [ "$(yq -r "${step} | .with.auto_update" "${OSV_WORKFLOW}")" = null ]
   [ "$(yq -r "${step} | .with.working_directory" "${OSV_WORKFLOW}")" = "\${{ runner.temp }}/osv-scanner-mise" ]
   [ "$(yq -r "${step} | .with.add_shims_to_path" "${OSV_WORKFLOW}")" = false ]
   # `env` must stay enabled so the action exports tool bin dirs to GITHUB_PATH.
@@ -76,7 +77,7 @@ run_osv_scan() {
   ((mise_index < scan_index))
 }
 
-@test "Renovate extracts the pinned OSV-Scanner and mise versions" {
+@test "Renovate extracts the pinned OSV-Scanner version and no mise version is pinned" {
   node --input-type=module - "${REPO_ROOT}" << 'JS'
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -86,11 +87,13 @@ const workflow = readFileSync(`${root}/.github/workflows/osv-scanner-scan.yml`, 
 const manager = cfg.customManagers.find(m => m.description === 'Update tool versions declared in GitHub Actions workflow env blocks');
 assert.ok(manager);
 const matches = [...workflow.matchAll(new RegExp(manager.matchStrings[0], 'g'))];
-for (const [name, envVar] of [['google/osv-scanner', 'OSV_SCANNER_VERSION'], ['jdx/mise', 'MISE_VERSION']]) {
-  const version = workflow.match(new RegExp(`^\\s*${envVar}:\\s*(\\S+)`, 'm'))?.[1];
-  assert.match(version ?? '', /^\d+(?:\.\d+){2}$/);
-  assert.ok(matches.some(m => m.groups.depName === name && m.groups.currentValue === version), name);
-}
+const version = workflow.match(/^\s*OSV_SCANNER_VERSION:\s*(\S+)/m)?.[1];
+assert.match(version ?? '', /^\d+(?:\.\d+){2}$/);
+assert.ok(matches.some(m => m.groups.depName === 'google/osv-scanner' && m.groups.currentValue === version), 'google/osv-scanner');
+// The mise version is unpinned: Renovate must not track a MISE_VERSION any
+// more, so no `jdx/mise` dependency is extracted from this workflow.
+assert.equal(workflow.match(/^\s*MISE_VERSION:\s*(\S+)/m), null);
+assert.ok(!matches.some(m => m.groups.depName === 'jdx/mise'), 'jdx/mise');
 JS
 }
 

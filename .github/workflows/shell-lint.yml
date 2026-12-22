@@ -86,8 +86,6 @@ jobs:
     env:
       UV_EXCLUDE_NEWER: 1 day
       MISE_USE_VERSIONS_HOST_TRACK: 'false'
-      # renovate: datasource=github-releases depName=jdx/mise
-      MISE_VERSION: 2026.8.5
       # renovate: datasource=github-releases depName=koalaman/shellcheck
       SHELLCHECK_VERSION: v0.11.0
       # renovate: datasource=github-releases depName=mvdan/sh
@@ -122,7 +120,6 @@ jobs:
           MISE_CEILING_PATHS: ${{ runner.temp }}
           MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}
         with:
-          version: ${{ env.MISE_VERSION }}
           working_directory: ${{ runner.temp }}/shell-lint-mise
           add_shims_to_path: false
           cache: ${{ inputs.enable-cache }}

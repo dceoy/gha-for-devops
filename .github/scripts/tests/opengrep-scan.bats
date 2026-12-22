@@ -6,7 +6,6 @@ setup() {
   REPO_ROOT="$(git -C "${BATS_TEST_DIRNAME}" rev-parse --show-toplevel)"
   WORKFLOW="${REPO_ROOT}/.github/workflows/opengrep-scan.yml"
   OPENGREP_VERSION="$(yq -r '.jobs."opengrep-scan".env.OPENGREP_VERSION' "${WORKFLOW}")"
-  MISE_VERSION="$(yq -r '.jobs."opengrep-scan".env.MISE_VERSION' "${WORKFLOW}")"
   export CALL_LOG="${BATS_TEST_TMPDIR}/calls"
   mkdir -p "${BATS_TEST_TMPDIR}/bin"
 }
@@ -31,11 +30,13 @@ SH
 @test "Opengrep is installed by mise outside the checkout with explicit Linux platform assets" {
   local step='.jobs."opengrep-scan".steps[] | select(.name == "Set up Opengrep with mise")'
   [[ "${OPENGREP_VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-  [[ "${MISE_VERSION}" =~ ^[0-9]{4}\.[0-9]+\.[0-9]+$ ]]
+  # The mise version is unpinned: mise-action's default is used as-is.
+  [ "$(yq -r '.jobs."opengrep-scan".env.MISE_VERSION' "${WORKFLOW}")" = null ]
   [[ "$(yq -r "${step} | .uses" "${WORKFLOW}")" =~ ^jdx/mise-action@[a-f0-9]{40}$ ]]
   [ "$(yq -r "${step} | .env.MISE_CEILING_PATHS" "${WORKFLOW}")" = "\${{ runner.temp }}" ]
   [ "$(yq -r "${step} | .env.MISE_TRUSTED_CONFIG_PATHS" "${WORKFLOW}")" = "\${{ runner.temp }}" ]
-  [ "$(yq -r "${step} | .with.version" "${WORKFLOW}")" = "\${{ env.MISE_VERSION }}" ]
+  [ "$(yq -r "${step} | .with.version" "${WORKFLOW}")" = null ]
+  [ "$(yq -r "${step} | .with.auto_update" "${WORKFLOW}")" = null ]
   [ "$(yq -r "${step} | .with.working_directory" "${WORKFLOW}")" = "\${{ runner.temp }}/opengrep-mise" ]
   [ "$(yq -r "${step} | .with.add_shims_to_path" "${WORKFLOW}")" = false ]
   [ "$(yq -r "${step} | .with.cache" "${WORKFLOW}")" = true ]

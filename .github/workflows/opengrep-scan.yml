@@ -39,8 +39,6 @@ jobs:
     runs-on: ${{ inputs.runs-on }}
     env:
       MISE_USE_VERSIONS_HOST_TRACK: 'false'
-      # renovate: datasource=github-releases depName=jdx/mise
-      MISE_VERSION: 2026.12.12
       # renovate: datasource=github-releases depName=opengrep/opengrep
       OPENGREP_VERSION: v2.2.0
     steps:
@@ -66,7 +64,6 @@ jobs:
           MISE_CEILING_PATHS: ${{ runner.temp }}
           MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}
         with:
-          version: ${{ env.MISE_VERSION }}
           working_directory: ${{ runner.temp }}/opengrep-mise
           add_shims_to_path: false
           cache: true

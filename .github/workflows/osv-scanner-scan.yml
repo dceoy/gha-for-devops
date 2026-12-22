@@ -28,8 +28,6 @@ jobs:
     env:
       # renovate: datasource=github-releases depName=google/osv-scanner
       OSV_SCANNER_VERSION: 2.7.0
-      # renovate: datasource=github-releases depName=jdx/mise
-      MISE_VERSION: 2026.8.5
       MISE_USE_VERSIONS_HOST_TRACK: 'false'
     steps:
       - name: Checkout repository
@@ -53,7 +51,6 @@ jobs:
           MISE_CEILING_PATHS: ${{ runner.temp }}
           MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}
         with:
-          version: ${{ env.MISE_VERSION }}
           working_directory: ${{ runner.temp }}/osv-scanner-mise
           add_shims_to_path: false
           cache: true

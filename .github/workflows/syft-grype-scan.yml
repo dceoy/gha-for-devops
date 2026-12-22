@@ -87,8 +87,6 @@ jobs:
         include: ${{ fromJSON(needs.syft-grype-prepare.outputs.targets) }}
     env:
       MISE_USE_VERSIONS_HOST_TRACK: 'false'
-      # renovate: datasource=github-releases depName=jdx/mise
-      MISE_VERSION: 2026.8.5
       # renovate: datasource=github-releases depName=anchore/syft
       SYFT_VERSION: 1.54.1
       # renovate: datasource=github-releases depName=anchore/grype
@@ -136,7 +134,6 @@ jobs:
           MISE_CEILING_PATHS: ${{ runner.temp }}
           MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}
         with:
-          version: ${{ env.MISE_VERSION }}
           working_directory: ${{ runner.temp }}/syft-grype-mise
           add_shims_to_path: false
           cache: true
