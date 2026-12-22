@@ -108,7 +108,7 @@ defaults:
     shell: bash -euo pipefail {0}
     working-directory: .
 jobs:
-  typescript-security-scan:
+  source-security-scan:
     permissions:
       contents: read
     if: inputs.use-osv-scanner || inputs.use-trivy || inputs.use-semgrep
