@@ -33,7 +33,6 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | [aws-parameter-store-update.yml](.github/workflows/aws-parameter-store-update.yml)                               | AWS Parameter Store value updates                                 |
 | [bats-test.yml](.github/workflows/bats-test.yml)                                                                 | Bats tests                                                        |
 | [claude-code-bot.yml](.github/workflows/claude-code-bot.yml)                                                     | Claude Code mention bot                                           |
-| [claude-code-review.yml](.github/workflows/claude-code-review.yml)                                               | Pull request review using Claude Code                             |
 | [container-security.yml](.github/workflows/container-security.yml)                                               | Container security scan and signature verification                |
 | [dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml)                                         | Dependabot auto-merge                                             |
 | [docker-build-and-push.yml](.github/workflows/docker-build-and-push.yml)                                         | Docker image build and push                                       |
