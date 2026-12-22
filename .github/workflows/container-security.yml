@@ -49,7 +49,7 @@ on:
       owasp-dep-scan-report-artifact-name:
         type: string
         default: dep-scan-report
-        description: Artifact name for raw OWASP dep-scan evidence (may contain private paths)
+        description: Artifact name for raw OWASP dep-scan evidence (may contain private paths; image scans append -<index>)
       trivy-scanners:
         required: false
         type: string

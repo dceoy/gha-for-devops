@@ -33,7 +33,7 @@ on:
       report-artifact-name:
         type: string
         default: dep-scan-report
-        description: Artifact name for raw OWASP dep-scan evidence (may contain private paths)
+        description: Artifact name for raw OWASP dep-scan evidence (may contain private paths; image scans append -<index>)
       runs-on:
         type: string
         default: ubuntu-latest
@@ -77,6 +77,7 @@ jobs:
           esac
           echo "targets=${targets}" >> "${GITHUB_OUTPUT}"
   owasp-dep-scan:
+    name: ${{ inputs.scan-type == 'image' && format('owasp-dep-scan ({0})', matrix.id) || 'owasp-dep-scan' }}
     if: >-
       github.event_name == 'workflow_dispatch'
       || github.event_name == 'schedule'
@@ -192,7 +193,7 @@ jobs:
                 echo "::error::Invalid container image reference: ${PACKAGE_PATH}"
                 exit 1
               fi
-              if [[ -z "${IMAGE_ARTIFACT_NAME}" ]]; then
+              if [[ -z "${IMAGE_ARTIFACT_NAME}" ]] || ! docker image inspect "${PACKAGE_PATH}" >/dev/null 2>&1; then
                 docker pull "${PACKAGE_PATH}"
               fi
               docker save -o "${RUNNER_TEMP}/image.tar" "${PACKAGE_PATH}"

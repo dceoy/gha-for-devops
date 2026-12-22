@@ -379,8 +379,7 @@ JS
   [ "${args[2]}" = "${ref}" ]
 
   run_osv_scan "${ref}" "" SCAN_TYPE=image OSV_EXIT_CODE=128
-  [ "${status}" -eq 0 ]
-  [[ "${output}" == *"no dependencies"* ]]
+  [ "${status}" -eq 128 ]
 
   rm -f "${OSV_ARGS}"
   run_osv_scan "--bad-flag" "" SCAN_TYPE=image
@@ -404,6 +403,10 @@ JS
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "${DOCKER_LOG}"
 case "$1" in
+  image)
+    # docker image inspect <ref>: DOCKER_INSPECT_EXIT_CODE defaults to success.
+    exit "${DOCKER_INSPECT_EXIT_CODE:-0}"
+    ;;
   pull) exit 0 ;;
   save)
     shift
@@ -453,6 +456,21 @@ SH
     bash -euo pipefail "${scan_script}"
   [ "${status}" -eq 0 ]
   run ! grep -Fq "pull ${ref}" "${DOCKER_LOG}"
+  grep -Fq "save -o ${BATS_TEST_TMPDIR}/runner-temp/image.tar ${ref}" "${DOCKER_LOG}"
+
+  # The ref may not resolve locally (e.g. a digest ref loaded from a tarball
+  # saved by tag); pull when inspect misses instead of failing at save.
+  : > "${DOCKER_LOG}"
+  run env "PATH=${BATS_TEST_TMPDIR}/docker-bin:${PATH}" \
+    "RUNNER_TEMP=${BATS_TEST_TMPDIR}/runner-temp" \
+    "DEPSCAN_IMAGE=${depscan_image}" \
+    "SCAN_TYPE=image" \
+    "PACKAGE_PATH=${ref}" \
+    "IMAGE_ARTIFACT_NAME=saved-image" \
+    "DOCKER_INSPECT_EXIT_CODE=1" \
+    bash -euo pipefail "${scan_script}"
+  [ "${status}" -eq 0 ]
+  grep -Fqx "pull ${ref}" "${DOCKER_LOG}"
   grep -Fq "save -o ${BATS_TEST_TMPDIR}/runner-temp/image.tar ${ref}" "${DOCKER_LOG}"
 
   run env "PATH=${BATS_TEST_TMPDIR}/docker-bin:${PATH}" \

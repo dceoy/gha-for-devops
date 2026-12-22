@@ -70,6 +70,7 @@ jobs:
           esac
           echo "targets=${targets}" >> "${GITHUB_OUTPUT}"
   osv-scanner-scan:
+    name: ${{ inputs.scan-type == 'image' && format('osv-scanner-scan ({0})', matrix.id) || 'osv-scanner-scan' }}
     needs: osv-scanner-prepare
     permissions:
       contents: read
@@ -193,7 +194,7 @@ jobs:
           esac
           status=0
           "${OSV_SCANNER_BIN}" "${args[@]}" || status=$?
-          if [[ "${status}" -eq 128 ]]; then
+          if [[ "${status}" -eq 128 && "${scan_type}" == filesystem ]]; then
             echo "::notice::OSV-Scanner found no dependencies."
             exit 0
           fi
