@@ -6,6 +6,25 @@ on:
       package-path:
         type: string
         default: .
+      use-osv-scanner:
+        type: boolean
+        default: true
+      use-trivy:
+        type: boolean
+        default: true
+      use-semgrep:
+        type: boolean
+        default: true
+      semgrep-exclude-cooldown-rules:
+        type: boolean
+        default: false
+        description: Exclude Semgrep p/default dependency cooldown and minimum release age rules
+      use-opengrep:
+        type: boolean
+        default: false
+      trivy-report-artifact-name:
+        type: string
+        default: ""
       codeql-languages:
         type: string
         default: '["python"]'
@@ -13,10 +32,6 @@ on:
       use-codeql:
         type: boolean
         default: true
-      semgrep-exclude-cooldown-rules:
-        type: boolean
-        default: false
-        description: Exclude Semgrep p/default dependency cooldown and minimum release age rules
       use-joern:
         type: boolean
         default: false
@@ -32,27 +47,42 @@ on:
         required: false
 permissions: {}
 jobs:
+  validate-event:
+    runs-on: ubuntu-slim
+    permissions: {}
+    steps:
+      - name: Reject pull request events
+        if: github.event_name == 'pull_request' || github.event_name == 'pull_request_target'
+        run: |
+          echo "::error::security-audit.yml is for scheduled, push, or manual audits; use security-pr.yml for pull requests."
+          exit 1
   source-security-scan:
+    needs: validate-event
     permissions:
       contents: read
-    if: github.event_name != 'pull_request' && github.event_name != 'pull_request_target'
+    if: inputs.use-osv-scanner || inputs.use-trivy || inputs.use-semgrep || inputs.use-opengrep
     uses: $/.github/workflows/source-security-scan.yml
     with:
       package-path: ${{ inputs.package-path }}
       semgrep-working-directory: ${{ inputs.package-path }}
-      use-osv-scanner: true
-      use-trivy: true
-      use-semgrep: true
+      opengrep-working-directory: ${{ inputs.package-path }}
+      use-osv-scanner: ${{ inputs.use-osv-scanner }}
+      use-trivy: ${{ inputs.use-trivy }}
+      use-semgrep: ${{ inputs.use-semgrep }}
       semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
+      use-opengrep: ${{ inputs.use-opengrep }}
+      trivy-report-artifact-name: ${{ inputs.trivy-report-artifact-name }}
   git-secret-scan:
+    needs: validate-event
     permissions:
       contents: read
-    if: inputs.use-git-history && github.event_name != 'pull_request' && github.event_name != 'pull_request_target'
+    if: inputs.use-git-history
     uses: $/.github/workflows/git-secret-scan.yml
     with:
       scan-mode: full
   github-codeql-analysis:
-    if: inputs.use-codeql && github.event_name != 'pull_request' && github.event_name != 'pull_request_target'
+    needs: validate-event
+    if: inputs.use-codeql
     permissions:
       contents: read
       actions: read
@@ -61,14 +91,16 @@ jobs:
     with:
       language: ${{ inputs.codeql-languages }}
   joern-scan:
+    needs: validate-event
     permissions:
       contents: read
-    if: inputs.use-joern && github.event_name != 'pull_request' && github.event_name != 'pull_request_target'
+    if: inputs.use-joern
     uses: $/.github/workflows/joern-scan.yml
     with:
       scan-path: ${{ inputs.package-path }}
   scorecard-assessment:
-    if: inputs.use-scorecard && github.event_name != 'pull_request' && github.event_name != 'pull_request_target'
+    needs: validate-event
+    if: inputs.use-scorecard
     permissions:
       contents: read
       actions: read

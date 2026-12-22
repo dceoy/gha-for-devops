@@ -234,3 +234,46 @@ SH
   [ "${status}" -eq 0 ]
   grep -Fxq 'skip=false' "${BATS_TEST_TMPDIR}/range-output"
 }
+
+@test "Security wrappers align source-scan inputs and fail fast on disallowed events" {
+  local wrapper file job expected_source_if
+  expected_source_if='inputs.use-osv-scanner || inputs.use-trivy || inputs.use-semgrep || inputs.use-opengrep'
+  for wrapper in security-pr security-audit; do
+    file="${REPO_ROOT}/.github/workflows/${wrapper}.yml"
+    [ "$(yq -r '.jobs."validate-event".permissions | length' "${file}")" = 0 ]
+    for input in use-osv-scanner use-trivy use-semgrep use-opengrep trivy-report-artifact-name; do
+      [ "$(INPUT="${input}" yq -r '.jobs."source-security-scan".with[strenv(INPUT)]' "${file}")" = "\${{ inputs.${input} }}" ]
+    done
+    # shellcheck disable=SC2016
+    [ "$(yq -r '.jobs."source-security-scan".with."opengrep-working-directory"' "${file}")" = '${{ inputs.package-path }}' ]
+    [ "$(yq -r '.jobs."source-security-scan".needs' "${file}")" = validate-event ]
+    [ "$(yq -r '.jobs."source-security-scan".if' "${file}")" = "${expected_source_if}" ]
+    [ "$(yq -r '.on.workflow_call.inputs."use-opengrep".default' "${file}")" = false ]
+  done
+
+  local pr_file="${REPO_ROOT}/.github/workflows/security-pr.yml"
+  [ "$(yq -r '.jobs."validate-event".steps[0].if' "${pr_file}")" = "github.event_name == 'pull_request_target'" ]
+  [ "$(yq -r '.jobs."git-secret-scan".needs' "${pr_file}")" = validate-event ]
+  [ "$(yq -r '.jobs."git-secret-scan".if' "${pr_file}")" = "inputs.use-git-history && (github.event_name == 'pull_request' || github.event_name == 'push')" ]
+
+  local audit_file="${REPO_ROOT}/.github/workflows/security-audit.yml"
+  [ "$(yq -r '.jobs."validate-event".steps[0].if' "${audit_file}")" = "github.event_name == 'pull_request' || github.event_name == 'pull_request_target'" ]
+  for job in source-security-scan git-secret-scan github-codeql-analysis joern-scan scorecard-assessment; do
+    [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].needs' "${audit_file}")" = validate-event ]
+  done
+  for input in use-osv-scanner use-trivy use-semgrep; do
+    [ "$(INPUT="${input}" yq -r '.on.workflow_call.inputs[strenv(INPUT)].default' "${audit_file}")" = true ]
+  done
+  [ "$(yq -r '.jobs."git-secret-scan".if' "${audit_file}")" = 'inputs.use-git-history' ]
+  [ "$(yq -r '.jobs."github-codeql-analysis".if' "${audit_file}")" = 'inputs.use-codeql' ]
+  [ "$(yq -r '.jobs."joern-scan".if' "${audit_file}")" = 'inputs.use-joern' ]
+  [ "$(yq -r '.jobs."scorecard-assessment".if' "${audit_file}")" = 'inputs.use-scorecard' ]
+
+  local pr_guard audit_guard
+  pr_guard="$(yq -r '.jobs."validate-event".steps[0].run' "${pr_file}")"
+  audit_guard="$(yq -r '.jobs."validate-event".steps[0].run' "${audit_file}")"
+  run bash -euo pipefail -c "${pr_guard}"
+  [ "${status}" -eq 1 ]
+  run bash -euo pipefail -c "${audit_guard}"
+  [ "${status}" -eq 1 ]
+}

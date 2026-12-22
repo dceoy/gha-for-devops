@@ -19,28 +19,45 @@ on:
       use-semgrep:
         type: boolean
         default: true
+      use-opengrep:
+        type: boolean
+        default: false
       use-git-history:
         type: boolean
         default: true
+        description: Scan commit history with TruffleHog on pull_request and push events
       trivy-report-artifact-name:
         type: string
         default: ""
 permissions: {}
 jobs:
+  validate-event:
+    runs-on: ubuntu-slim
+    permissions: {}
+    steps:
+      - name: Reject privileged pull request events
+        if: github.event_name == 'pull_request_target'
+        run: |
+          echo "::error::pull_request_target is not supported; call security-pr.yml from pull_request."
+          exit 1
   source-security-scan:
+    needs: validate-event
     permissions:
       contents: read
-    if: inputs.use-osv-scanner || inputs.use-trivy || inputs.use-semgrep
+    if: inputs.use-osv-scanner || inputs.use-trivy || inputs.use-semgrep || inputs.use-opengrep
     uses: $/.github/workflows/source-security-scan.yml
     with:
       package-path: ${{ inputs.package-path }}
       semgrep-working-directory: ${{ inputs.package-path }}
+      opengrep-working-directory: ${{ inputs.package-path }}
       use-osv-scanner: ${{ inputs.use-osv-scanner }}
       use-trivy: ${{ inputs.use-trivy }}
       use-semgrep: ${{ inputs.use-semgrep }}
       semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
+      use-opengrep: ${{ inputs.use-opengrep }}
       trivy-report-artifact-name: ${{ inputs.trivy-report-artifact-name }}
   git-secret-scan:
+    needs: validate-event
     permissions:
       contents: read
     if: inputs.use-git-history && (github.event_name == 'pull_request' || github.event_name == 'push')
