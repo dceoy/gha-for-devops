@@ -4,7 +4,7 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   REPO_ROOT="$(git -C "${BATS_TEST_DIRNAME}" rev-parse --show-toplevel)"
-  WORKFLOW="${REPO_ROOT}/.github/workflows/web-dast-scan.yml"
+  WORKFLOW="${REPO_ROOT}/.github/workflows/owasp-zap.yml"
   yq -r '.jobs."web-dast-scan".steps[] | select(.name == "Validate scan request") | .run' "${WORKFLOW}" > "${BATS_TEST_TMPDIR}/validate.sh"
   yq -r '.jobs."web-dast-scan".steps[] | select(.id == "zap") | .run' "${WORKFLOW}" > "${BATS_TEST_TMPDIR}/zap.sh"
   yq -r '.jobs."web-dast-scan".steps[] | select(.id == "redact") | .run' "${WORKFLOW}" > "${BATS_TEST_TMPDIR}/redact.sh"

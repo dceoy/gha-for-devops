@@ -5,7 +5,7 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   REPO_ROOT="$(git -C "$BATS_TEST_DIRNAME" rev-parse --show-toplevel)"
-  TRIVY="$REPO_ROOT/.github/workflows/trivy-scan.yml"
+  TRIVY="$REPO_ROOT/.github/workflows/trivy.yml"
   SOURCE="$REPO_ROOT/.github/workflows/source-security-scan.yml"
   CONTAINER="$REPO_ROOT/.github/workflows/container-security.yml"
   PUBLISH_SCRIPT="$BATS_TEST_TMPDIR/publish.sh"
@@ -64,8 +64,8 @@ use_conversion_config() {
   done
   [ "$(yq -r '.permissions | length' "$CONTAINER")" = 0 ]
   [ "$(yq -r '.jobs."trivy-scan".permissions | keys | join(",")' "$CONTAINER")" = contents ]
-  [ "$(yq -r '.jobs."trivy-scan".uses' "$SOURCE")" = '$/.github/workflows/trivy-scan.yml' ]
-  [ "$(yq -r '.jobs."trivy-scan".uses' "$CONTAINER")" = '$/.github/workflows/trivy-scan.yml' ]
+  [ "$(yq -r '.jobs."trivy-scan".uses' "$SOURCE")" = '$/.github/workflows/trivy.yml' ]
+  [ "$(yq -r '.jobs."trivy-scan".uses' "$CONTAINER")" = '$/.github/workflows/trivy.yml' ]
   [ ! -e "$REPO_ROOT/.github/workflows/dependency-submission.yml" ]
   local cond
   cond="$(yq -r '.jobs."trivy-submit".if' "$TRIVY")"
@@ -228,7 +228,7 @@ SH
 @test "Security PR history uses full mode for branch-creation pushes" {
   # shellcheck disable=SC2016
   [ "$(yq -r '.jobs."git-secret-scan".with."scan-mode"' "${REPO_ROOT}/.github/workflows/security-pr.yml")" = '${{ github.event_name == '\''push'\'' && github.event.created && '\''full'\'' || '\''range'\'' }}' ]
-  yq -r '.jobs."git-secret-scan".steps[] | select(.id == "range") | .run' "${REPO_ROOT}/.github/workflows/git-secret-scan.yml" > "${BATS_TEST_TMPDIR}/range.sh"
+  yq -r '.jobs."git-secret-scan".steps[] | select(.id == "range") | .run' "${REPO_ROOT}/.github/workflows/trufflehog.yml" > "${BATS_TEST_TMPDIR}/range.sh"
   cd "${REPO_ROOT}"
   run env SCAN_MODE=full BASE_INPUT= PR_BASE= PUSH_BEFORE=0000000000000000000000000000000000000000 GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/range-output" bash -euo pipefail "${BATS_TEST_TMPDIR}/range.sh"
   [ "${status}" -eq 0 ]

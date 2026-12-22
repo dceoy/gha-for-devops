@@ -5,7 +5,7 @@ bats_require_minimum_version 1.5.0
 setup() {
   local repo_root
   repo_root="$(git -C "${BATS_TEST_DIRNAME}" rev-parse --show-toplevel)"
-  local workflow="${repo_root}/.github/workflows/joern-scan.yml"
+  local workflow="${repo_root}/.github/workflows/joern.yml"
   prepare_script="$(yq -r '.jobs."joern-scan".steps[] | select(.name == "Prepare scan") | .run' "${workflow}")"
   execute_script="$(yq -r '.jobs."joern-scan".steps[] | select(.name == "Run joern-scan") | .run' "${workflow}")"
   evaluate_script="$(yq -r '.jobs."joern-scan".steps[] | select(.name == "Evaluate scan results") | .run' "${workflow}")"
@@ -76,7 +76,7 @@ run_scan() {
 @test "does not expose extra Joern scan options" {
   local repo_root workflow
   repo_root="$(git -C "${BATS_TEST_DIRNAME}" rev-parse --show-toplevel)"
-  workflow="${repo_root}/.github/workflows/joern-scan.yml"
+  workflow="${repo_root}/.github/workflows/joern.yml"
   [[ "$(yq -r '.on.workflow_call.inputs | has("joern-scan-options")' "${workflow}")" == false ]]
 }
 
@@ -129,9 +129,9 @@ run_scan() {
 @test "runs Joern from a digest-pinned official container" {
   local repo_root
   repo_root="$(git -C "${BATS_TEST_DIRNAME}" rev-parse --show-toplevel)"
-  image="$(yq -r '.jobs."joern-scan".container.image' "${repo_root}/.github/workflows/joern-scan.yml")"
+  image="$(yq -r '.jobs."joern-scan".container.image' "${repo_root}/.github/workflows/joern.yml")"
   [[ "${image}" =~ ^ghcr\.io/joernio/joern:master@sha256:[a-f0-9]{64}$ ]]
-  [[ "$(yq -r '.jobs."joern-scan".steps[] | select(.name == "Verify Joern query database") | .name' "${repo_root}/.github/workflows/joern-scan.yml")" == 'Verify Joern query database' ]]
+  [[ "$(yq -r '.jobs."joern-scan".steps[] | select(.name == "Verify Joern query database") | .name' "${repo_root}/.github/workflows/joern.yml")" == 'Verify Joern query database' ]]
 }
 
 @test "fails if Joern reports an incomplete scan" {

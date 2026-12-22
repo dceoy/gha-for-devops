@@ -105,9 +105,14 @@ validate() {
   [ "$(yq -r '.on.workflow_call.inputs."use-owasp-dep-scan".default' "${WORKFLOW}")" = false ]
   [ "$(yq -r '.on.workflow_call.inputs."owasp-dep-scan-report-artifact-name".default' "${WORKFLOW}")" = dep-scan-report ]
 
-  local job
+  local job callee
   for job in osv-scanner-scan owasp-dep-scan; do
-    [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].uses' "${WORKFLOW}")" = "\$/.github/workflows/${job}.yml" ]
+    if [ "${job}" = osv-scanner-scan ]; then
+      callee="osv-scanner.yml"
+    else
+      callee="${job}.yml"
+    fi
+    [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].uses' "${WORKFLOW}")" = "\$/.github/workflows/${callee}" ]
     [ "$(JOB="${job}" yq -o=json -I=0 '.jobs[strenv(JOB)].permissions' "${WORKFLOW}")" = '{"contents":"read"}' ]
     [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].with."scan-type"' "${WORKFLOW}")" = image ]
     [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].with."image-refs-json"' "${WORKFLOW}")" = "\${{ inputs.image-refs-json }}" ]

@@ -32,7 +32,7 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | [aws-codebuild-run.yml](.github/workflows/aws-codebuild-run.yml)                                                 | AWS CodeBuild project execution                                   |
 | [aws-parameter-store-update.yml](.github/workflows/aws-parameter-store-update.yml)                               | AWS Parameter Store value updates                                 |
 | [bats-test.yml](.github/workflows/bats-test.yml)                                                                 | Bats tests                                                        |
-| [checkov-scan.yml](.github/workflows/checkov-scan.yml)                                                           | Checkov scan                                                      |
+| [checkov.yml](.github/workflows/checkov.yml)                                                                     | Checkov scan                                                      |
 | [claude-code-bot.yml](.github/workflows/claude-code-bot.yml)                                                     | Claude Code mention bot                                           |
 | [container-security.yml](.github/workflows/container-security.yml)                                               | Container security scan and signature verification                |
 | [dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml)                                         | Dependabot auto-merge                                             |
@@ -45,7 +45,6 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | [docker-save-and-terraform-deploy-to-aws.yml](.github/workflows/docker-save-and-terraform-deploy-to-aws.yml)     | Docker image save and resource deployment to AWS using Terraform  |
 | [gcloud-infra-manager-deployments.yml](.github/workflows/gcloud-infra-manager-deployments.yml)                   | Deployment of Google Cloud resources using Infrastructure Manager |
 | [gh-secure.yml](.github/workflows/gh-secure.yml)                                                                 | GitHub repository security status with gh secure                  |
-| [git-secret-scan.yml](.github/workflows/git-secret-scan.yml)                                                     | Git history secret scan                                           |
 | [github-action-release-pins.yml](.github/workflows/github-action-release-pins.yml)                               | GitHub Actions release pin updates                                |
 | [github-actions-lint-and-scan.yml](.github/workflows/github-actions-lint-and-scan.yml)                           | GitHub Actions workflow and action lint and security scan         |
 | [github-codeql-analysis.yml](.github/workflows/github-codeql-analysis.yml)                                       | GitHub CodeQL analysis                                            |
@@ -58,14 +57,15 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | [go-package-test.yml](.github/workflows/go-package-test.yml)                                                     | Go package tests                                                  |
 | [html-lint-and-scan.yml](.github/workflows/html-lint-and-scan.yml)                                               | HTML/CSS lint and security scan                                   |
 | [hugo-deploy-to-gh-pages.yml](.github/workflows/hugo-deploy-to-gh-pages.yml)                                     | Hugo site build and GitHub Pages deployment                       |
-| [joern-scan.yml](.github/workflows/joern-scan.yml)                                                               | Static analysis with Joern                                        |
+| [joern.yml](.github/workflows/joern.yml)                                                                         | Static analysis with Joern                                        |
 | [json-lint.yml](.github/workflows/json-lint.yml)                                                                 | JSON lint                                                         |
 | [json-schema-validation.yml](.github/workflows/json-schema-validation.yml)                                       | Schema validation for JSON                                        |
 | [markdown-format-and-pr.yml](.github/workflows/markdown-format-and-pr.yml)                                       | Formatting for Markdown                                           |
 | [markdown-lint.yml](.github/workflows/markdown-lint.yml)                                                         | Markdown lint                                                     |
-| [opengrep-scan.yml](.github/workflows/opengrep-scan.yml)                                                         | Opengrep scan                                                     |
-| [osv-scanner-scan.yml](.github/workflows/osv-scanner-scan.yml)                                                   | OSV-Scanner scan                                                  |
+| [opengrep.yml](.github/workflows/opengrep.yml)                                                                   | Opengrep scan                                                     |
+| [osv-scanner.yml](.github/workflows/osv-scanner.yml)                                                             | OSV-Scanner scan                                                  |
 | [owasp-dep-scan.yml](.github/workflows/owasp-dep-scan.yml)                                                       | OWASP dep-scan                                                    |
+| [owasp-zap.yml](.github/workflows/owasp-zap.yml)                                                                 | Web DAST scan                                                     |
 | [python-package-format-and-pr.yml](.github/workflows/python-package-format-and-pr.yml)                           | Formatting for Python                                             |
 | [python-package-lint-and-scan.yml](.github/workflows/python-package-lint-and-scan.yml)                           | Python lint and security scan                                     |
 | [python-package-mkdocs-gh-deploy.yml](.github/workflows/python-package-mkdocs-gh-deploy.yml)                     | MkDocs documentation build and deployment                         |
@@ -75,12 +75,12 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | [r-package-format-and-pr.yml](.github/workflows/r-package-format-and-pr.yml)                                     | Formatting for R                                                  |
 | [r-package-lint.yml](.github/workflows/r-package-lint.yml)                                                       | R lint                                                            |
 | [renovate.yml](.github/workflows/renovate.yml)                                                                   | Renovate pull request                                             |
-| [scorecard-assessment.yml](.github/workflows/scorecard-assessment.yml)                                           | OpenSSF Scorecard assessment                                      |
+| [scorecard.yml](.github/workflows/scorecard.yml)                                                                 | OpenSSF Scorecard assessment                                      |
 | [security-audit.yml](.github/workflows/security-audit.yml)                                                       | Deep security audit                                               |
 | [security-pr.yml](.github/workflows/security-pr.yml)                                                             | Security PR checks                                                |
-| [semgrep-scan.yml](.github/workflows/semgrep-scan.yml)                                                           | Semgrep scan                                                      |
+| [semgrep.yml](.github/workflows/semgrep.yml)                                                                     | Semgrep scan                                                      |
 | [shell-lint.yml](.github/workflows/shell-lint.yml)                                                               | Shell lint                                                        |
-| [sonarqube-scan.yml](.github/workflows/sonarqube-scan.yml)                                                       | SonarQube scan                                                    |
+| [sonarqube.yml](.github/workflows/sonarqube.yml)                                                                 | SonarQube scan                                                    |
 | [source-security-scan.yml](.github/workflows/source-security-scan.yml)                                           | Source security scan                                              |
 | [syft-grype-scan.yml](.github/workflows/syft-grype-scan.yml)                                                     | SBOM generation and Grype scan                                    |
 | [terraform-deploy-to-aws.yml](.github/workflows/terraform-deploy-to-aws.yml)                                     | Deployment of AWS resources using Terraform                       |
@@ -89,12 +89,12 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | [terraform-lock-files-upgrade.yml](.github/workflows/terraform-lock-files-upgrade.yml)                           | Upgrade of Terraform lock files                                   |
 | [terragrunt-aws-switch-resources.yml](.github/workflows/terragrunt-aws-switch-resources.yml)                     | Terragrunt AWS resource operation switch                          |
 | [toml-lint.yml](.github/workflows/toml-lint.yml)                                                                 | TOML lint                                                         |
-| [trivy-scan.yml](.github/workflows/trivy-scan.yml)                                                               | Trivy scan and dependency submission                              |
+| [trivy.yml](.github/workflows/trivy.yml)                                                                         | Trivy scan and dependency submission                              |
+| [trufflehog.yml](.github/workflows/trufflehog.yml)                                                               | Git history secret scan                                           |
 | [typescript-package-format-and-pr.yml](.github/workflows/typescript-package-format-and-pr.yml)                   | Formatting for TypeScript                                         |
 | [typescript-package-lint-and-scan.yml](.github/workflows/typescript-package-lint-and-scan.yml)                   | TypeScript lint and security scan                                 |
 | [typescript-package-script.yml](.github/workflows/typescript-package-script.yml)                                 | Package script run for a TypeScript project                       |
 | [web-api-monitoring-with-slack.yml](.github/workflows/web-api-monitoring-with-slack.yml)                         | Synthetic web API monitoring with Slack notification              |
-| [web-dast-scan.yml](.github/workflows/web-dast-scan.yml)                                                         | Web DAST scan                                                     |
 | [yaml-lint.yml](.github/workflows/yaml-lint.yml)                                                                 | YAML lint                                                         |
 
 ## Security Workflows
@@ -105,7 +105,7 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | Scheduled/manual audits        | `security-audit.yml`     | Source scan, Git history, CodeQL, Scorecard; optional Joern                           |
 | Container releases             | `container-security.yml` | Trivy, optional Syft + Grype / OSV-Scanner / OWASP dep-scan, then Cosign verification |
 | Trusted source depth scan      | `owasp-dep-scan.yml`     | OWASP dep-scan reachability and VDR/CSAF (opt-in)                                     |
-| Authorized staging/API testing | `web-dast-scan.yml`      | OWASP ZAP                                                                             |
+| Authorized staging/API testing | `owasp-zap.yml`          | OWASP ZAP                                                                             |
 | Repository security baseline   | `gh-secure.yml`          | `gh secure` features + default `GITHUB_TOKEN` permissions                             |
 
 PR checks need `contents: read`. Audits reject PR events and fail fast; set `codeql-languages` and grant `contents: read`, `actions: read`, and `security-events: write` for the default jobs. Enable Joern with `use-joern: true`.
@@ -114,11 +114,11 @@ PR checks need `contents: read`. Audits reject PR events and fail fast; set `cod
 
 Container verification needs digest-pinned `image-refs-json` and either `certificate-identity` or `certificate-identity-regexp`. For scans without signature verification, set `verify-signatures: false`. Images signed by `docker-build-and-push.yml` match the `certificate-identity-regexp` `^https://github\.com/dceoy/gha-for-devops/\.github/workflows/docker-build-and-push\.yml@(refs/.+|[0-9a-f]{40})$`. Use ZAP only for explicitly authorized non-production targets.
 
-Language lint workflows share `source-security-scan.yml`, which delegates to standalone reusable workflows (`osv-scanner-scan.yml`, `semgrep-scan.yml`, `opengrep-scan.yml`, `sonarqube-scan.yml`, `trivy-scan.yml`, `syft-grype-scan.yml`, `owasp-dep-scan.yml`, and `checkov-scan.yml`). Trivy runs once per target and converts its JSON into reports and optional dependency snapshots. Summaries omit secret values; full reports may contain sensitive matches, so upload them only when needed with `trivy-report-artifact-name`.
+Language lint workflows share `source-security-scan.yml`, which delegates to standalone reusable workflows (`osv-scanner.yml`, `semgrep.yml`, `opengrep.yml`, `sonarqube.yml`, `trivy.yml`, `syft-grype-scan.yml`, `owasp-dep-scan.yml`, and `checkov.yml`). Trivy runs once per target and converts its JSON into reports and optional dependency snapshots. Summaries omit secret values; full reports may contain sensitive matches, so upload them only when needed with `trivy-report-artifact-name`.
 
-`docker-lint-and-scan.yml`, `terraform-lint-and-scan.yml`, and `source-security-scan.yml` run their scans with read-only `contents` permission at both the workflow and job level. To publish dependencies, call `trivy-scan.yml` directly and grant `contents: write` to that caller job. Set `use-trivy: false` on `docker-lint-and-scan.yml` when invoking `trivy-scan.yml` separately to avoid duplicate scans.
+`docker-lint-and-scan.yml`, `terraform-lint-and-scan.yml`, and `source-security-scan.yml` run their scans with read-only `contents` permission at both the workflow and job level. To publish dependencies, call `trivy.yml` directly and grant `contents: write` to that caller job. Set `use-trivy: false` on `docker-lint-and-scan.yml` when invoking `trivy.yml` separately to avoid duplicate scans.
 
-Opengrep and SonarQube are opt-in: set `use-opengrep: true` or `use-sonarqube: true` on `source-security-scan.yml`, or call `opengrep-scan.yml` or `sonarqube-scan.yml` directly. Opengrep fails on any finding and uses the Semgrep Registry `p/default` rules unless `opengrep-config` lists other rule sources, one per line. SonarQube requires the `SONAR_TOKEN` secret and fails without it, so skip it for fork pull requests. It targets SonarQube Cloud by default; for SonarQube Server, set `sonarqube-host-url` and, when needed, `sonarqube-runs-on` and the `SONAR_ROOT_CERT` secret. Set the project with `sonarqube-project-key` and `sonarqube-organization` (Cloud only), or with `sonar-project.properties` in `package-path`.
+Opengrep and SonarQube are opt-in: set `use-opengrep: true` or `use-sonarqube: true` on `source-security-scan.yml`, or call `opengrep.yml` or `sonarqube.yml` directly. Opengrep fails on any finding and uses the Semgrep Registry `p/default` rules unless `opengrep-config` lists other rule sources, one per line. SonarQube requires the `SONAR_TOKEN` secret and fails without it, so skip it for fork pull requests. It targets SonarQube Cloud by default; for SonarQube Server, set `sonarqube-host-url` and, when needed, `sonarqube-runs-on` and the `SONAR_ROOT_CERT` secret. Set the project with `sonarqube-project-key` and `sonarqube-organization` (Cloud only), or with `sonar-project.properties` in `package-path`.
 
 OWASP dep-scan (`owasp-dep-scan.yml`, also opt-in via `source-security-scan.yml` and `container-security.yml` with `use-owasp-dep-scan: true`) is an **experimental, opt-in** depth scan, separate from the standard OSV-Scanner/Trivy/Grype pipelines. It runs the digest-pinned official container with read-only source or saved-image input, disables cdxgen dependency installation, and uploads raw VDR/CSAF/reachability evidence as a run artifact (7-day retention). dep-scan/cdxgen may still invoke project tooling; **only run it on trusted default-branch pushes, schedules, or manually dispatched refs**, never untrusted PRs. No GitHub Code Scanning upload or paid Advanced Security feature is required.
 
@@ -136,12 +136,12 @@ jobs:
 
 ### Dependency Graph
 
-Use `trivy-scan.yml` to scan and publish dependencies:
+Use `trivy.yml` to scan and publish dependencies:
 
 ```yaml
 jobs:
   dependencies:
-    uses: dceoy/gha-for-devops/.github/workflows/trivy-scan.yml@<pinned-ref>
+    uses: dceoy/gha-for-devops/.github/workflows/trivy.yml@<pinned-ref>
     permissions:
       contents: write
     with:

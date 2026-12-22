@@ -4,7 +4,7 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   REPO_ROOT="$(git -C "${BATS_TEST_DIRNAME}" rev-parse --show-toplevel)"
-  WORKFLOW="${REPO_ROOT}/.github/workflows/opengrep-scan.yml"
+  WORKFLOW="${REPO_ROOT}/.github/workflows/opengrep.yml"
   OPENGREP_VERSION="$(yq -r '.jobs."opengrep-scan".env.OPENGREP_VERSION' "${WORKFLOW}")"
   export CALL_LOG="${BATS_TEST_TMPDIR}/calls"
   mkdir -p "${BATS_TEST_TMPDIR}/bin"

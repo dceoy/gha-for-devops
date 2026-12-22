@@ -427,7 +427,7 @@ jobs:
     permissions:
       contents: write
       packages: read
-    uses: $/.github/workflows/trivy-scan.yml
+    uses: $/.github/workflows/trivy.yml
     with:
       scan-type: image
       image-refs-json: ${{ needs.docker-build-and-push.outputs.image-ref && format('[{0}]', toJSON(needs.docker-build-and-push.outputs.image-ref)) || '[]' }}

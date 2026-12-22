@@ -4,7 +4,7 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   REPO_ROOT="$(git -C "${BATS_TEST_DIRNAME}" rev-parse --show-toplevel)"
-  WORKFLOW="${REPO_ROOT}/.github/workflows/sonarqube-scan.yml"
+  WORKFLOW="${REPO_ROOT}/.github/workflows/sonarqube.yml"
   SCRIPT="${BATS_TEST_TMPDIR}/validate.sh"
   yq -r '.jobs."sonarqube-scan".steps[] | select(.name == "Validate SonarQube configuration") | .run' "${WORKFLOW}" > "${SCRIPT}"
 }

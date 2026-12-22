@@ -119,7 +119,7 @@ jobs:
   trivy-scan:
     permissions:
       contents: read
-    uses: $/.github/workflows/trivy-scan.yml
+    uses: $/.github/workflows/trivy.yml
     with:
       scan-type: image
       image-refs-json: ${{ inputs.image-refs-json }}
@@ -158,7 +158,7 @@ jobs:
     if: inputs.use-osv-scanner
     permissions:
       contents: read
-    uses: $/.github/workflows/osv-scanner-scan.yml
+    uses: $/.github/workflows/osv-scanner.yml
     with:
       scan-type: image
       image-refs-json: ${{ inputs.image-refs-json }}

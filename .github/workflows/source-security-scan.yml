@@ -199,7 +199,7 @@ jobs:
     if: inputs.use-osv-scanner
     permissions:
       contents: read
-    uses: $/.github/workflows/osv-scanner-scan.yml
+    uses: $/.github/workflows/osv-scanner.yml
     with:
       package-path: ${{ inputs.package-path }}
       requirements-txt: ${{ inputs.requirements-txt }}
@@ -208,7 +208,7 @@ jobs:
     if: inputs.use-semgrep
     permissions:
       contents: read
-    uses: $/.github/workflows/semgrep-scan.yml
+    uses: $/.github/workflows/semgrep.yml
     with:
       working-directory: ${{ inputs.semgrep-working-directory }}
       target: ${{ inputs.semgrep-target }}
@@ -221,7 +221,7 @@ jobs:
     if: inputs.use-opengrep
     permissions:
       contents: read
-    uses: $/.github/workflows/opengrep-scan.yml
+    uses: $/.github/workflows/opengrep.yml
     with:
       config: ${{ inputs.opengrep-config }}
       working-directory: ${{ inputs.opengrep-working-directory }}
@@ -233,7 +233,7 @@ jobs:
     if: inputs.use-sonarqube
     permissions:
       contents: read
-    uses: $/.github/workflows/sonarqube-scan.yml
+    uses: $/.github/workflows/sonarqube.yml
     with:
       package-path: ${{ inputs.package-path }}
       host-url: ${{ inputs.sonarqube-host-url }}
@@ -249,7 +249,7 @@ jobs:
     if: inputs.use-trivy
     permissions:
       contents: read
-    uses: $/.github/workflows/trivy-scan.yml
+    uses: $/.github/workflows/trivy.yml
     with:
       scan-type: filesystem
       scan-ref: ${{ inputs.package-path }}
@@ -286,7 +286,7 @@ jobs:
     if: inputs.use-checkov
     permissions:
       contents: read
-    uses: $/.github/workflows/checkov-scan.yml
+    uses: $/.github/workflows/checkov.yml
     with:
       directory: ${{ inputs.package-path }}
       framework: ${{ inputs.checkov-framework }}
