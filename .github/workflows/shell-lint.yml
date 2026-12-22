@@ -85,6 +85,7 @@ jobs:
     runs-on: ${{ inputs.runs-on }}
     env:
       UV_EXCLUDE_NEWER: 1 day
+      MISE_USE_VERSIONS_HOST_TRACK: 'false'
       # renovate: datasource=github-releases depName=koalaman/shellcheck
       SHELLCHECK_VERSION: v0.11.0
       # renovate: datasource=github-releases depName=mvdan/sh
@@ -95,62 +96,29 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
-      - name: Cache ShellCheck
-        if: inputs.enable-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.local/bin/shellcheck
-          key: shellcheck-${{ runner.os }}-${{ runner.arch }}-${{ env.SHELLCHECK_VERSION }}-${{ inputs.cache-salt }}
-      - name: Cache shfmt
-        if: inputs.use-shfmt && inputs.enable-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.local/bin/shfmt
-          key: shfmt-${{ runner.os }}-${{ runner.arch }}-${{ env.SHFMT_VERSION }}-${{ inputs.cache-salt }}
-      - name: Install ShellCheck when unavailable
-        run: |
-          [[ "${SHELLCHECK_VERSION}" =~ ^v[0-9]+(\.[0-9]+)*([._+-][A-Za-z0-9]+)*$ ]] || { echo "invalid SHELLCHECK_VERSION"; exit 1; }
-          if command -v shellcheck >/dev/null; then
-            exit 0
-          fi
-          mkdir -p "${HOME}/.local/bin"
-          if [[ ! -x "${HOME}/.local/bin/shellcheck" ]]; then
-            arch=x86_64
-            [[ "${RUNNER_ARCH}" == "ARM64" ]] && arch=aarch64
-            curl --fail --location --silent --show-error \
-              "https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}/shellcheck-${SHELLCHECK_VERSION}.linux.${arch}.tar.xz" \
-              | tar -xJ --strip-components=1 -C "${RUNNER_TEMP}" "shellcheck-${SHELLCHECK_VERSION}/shellcheck"
-            install -m 0755 "${RUNNER_TEMP}/shellcheck" "${HOME}/.local/bin/shellcheck"
-          fi
-          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
-      - name: Install shfmt when enabled and unavailable
-        if: inputs.use-shfmt
+      # mise-action writes `mise_toml` into the caller checkout, so plant the config in a trusted directory.
+      - name: Write pinned ShellCheck and shfmt mise config
         env:
-          GH_TOKEN: ${{ github.token }}
+          USE_SHFMT: ${{ inputs.use-shfmt }}
         run: |
-          [[ "${SHFMT_VERSION}" =~ ^v[0-9]+(\.[0-9]+)*$ ]] || { echo "invalid SHFMT_VERSION"; exit 1; }
-          if command -v shfmt >/dev/null; then
-            exit 0
-          fi
-          mkdir -p "${HOME}/.local/bin"
-          if [[ ! -x "${HOME}/.local/bin/shfmt" ]]; then
-            arch=amd64
-            [[ "${RUNNER_ARCH}" == "ARM64" ]] && arch=arm64
-            asset="shfmt_${SHFMT_VERSION}_linux_${arch}"
-            archive="${RUNNER_TEMP}/${asset}"
-            expected_digest="$(
-              gh api "repos/mvdan/sh/releases/tags/${SHFMT_VERSION}" \
-                --jq ".assets[] | select(.name == \"${asset}\") | .digest"
-            )"
-            [[ "${expected_digest}" =~ ^sha256:[0-9a-fA-F]{64}$ ]] || { echo "invalid shfmt digest" >&2; exit 1; }
-            curl --fail --location --silent --show-error \
-              "https://github.com/mvdan/sh/releases/download/${SHFMT_VERSION}/${asset}" \
-              -o "${archive}"
-            printf '%s  %s\n' "${expected_digest#sha256:}" "${archive}" \
-              | sha256sum --check --strict -
-            install -m 0755 "${archive}" "${HOME}/.local/bin/shfmt"
-          fi
-          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
+          config_dir="${RUNNER_TEMP}/shell-lint-mise"
+          mkdir -p "${config_dir}"
+          {
+            printf '[tools]\nshellcheck = "%s"\n' "${SHELLCHECK_VERSION}"
+            if [[ "${USE_SHFMT}" == "true" ]]; then
+              printf 'shfmt = "%s"\n' "${SHFMT_VERSION}"
+            fi
+          } > "${config_dir}/mise.toml"
+      - name: Set up ShellCheck and shfmt with mise
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
+        env:
+          MISE_CEILING_PATHS: ${{ runner.temp }}
+          MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}
+        with:
+          working_directory: ${{ runner.temp }}/shell-lint-mise
+          add_shims_to_path: false
+          cache: ${{ inputs.enable-cache }}
+          cache_key_prefix: shell-linters-v3-${{ inputs.cache-salt }}
       - name: Execute shell linters
         working-directory: ${{ inputs.search-path }}
         env:

@@ -81,7 +81,6 @@ jobs:
       - name: Set up mise
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
         with:
-          auto_update: true
           install_args: ${{ steps.bats-scope.outputs.scope == 'readme' && 'yq gomplate' || 'actionlint yq gomplate trivy syft grype' }}
       - name: Set up Go
         if: steps.bats-scope.outputs.scope != 'readme'
@@ -178,7 +177,6 @@ jobs:
       unconditional: true
     secrets:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-  # Write-capable maintenance jobs never run for pull_request events.
   markdown-format-and-pr:
     if: >
       github.event_name == 'push'
@@ -214,7 +212,6 @@ jobs:
       - name: Set up mise
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
         with:
-          auto_update: true
           install_args: yq gomplate
       - name: Provide Oxfmt wrapper
         run: | # zizmor: ignore[adhoc-packages] wrapper runs pinned Oxfmt through pnpm dlx

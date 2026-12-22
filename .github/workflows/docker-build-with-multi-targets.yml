@@ -274,7 +274,7 @@ jobs:
       provenance: ${{ inputs.provenance }}
       push: ${{ inputs.push }}
       cosign: ${{ inputs.cosign }}
-      scan-before-build: false  # Scanned once before the matrix, not once per target
+      scan-before-build: false
       submit-dependencies: ${{ inputs.submit-dependencies }}
       snapshot-artifact-prefix: ${{ format('docker-image-{0}', matrix.image-to-target.artifact) }}
       scan-after-build: ${{ inputs.scan-after-build }}

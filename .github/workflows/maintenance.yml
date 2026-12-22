@@ -1,6 +1,4 @@
 ---
-# Repository-specific maintenance. Public Scorecard publishing runs directly
-# in an isolated job; the reusable assessment workflow stays read-only.
 name: Repository maintenance
 on:
   branch_protection_rule:
@@ -8,7 +6,7 @@ on:
     branches:
       - main
   schedule:
-    - cron: '15 0 * * 1'  # Mondays 09:15 JST (release and Scorecard)
+    - cron: '15 0 * * 1'
   workflow_dispatch:  # checkov:skip=CKV_GHA_7:Input selects the maintenance task; it does not control commands or code
     inputs:
       task:
@@ -95,7 +93,6 @@ jobs:
       - name: Set up mise
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
         with:
-          auto_update: true
           install_args: actionlint yq gomplate trivy syft grype
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0

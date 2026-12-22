@@ -105,13 +105,12 @@ concurrency:
 jobs:
   github-release:
     permissions:
-      contents: write  # IMPORTANT: mandatory for making GitHub Releases
+      contents: write
     uses: $/.github/workflows/github-release.yml
     with:
       tag-name: ${{ inputs.tag-name }}
       create-new-tag: ${{ inputs.create-new-tag }}
-      # Published only after every binary and checksum is attached. If a run fails, rerun it to resume
-      # from the draft; otherwise publish or delete the draft and its tag before the next release.
+      # If a run fails, rerun it, or publish or delete the draft and its tag before the next release.
       draft: true
       version-bump: ${{ inputs.version-bump }}
       release-trigger-paths: ${{ inputs.release-trigger-paths }}
@@ -162,7 +161,6 @@ jobs:
               exit 1
             fi
           }
-          # The tag is embedded in ldflags and asset names.
           if [[ ! "${RELEASE_TAG}" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]]; then
             echo "::error::Release tag contains unsupported characters: ${RELEASE_TAG}"
             exit 1
@@ -186,7 +184,7 @@ jobs:
         with:
           go-version: ${{ inputs.go-version }}
           go-version-file: ${{ inputs.go-version == '' && format('{0}/go.mod', inputs.working-directory) || '' }}
-          cache: false  # Release builds never restore caches to avoid cache poisoning.
+          cache: false
       - name: Build binaries and checksums
         working-directory: ${{ inputs.working-directory }}
         env:
@@ -233,7 +231,6 @@ jobs:
             fi
             goos="${target%/*}"
             goarch="${target#*/}"
-            # Evaluate build constraints for the target, not the runner.
             if [[ "$(GOOS="${goos}" GOARCH="${goarch}" CGO_ENABLED="${GO_CGO_ENABLED}" go list -f '{{.Name}}' "${main_package}")" != main ]]; then
               echo "::error::main-package is not a main package for ${target}: ${GO_MAIN_PACKAGE}"
               exit 1
@@ -291,7 +288,7 @@ jobs:
       - go-release-build
     runs-on: ${{ inputs.runs-on }}
     permissions:
-      contents: write  # IMPORTANT: mandatory for uploading release assets
+      contents: write
     steps:
       - name: Download release assets
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2

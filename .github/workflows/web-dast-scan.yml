@@ -1,20 +1,5 @@
 ---
-# Web/API dynamic application security testing with OWASP ZAP.
-#
-# Caller responsibilities:
-# - Only scan environments you are authorized to test (staging or ephemeral post-deploy environments).
-#   `confirm-authorized: true` is required for every run, and active API testing additionally needs
-#   `active-scan: true`. Active scans are refused when the `environment` input looks like production.
-#   Use the `environment` input with required reviewers to gate runs on a GitHub Environment.
-# - Isolate the target: ZAP runs with host networking so it can reach services started on the runner.
-#   Do not point it at shared or production systems. No credentials are accepted by this workflow, so
-#   scans are unauthenticated; do not embed tokens in the target URL or API definition.
-# - Call from trusted events only. Fork pull requests and pull_request_target are rejected.
-#
-# The official ZAP Actions expose raw HTTP evidence in reports. Run the digest-pinned ZAP image
-# directly and publish only allowlisted numeric metadata (rule ID, risk, instance count), never URLs,
-# headers, evidence, or raw HTML. SOAP is deliberately unsupported because imported WSDL endpoints
-# cannot be constrained to the authorized target. Issue creation is never performed.
+# The official ZAP Actions publish raw HTTP evidence, so run the ZAP image directly.
 name: Web DAST scan
 on:
   workflow_call:
@@ -121,7 +106,7 @@ jobs:
               ;;
             *) fail "scan-mode must be baseline or api." ;;
           esac
-          # Only OpenAPI supports ZAP's host override. Bound remote GraphQL schemas to the authorized origin.
+          # ZAP's host override (-O) supports only OpenAPI.
           if [[ "${SCAN_MODE}" == api && "${API_FORMAT}" != openapi && "${API_DEFINITION}" =~ ^https:// ]]; then
             origin() {
               python3 -c 'import sys; from urllib.parse import urlsplit; u=urlsplit(sys.argv[1]); print((u.scheme, u.netloc))' "$1"
@@ -170,7 +155,6 @@ jobs:
               script=(zap-api-scan.py -t "${definition}" -f "${API_FORMAT}")
             fi
             if [[ "${API_FORMAT}" == openapi ]]; then
-              # Preserve the authorized scheme, port, and path for remote and local specs.
               script+=(-O "${TARGET_URL}")
             fi
             script+=(-T "${SCAN_TIMEOUT}")
@@ -178,8 +162,6 @@ jobs:
               script+=(-S)
             fi
           fi
-          # -s hides example URLs; no raw scanner output is forwarded to GitHub Actions logs.
-          # -I: alert-based exit codes are replaced by the fail-on-risk policy below.
           script+=(-z "-notel")
           script+=(-s -J report.json -I)
           log="${RUNNER_TEMP}/zap-scan.log"
@@ -200,8 +182,6 @@ jobs:
           outdir="${RUNNER_TEMP}/zap-report"
           mkdir -p "${outdir}"
           chmod 700 "${outdir}"
-          # Never serialize untrusted titles, URLs, evidence, paths or request/response bodies.
-          # The raw scan report is used only inside this runner and is removed after extraction.
           jq -e '
             if (.site | type) != "array" then error("Invalid ZAP report: missing site array")
             else {

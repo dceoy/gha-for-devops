@@ -1,9 +1,6 @@
 ---
 name: Major version tag on GitHub
 on:
-  # release:
-  #   types:
-  #     - released
   workflow_call:
     inputs:
       tag-name:
