@@ -1,0 +1,93 @@
+---
+name: SonarQube scan
+on:
+  workflow_call:
+    inputs:
+      package-path:
+        type: string
+        default: .
+        description: Analysis base directory, containing sonar-project.properties if used
+      host-url:
+        type: string
+        default: https://sonarcloud.io
+        description: SonarQube Server URL, or a SonarQube Cloud URL (https://sonarcloud.io or https://sonarqube.us)
+      organization:
+        type: string
+        default: null
+        description: SonarQube Cloud organization key; empty defers to sonar-project.properties
+      project-key:
+        type: string
+        default: null
+        description: SonarQube project key; empty defers to sonar-project.properties
+      args:
+        type: string
+        default: null
+        description: Additional SonarScanner CLI arguments (e.g. -Dsonar.sources=src)
+      wait-for-quality-gate:
+        type: boolean
+        default: true
+        description: Whether to wait for the quality gate and fail the scan when it fails
+      runs-on:
+        type: string
+        default: ubuntu-latest
+        description: Runner label for SonarQube scan; must reach host-url and provide gpg and dirmngr
+    secrets:
+      SONAR_TOKEN:
+        required: false
+        description: SonarQube authentication token; the scan fails without it
+      SONAR_ROOT_CERT:
+        required: false
+        description: Additional PEM certificate for a SonarQube Server with a private CA
+permissions: {}
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+    working-directory: .
+jobs:
+  sonarqube-scan:
+    permissions:
+      contents: read
+    runs-on: ${{ inputs.runs-on }}
+    steps:
+      - name: Validate SonarQube configuration
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
+          SONAR_HOST_URL: ${{ inputs.host-url }}
+          SONAR_ORGANIZATION: ${{ inputs.organization }}
+          SONAR_PROJECT_KEY: ${{ inputs.project-key }}
+        run: |
+          if [[ -z "${SONAR_TOKEN}" ]]; then
+            echo "::error::secrets.SONAR_TOKEN is required for SonarQube scan. Fork and Dependabot pull requests do not receive repository Actions secrets."
+            exit 1
+          fi
+          if [[ ! "${SONAR_HOST_URL}" =~ ^https?://[^[:space:]]+$ ]]; then
+            echo "::error::host-url (sonarqube-host-url) must be an http(s) URL."
+            exit 1
+          fi
+          if [[ ! "${SONAR_ORGANIZATION}" =~ ^[[:alnum:]_-]*$ ]]; then
+            echo "::error::organization (sonarqube-organization) contains unsupported characters."
+            exit 1
+          fi
+          if [[ ! "${SONAR_PROJECT_KEY}" =~ ^[[:alnum:]_.:-]*$ ]]; then
+            echo "::error::project-key (sonarqube-project-key) contains unsupported characters."
+            exit 1
+          fi
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # SonarQube needs full history for blame data and new code detection.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run SonarQube scan
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079  # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
+          SONAR_ROOT_CERT: ${{ secrets.SONAR_ROOT_CERT }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
+          SONAR_HOST_URL: ${{ inputs.host-url }}
+        with:
+          projectBaseDir: ${{ inputs.package-path }}
+          args: >-
+            -Dsonar.qualitygate.wait=${{ inputs.wait-for-quality-gate }}
+            ${{ inputs.organization && format('-Dsonar.organization={0}', inputs.organization) }}
+            ${{ inputs.project-key && format('-Dsonar.projectKey={0}', inputs.project-key) }}
+            ${{ inputs.args }}

@@ -94,6 +94,58 @@ on:
         type: boolean
         default: false
         description: Restrict Semgrep targets to git-tracked files matching semgrep-file-names
+      use-opengrep:
+        type: boolean
+        default: false
+        description: Whether to run Opengrep SAST
+      opengrep-config:
+        type: string
+        default: p/default
+        description: Newline-separated Opengrep rule sources (registry entry, file, directory, URL, or git+URL)
+      opengrep-working-directory:
+        type: string
+        default: .
+        description: Directory in which to execute Opengrep
+      opengrep-target:
+        type: string
+        default: .
+        description: Opengrep target relative to the working directory
+      opengrep-includes:
+        type: string
+        default: null
+        description: Newline-separated Opengrep include patterns
+      opengrep-exclude-rules:
+        type: string
+        default: null
+        description: Newline-separated Opengrep rule IDs to skip
+      use-sonarqube:
+        type: boolean
+        default: false
+        description: Whether to run SonarQube analysis (requires the SONAR_TOKEN secret)
+      sonarqube-host-url:
+        type: string
+        default: https://sonarcloud.io
+        description: SonarQube Server URL, or a SonarQube Cloud URL (https://sonarcloud.io or https://sonarqube.us)
+      sonarqube-organization:
+        type: string
+        default: null
+        description: SonarQube Cloud organization key; empty defers to sonar-project.properties
+      sonarqube-project-key:
+        type: string
+        default: null
+        description: SonarQube project key; empty defers to sonar-project.properties
+      sonarqube-args:
+        type: string
+        default: null
+        description: Additional SonarScanner CLI arguments
+      sonarqube-wait-for-quality-gate:
+        type: boolean
+        default: true
+        description: Whether to wait for the SonarQube quality gate and fail the scan when it fails
+      sonarqube-runs-on:
+        type: string
+        default: ubuntu-latest
+        description: Runner label for SonarQube scan; must reach sonarqube-host-url and provide gpg and dirmngr
       trivy-config:
         type: string
         default: null
@@ -134,10 +186,16 @@ on:
       runs-on:
         type: string
         default: ubuntu-slim
-        description: Runner label for Docker-free OSV-Scanner, Trivy, Syft/Grype, and Semgrep scans
+        description: Runner label for Docker-free OSV-Scanner, Trivy, Syft/Grype, Semgrep, and Opengrep scans
     secrets:
       BC_API_KEY:
         required: false
+      SONAR_TOKEN:
+        required: false
+        description: SonarQube authentication token; required when use-sonarqube is true
+      SONAR_ROOT_CERT:
+        required: false
+        description: Additional PEM certificate for a SonarQube Server with a private CA
 permissions: {}
 defaults:
   run:
@@ -166,6 +224,34 @@ jobs:
       restrict-to-files: ${{ inputs.semgrep-restrict-to-files }}
       exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
       runs-on: ${{ inputs.runs-on }}
+  opengrep-scan:
+    if: inputs.use-opengrep
+    permissions:
+      contents: read
+    uses: $/.github/workflows/opengrep-scan.yml
+    with:
+      config: ${{ inputs.opengrep-config }}
+      working-directory: ${{ inputs.opengrep-working-directory }}
+      target: ${{ inputs.opengrep-target }}
+      includes: ${{ inputs.opengrep-includes }}
+      exclude-rules: ${{ inputs.opengrep-exclude-rules }}
+      runs-on: ${{ inputs.runs-on }}
+  sonarqube-scan:
+    if: inputs.use-sonarqube
+    permissions:
+      contents: read
+    uses: $/.github/workflows/sonarqube-scan.yml
+    with:
+      package-path: ${{ inputs.package-path }}
+      host-url: ${{ inputs.sonarqube-host-url }}
+      organization: ${{ inputs.sonarqube-organization }}
+      project-key: ${{ inputs.sonarqube-project-key }}
+      args: ${{ inputs.sonarqube-args }}
+      wait-for-quality-gate: ${{ inputs.sonarqube-wait-for-quality-gate }}
+      runs-on: ${{ inputs.sonarqube-runs-on }}
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_ROOT_CERT: ${{ secrets.SONAR_ROOT_CERT }}
   trivy-scan:
     if: inputs.use-trivy
     permissions:

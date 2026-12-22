@@ -1,0 +1,88 @@
+---
+name: Opengrep scan
+on:
+  workflow_call:
+    inputs:
+      config:
+        type: string
+        default: p/default
+        description: Newline-separated Opengrep rule sources (registry entry, file, directory, URL, or git+URL); auto sends the project URL to the Semgrep Registry
+      working-directory:
+        type: string
+        default: .
+        description: Directory in which to execute Opengrep
+      target:
+        type: string
+        default: .
+        description: Opengrep target relative to the working directory
+      includes:
+        type: string
+        default: null
+        description: Newline-separated Opengrep include patterns
+      exclude-rules:
+        type: string
+        default: null
+        description: Newline-separated Opengrep rule IDs to skip
+      runs-on:
+        type: string
+        default: ubuntu-slim
+        description: Linux runner label for Opengrep scan
+permissions: {}
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+    working-directory: .
+jobs:
+  opengrep-scan:
+    permissions:
+      contents: read
+    runs-on: ${{ inputs.runs-on }}
+    env:
+      # renovate: datasource=github-releases depName=opengrep/opengrep
+      OPENGREP_VERSION: v2.2.0
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Opengrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "${RUNNER_OS}-${RUNNER_ARCH}" in
+            Linux-X64) asset=opengrep_linux_x86 ;;
+            Linux-ARM64) asset=opengrep_linux_aarch64 ;;
+            *) echo "::error::Unsupported runner for Opengrep: ${RUNNER_OS}-${RUNNER_ARCH}"; exit 1 ;;
+          esac
+          opengrep_bin="${RUNNER_TEMP}/${asset}"
+          gh release download "${OPENGREP_VERSION}" --repo opengrep/opengrep \
+            --pattern "${asset}" --output "${opengrep_bin}" --clobber
+          gh release verify-asset "${OPENGREP_VERSION}" "${opengrep_bin}" --repo opengrep/opengrep
+          chmod 0755 "${opengrep_bin}"
+          echo "OPENGREP_BIN=${opengrep_bin}" >> "${GITHUB_ENV}"
+      # Opengrep collects no metrics and has no --metrics option to disable.
+      - name: Run Opengrep SAST scan
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          OPENGREP_CONFIG: ${{ inputs.config }}
+          OPENGREP_TARGET: ${{ inputs.target }}
+          OPENGREP_INCLUDES: ${{ inputs.includes }}
+          OPENGREP_EXCLUDE_RULES: ${{ inputs.exclude-rules }}
+        run: |
+          args=(scan --error)
+          append_args() {
+            local option="$1" value
+            while IFS= read -r value; do
+              if [[ -n "${value}" ]]; then
+                args+=("${option}" "${value}")
+              fi
+            done <<< "$2"
+          }
+          append_args --config "${OPENGREP_CONFIG}"
+          if (( ${#args[@]} == 2 )); then
+            echo "::error::config (opengrep-config) input produced no entries"
+            exit 1
+          fi
+          append_args --include "${OPENGREP_INCLUDES}"
+          append_args --exclude-rule "${OPENGREP_EXCLUDE_RULES}"
+          "${OPENGREP_BIN}" "${args[@]}" -- "${OPENGREP_TARGET}"
