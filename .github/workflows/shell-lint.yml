@@ -105,12 +105,14 @@ jobs:
       # `env` left enabled, the action also exports the installed tool bin
       # directories to GITHUB_PATH for later steps.
       - name: Write pinned ShellCheck and shfmt mise config
+        env:
+          USE_SHFMT: ${{ inputs.use-shfmt }}
         run: |
           config_dir="${RUNNER_TEMP}/shell-lint-mise"
           mkdir -p "${config_dir}"
           {
             printf '[tools]\nshellcheck = "%s"\n' "${SHELLCHECK_VERSION}"
-            if [[ "${{ inputs.use-shfmt }}" == "true" ]]; then
+            if [[ "${USE_SHFMT}" == "true" ]]; then
               printf 'shfmt = "%s"\n' "${SHFMT_VERSION}"
             fi
           } > "${config_dir}/mise.toml"

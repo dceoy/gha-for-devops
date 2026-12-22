@@ -292,12 +292,14 @@ jobs:
       # `env` left enabled, the action also exports the installed tool bin
       # directories to GITHUB_PATH for later steps.
       - name: Write pinned actionlint and ShellCheck mise config
+        env:
+          USE_SHELLCHECK: ${{ inputs.use-shellcheck }}
         run: |
           config_dir="${RUNNER_TEMP}/actions-lint-mise"
           mkdir -p "${config_dir}"
           {
             printf '[tools]\nactionlint = "%s"\n' "${ACTIONLINT_VERSION}"
-            if [[ "${{ inputs.use-shellcheck }}" == "true" ]]; then
+            if [[ "${USE_SHELLCHECK}" == "true" ]]; then
               printf 'shellcheck = "%s"\n' "${SHELLCHECK_VERSION}"
             fi
           } > "${config_dir}/mise.toml"
