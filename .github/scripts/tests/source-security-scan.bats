@@ -142,12 +142,14 @@ JS
       html) file=html-lint-and-scan.yml ;;
     esac
     path="${REPO_ROOT}/.github/workflows/${file}"
-    [ "$(yq -r '.on.workflow_call.inputs."use-osv-scanner".default' "${path}")" = true ]
+    [ "$(yq -r '.on.workflow_call.inputs."use-osv-scanner"' "${path}")" = null ]
     [ "$(yq -r '.on.workflow_call.inputs."use-trivy"' "${path}")" = null ]
     [ "$(yq -r '.on.workflow_call.inputs."trivy-report-artifact-name"' "${path}")" = null ]
     [ "$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/source-security-scan.yml") | .uses' "${path}")" = '$/.github/workflows/source-security-scan.yml' ]
+    [ "$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/source-security-scan.yml") | .with."use-osv-scanner"' "${path}")" = false ]
     [ "$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/source-security-scan.yml") | .with."use-trivy"' "${path}")" = false ]
     [ "$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/source-security-scan.yml") | .with."trivy-report-artifact-name"' "${path}")" = null ]
+    [[ "$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/source-security-scan.yml") | .if' "${path}")" != *use-osv-scanner* ]]
     [[ "$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/source-security-scan.yml") | .if' "${path}")" != *use-trivy* ]]
     ! grep -Fq 'OSV_SCANNER_VERSION' "${path}"
     ! grep -Fq 'aquasecurity/trivy-action@' "${path}"
