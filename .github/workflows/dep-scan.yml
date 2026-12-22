@@ -1,0 +1,25 @@
+---
+# Compatibility shim for the v2 dep-scan workflow, retained so existing
+# @v2 callers keep resolving after the rename to owasp-dep-scan.yml.
+# Remove in the next major release.
+name: OWASP dep-scan
+on:
+  workflow_call:
+    inputs:
+      package-path:
+        type: string
+        default: .
+        description: Repository-relative directory to scan
+      report-artifact-name:
+        type: string
+        default: dep-scan-report
+        description: Artifact name for raw OWASP dep-scan evidence (may contain private paths)
+permissions: {}
+jobs:
+  dep-scan:
+    permissions:
+      contents: read
+    uses: $/.github/workflows/owasp-dep-scan.yml
+    with:
+      package-path: ${{ inputs.package-path }}
+      report-artifact-name: ${{ inputs.report-artifact-name }}

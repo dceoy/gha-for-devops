@@ -133,8 +133,32 @@ JS
   [ "$(yq -r '.on.workflow_call.inputs."trivy-exit-code".default' "$WORKFLOW")" = 1 ]
   [ "$(yq -r '.on.workflow_call.inputs."use-semgrep".default' "$WORKFLOW")" = false ]
   [ "$(yq -r '.on.workflow_call.inputs."use-owasp-dep-scan".default' "$WORKFLOW")" = false ]
-  [ ! -e "${REPO_ROOT}/.github/workflows/dep-scan.yml" ]
+  [ -f "${REPO_ROOT}/.github/workflows/dep-scan.yml" ]
+  [ "$(yq -r '.jobs."dep-scan".uses' "${REPO_ROOT}/.github/workflows/dep-scan.yml")" = '$/.github/workflows/owasp-dep-scan.yml' ]
+  [ "$(yq -r '.jobs."dep-scan".permissions.contents' "${REPO_ROOT}/.github/workflows/dep-scan.yml")" = read ]
+  [ "$(yq -r '.jobs."dep-scan".with."package-path"' "${REPO_ROOT}/.github/workflows/dep-scan.yml")" = "\${{ inputs.package-path }}" ]
+  [ "$(yq -r '.jobs."dep-scan".with."report-artifact-name"' "${REPO_ROOT}/.github/workflows/dep-scan.yml")" = "\${{ inputs.report-artifact-name }}" ]
+  [ "$(yq -r '.on.workflow_call.inputs."package-path".default' "${REPO_ROOT}/.github/workflows/dep-scan.yml")" = . ]
+  [ "$(yq -r '.on.workflow_call.inputs."report-artifact-name".default' "${REPO_ROOT}/.github/workflows/dep-scan.yml")" = dep-scan-report ]
   [ -f "${OWASP_WORKFLOW}" ]
+  local osv_input osv_expr semgrep_input semgrep_expr
+  for osv_input in package-path requirements-txt runs-on; do
+    osv_expr="$(yq -r ".jobs.\"osv-scanner-scan\".with.\"${osv_input}\"" "$WORKFLOW")"
+    case "${osv_input}" in
+      runs-on) [ "${osv_expr}" = "\${{ inputs.runs-on }}" ] ;;
+      *) [ "${osv_expr}" = "\${{ inputs.${osv_input} }}" ] ;;
+    esac
+  done
+  for semgrep_input in exclude-cooldown-rules target includes file-names restrict-to-files runs-on; do
+    case "${semgrep_input}" in
+      runs-on) semgrep_expr="\${{ inputs.runs-on }}" ;;
+      *) semgrep_expr="\${{ inputs.semgrep-${semgrep_input} }}" ;;
+    esac
+    [ "$(yq -r ".jobs.\"semgrep-scan\".with.\"${semgrep_input}\"" "$WORKFLOW")" = "${semgrep_expr}" ]
+  done
+  [ "$(yq -r '.jobs."semgrep-scan".with."working-directory"' "$WORKFLOW")" = "\${{ inputs.semgrep-working-directory }}" ]
+  grep -Fq 'file-names (semgrep-file-names) input produced no entries' "${SEMGREP_WORKFLOW}"
+  grep -Fq 'No tracked files matched file-names (semgrep-file-names); skipping Semgrep.' "${SEMGREP_WORKFLOW}"
   [ "$(yq -r '.jobs."owasp-dep-scan".permissions.contents' "${OWASP_WORKFLOW}")" = read ]
   [ "$(yq -r '.on.workflow_call.inputs."runs-on".default' "${OSV_WORKFLOW}")" = ubuntu-slim ]
   [ "$(yq -r '.jobs."osv-scanner-scan".runs-on' "${OSV_WORKFLOW}")" = "\${{ inputs.runs-on }}" ]

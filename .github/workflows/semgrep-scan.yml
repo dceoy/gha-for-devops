@@ -88,7 +88,7 @@ jobs:
               [[ -n "${f}" ]] && files+=("${f}")
             done <<< "${SEMGREP_FILE_NAMES}"
             if (( ${#files[@]} == 0 )); then
-              echo "::error::file-names input produced no entries"
+              echo "::error::file-names (semgrep-file-names) input produced no entries"
               exit 1
             fi
             targets=()
@@ -96,7 +96,7 @@ jobs:
               targets+=("${f}")
             done < <(git ls-files -z -- "${files[@]}")
             if (( ${#targets[@]} == 0 )); then
-              echo "No tracked files matched file-names; skipping Semgrep."
+              echo "No tracked files matched file-names (semgrep-file-names); skipping Semgrep."
               exit 0
             fi
             uvx "${args[@]}" -- "${targets[@]}"
