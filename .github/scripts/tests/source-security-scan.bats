@@ -133,13 +133,7 @@ JS
   [ "$(yq -r '.on.workflow_call.inputs."trivy-exit-code".default' "$WORKFLOW")" = 1 ]
   [ "$(yq -r '.on.workflow_call.inputs."use-semgrep".default' "$WORKFLOW")" = false ]
   [ "$(yq -r '.on.workflow_call.inputs."use-owasp-dep-scan".default' "$WORKFLOW")" = false ]
-  [ -f "${REPO_ROOT}/.github/workflows/dep-scan.yml" ]
-  [ "$(yq -r '.jobs."dep-scan".uses' "${REPO_ROOT}/.github/workflows/dep-scan.yml")" = '$/.github/workflows/owasp-dep-scan.yml' ]
-  [ "$(yq -r '.jobs."dep-scan".permissions.contents' "${REPO_ROOT}/.github/workflows/dep-scan.yml")" = read ]
-  [ "$(yq -r '.jobs."dep-scan".with."package-path"' "${REPO_ROOT}/.github/workflows/dep-scan.yml")" = "\${{ inputs.package-path }}" ]
-  [ "$(yq -r '.jobs."dep-scan".with."report-artifact-name"' "${REPO_ROOT}/.github/workflows/dep-scan.yml")" = "\${{ inputs.report-artifact-name }}" ]
-  [ "$(yq -r '.on.workflow_call.inputs."package-path".default' "${REPO_ROOT}/.github/workflows/dep-scan.yml")" = . ]
-  [ "$(yq -r '.on.workflow_call.inputs."report-artifact-name".default' "${REPO_ROOT}/.github/workflows/dep-scan.yml")" = dep-scan-report ]
+  run ! test -e "${REPO_ROOT}/.github/workflows/dep-scan.yml"
   [ -f "${OWASP_WORKFLOW}" ]
   local osv_input osv_expr semgrep_input semgrep_expr
   for osv_input in package-path requirements-txt runs-on; do
