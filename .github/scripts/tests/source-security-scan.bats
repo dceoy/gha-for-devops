@@ -16,28 +16,13 @@ setup() {
 
 prepare_osv_stub() {
   export OSV_ARGS="${BATS_TEST_TMPDIR}/osv-args"
-  cat > "${BATS_TEST_TMPDIR}/osv-scanner" << 'SH'
+  mkdir -p "${BATS_TEST_TMPDIR}/stub-bin"
+  cat > "${BATS_TEST_TMPDIR}/stub-bin/osv-scanner" << 'SH'
 #!/usr/bin/env bash
 printf '%s\0' "$@" > "${OSV_ARGS}"
 exit "${OSV_EXIT_CODE:-0}"
 SH
-  chmod +x "${BATS_TEST_TMPDIR}/osv-scanner"
-}
-
-prepare_mise_stub() {
-  export MISE_LOG="${BATS_TEST_TMPDIR}/mise-log"
-  mkdir -p "${BATS_TEST_TMPDIR}/stub-bin"
-  cat > "${BATS_TEST_TMPDIR}/stub-bin/mise" << 'SH'
-#!/usr/bin/env bash
-printf '%s|%s\n' "${PWD}" "$*" >> "${MISE_LOG}"
-case "$1" in
-  trust) ;;
-  install) cp mise.toml "${MISE_LOG}.toml" ;;
-  which) [[ "$2" == osv-scanner ]] && echo "${PWD}/installs/osv-scanner" ;;
-  *) exit 1 ;;
-esac
-SH
-  chmod +x "${BATS_TEST_TMPDIR}/stub-bin/mise"
+  chmod +x "${BATS_TEST_TMPDIR}/stub-bin/osv-scanner"
 }
 
 run_osv_scan() {
@@ -45,54 +30,37 @@ run_osv_scan() {
   local requirements="${2:-}"
   shift 2 || :
   cd "${BATS_TEST_TMPDIR}" || return
-  run env "SCAN_PATH=${target}" "REQUIREMENTS_TXT_PATH=${requirements}" \
+  run env "PATH=${BATS_TEST_TMPDIR}/stub-bin:${PATH}" \
+    "SCAN_PATH=${target}" "REQUIREMENTS_TXT_PATH=${requirements}" \
     "GITHUB_WORKSPACE=${BATS_TEST_TMPDIR}" \
-    "OSV_SCANNER_BIN=${BATS_TEST_TMPDIR}/osv-scanner" \
     "$@" bash -euo pipefail "${OSV_SCRIPT}"
 }
 
 @test "OSV-Scanner is installed by mise outside the checkout and run directly" {
-  prepare_mise_stub
-  local step='.jobs."osv-scanner-scan".steps[] | select(.name == "Install OSV-Scanner")'
+  local step='.jobs."osv-scanner-scan".steps[] | select(.name == "Set up mise")'
   [[ "${OSV_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
   [[ "${MISE_VERSION}" =~ ^[0-9]{4}\.[0-9]+\.[0-9]+$ ]]
-  [[ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Set up mise") | .uses' "${OSV_WORKFLOW}")" =~ ^jdx/mise-action@[a-f0-9]{40}$ ]]
-  [ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Set up mise") | .with.install' "${OSV_WORKFLOW}")" = false ]
-  [ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Set up mise") | .with.version' "${OSV_WORKFLOW}")" = "\${{ env.MISE_VERSION }}" ]
-  [ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Set up mise") | .with.cache' "${OSV_WORKFLOW}")" = false ]
-  [ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Set up mise") | .with.working_directory' "${OSV_WORKFLOW}")" = "\${{ runner.temp }}" ]
-  [ "$(yq -r "${step} | .\"working-directory\"" "${OSV_WORKFLOW}")" = "\${{ runner.temp }}" ]
-  yq -r "${step} | .run" "${OSV_WORKFLOW}" > "${BATS_TEST_TMPDIR}/install.sh"
-  mkdir -p "${BATS_TEST_TMPDIR}/runner-temp"
-  : > "${BATS_TEST_TMPDIR}/github-env"
-  run env "PATH=${BATS_TEST_TMPDIR}/stub-bin:${PATH}" "OSV_SCANNER_VERSION=${OSV_VERSION}" \
-    "RUNNER_TEMP=${BATS_TEST_TMPDIR}/runner-temp" "GITHUB_ENV=${BATS_TEST_TMPDIR}/github-env" \
-    bash -euo pipefail "${BATS_TEST_TMPDIR}/install.sh"
-  [ "${status}" -eq 0 ]
-  # Every mise call runs in the trusted directory, never in the caller checkout.
-  while IFS='|' read -r dir _; do
-    [ "${dir}" = "${BATS_TEST_TMPDIR}/runner-temp/osv-scanner-mise" ]
-  done < "${MISE_LOG}"
-  grep -Fq '|install' "${MISE_LOG}"
-  grep -Fxq "\"aqua:google/osv-scanner\" = \"${OSV_VERSION}\"" "${MISE_LOG}.toml"
-  grep -Fxq "OSV_SCANNER_BIN=${BATS_TEST_TMPDIR}/runner-temp/osv-scanner-mise/installs/osv-scanner" "${BATS_TEST_TMPDIR}/github-env"
+  [[ "$(yq -r "${step} | .uses" "${OSV_WORKFLOW}")" =~ ^jdx/mise-action@[a-f0-9]{40}$ ]]
+  [ "$(yq -r "${step} | .env.MISE_CEILING_PATHS" "${OSV_WORKFLOW}")" = "\${{ runner.temp }}" ]
+  [ "$(yq -r "${step} | .with.version" "${OSV_WORKFLOW}")" = "\${{ env.MISE_VERSION }}" ]
+  [ "$(yq -r "${step} | .with.working_directory" "${OSV_WORKFLOW}")" = "\${{ runner.temp }}" ]
+  [ "$(yq -r "${step} | .with.add_shims_to_path" "${OSV_WORKFLOW}")" = false ]
+  [ "$(yq -r "${step} | .with.env" "${OSV_WORKFLOW}")" = false ]
+  grep -Fxq "\"aqua:google/osv-scanner\" = \"\${{ env.OSV_SCANNER_VERSION }}\"" <<< "$(yq -r "${step} | .with.mise_toml" "${OSV_WORKFLOW}")"
   run ! grep -Fq 'mise exec' "${OSV_WORKFLOW}"
   run ! grep -Fq 'checksum=' "${OSV_WORKFLOW}"
 }
 
 @test "OSV binary cache is saved before security scanning" {
-  [[ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Restore pinned OSV-Scanner installation") | .with.path' "${OSV_WORKFLOW}")" == */mise/installs ]]
-  [ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Restore pinned OSV-Scanner installation") | .with.key' "${OSV_WORKFLOW}")" = "osv-scanner-tools-\${{ runner.os }}-\${{ runner.arch }}-\${{ env.OSV_SCANNER_VERSION }}" ]
-  [ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Save pinned OSV-Scanner installation") | .with.key' "${OSV_WORKFLOW}")" = "\${{ steps.osv-tool-cache.outputs.cache-primary-key }}" ]
-  [ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Save pinned OSV-Scanner installation") | .if' "${OSV_WORKFLOW}")" = "steps.osv-tool-cache.outputs.cache-hit != 'true'" ]
   local steps
   steps="$(yq -o=json '.jobs."osv-scanner-scan".steps' "${OSV_WORKFLOW}")"
-  [ "$(jq -r '[.[] | select(.name == "Restore pinned OSV-Scanner installation") | .uses][0]' <<< "${steps}")" = 'actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9' ]
-  [ "$(jq -r '[.[] | select(.name == "Save pinned OSV-Scanner installation") | .uses][0]' <<< "${steps}")" = 'actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9' ]
-  local save_index scan_index
-  save_index="$(jq -r 'to_entries[] | select(.value.name == "Save pinned OSV-Scanner installation") | .key' <<< "${steps}")"
+  [ "$(jq -r '.[] | select(.name == "Set up mise") | .with.cache' <<< "${steps}")" = true ]
+  [ "$(jq -r '.[] | select(.name == "Set up mise") | .with.cache_key_prefix' <<< "${steps}")" = osv-scanner-tools ]
+  [ "$(jq -r '.[] | select(.name == "Set up mise") | .with.cache_save_post // false' <<< "${steps}")" = false ]
+  local mise_index scan_index
+  mise_index="$(jq -r 'to_entries[] | select(.value.name == "Set up mise") | .key' <<< "${steps}")"
   scan_index="$(jq -r 'to_entries[] | select(.value.name == "Run OSV-Scanner") | .key' <<< "${steps}")"
-  ((save_index < scan_index))
+  ((mise_index < scan_index))
 }
 
 @test "Renovate extracts the pinned OSV-Scanner and mise versions" {
@@ -157,7 +125,7 @@ JS
   [ "$(yq -r '.on.workflow_call.inputs."runs-on".default' "${OSV_WORKFLOW}")" = ubuntu-slim ]
   [ "$(yq -r '.jobs."osv-scanner-scan".runs-on' "${OSV_WORKFLOW}")" = "\${{ inputs.runs-on }}" ]
   [ "$(yq -r '.jobs."osv-scanner-scan".permissions.contents' "${OSV_WORKFLOW}")" = read ]
-  grep -Fq "\"\${OSV_SCANNER_BIN}\" \"\${args[@]}\"" "${OSV_WORKFLOW}"
+  grep -Fq "osv-scanner \"\${args[@]}\"" "${OSV_WORKFLOW}"
   [[ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Set up Go for call analysis") | .uses' "${OSV_WORKFLOW}")" =~ ^actions/setup-go@[a-f0-9]{40}$ ]]
   [ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Set up Go for call analysis") | .with."go-version"' "${OSV_WORKFLOW}")" = stable ]
   [ "$(yq -r '.jobs."osv-scanner-scan".steps[] | select(.name == "Set up Go for call analysis") | .with.cache' "${OSV_WORKFLOW}")" = false ]
