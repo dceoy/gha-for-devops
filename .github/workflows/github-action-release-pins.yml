@@ -173,7 +173,7 @@ jobs:
           PY
       - name: Create release pins pull request
         if: steps.release.outputs.tag != ''
-        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1  # v8.1.3
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03  # v8.1.4
         with:
           token: ${{ secrets.GH_TOKEN || github.token }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
           commit-message: Update release pins for ${{ steps.release.outputs.tag }}
