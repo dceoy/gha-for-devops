@@ -170,6 +170,31 @@ JS
   grep -Fq 'steps.semgrep.outcome' "${SEMGREP_WORKFLOW}"
 }
 
+@test "Source scanner keeps Opengrep and SonarQube opt-in and forwards every input and secret" {
+  local job input caller_input expected callee
+  for job in opengrep sonarqube; do
+    callee="${REPO_ROOT}/.github/workflows/${job}-scan.yml"
+    [ "$(yq -r ".on.workflow_call.inputs.\"use-${job}\".default" "$WORKFLOW")" = false ]
+    [ "$(yq -r ".jobs.\"${job}-scan\".if" "$WORKFLOW")" = "inputs.use-${job}" ]
+    [ "$(yq -r ".jobs.\"${job}-scan\".uses" "$WORKFLOW")" = "\$/.github/workflows/${job}-scan.yml" ]
+    [ "$(yq -o=json -I=0 ".jobs.\"${job}-scan\".permissions" "$WORKFLOW")" = '{"contents":"read"}' ]
+    while IFS= read -r input; do
+      case "${job}/${input}" in
+        opengrep/runs-on | sonarqube/package-path) caller_input="${input}" ;;
+        *) caller_input="${job}-${input}" ;;
+      esac
+      expected="\${{ inputs.${caller_input} }}"
+      [ "$(yq -r ".jobs.\"${job}-scan\".with.\"${input}\"" "$WORKFLOW")" = "${expected}" ]
+      [ "$(yq -r ".on.workflow_call.inputs.\"${caller_input}\".default" "$WORKFLOW")" = "$(yq -r ".on.workflow_call.inputs.\"${input}\".default" "${callee}")" ]
+    done < <(yq -r '.on.workflow_call.inputs | keys | .[]' "${callee}")
+  done
+  for input in SONAR_TOKEN SONAR_ROOT_CERT; do
+    [ "$(yq -r ".on.workflow_call.secrets.${input}.required" "$WORKFLOW")" = false ]
+    [ "$(yq -r ".on.workflow_call.secrets.${input}.required" "${callee}")" = false ]
+    [ "$(yq -r ".jobs.\"sonarqube-scan\".secrets.${input}" "$WORKFLOW")" = "\${{ secrets.${input} }}" ]
+  done
+}
+
 @test "OWASP dep-scan trusted-event guard accepts only branches, schedules, and dispatches" {
   # github.ref_name is 'main' for both the default branch and a tag named
   # 'main'; only the branch form must be trusted for containerized scans.
