@@ -29,9 +29,12 @@ run_summary() {
   [ "$(yq -r '.jobs."scorecard-assessment".permissions.actions' "${REUSABLE}")" = read ]
   [ "$(yq -r '.on.workflow_call.inputs | has("publish-results")' "${REUSABLE}")" = false ]
   [ "$(yq -r '.jobs | has("analysis")' "${REUSABLE}")" = false ]
-  [ "$(yq -r '.jobs."scorecard-assessment".steps[] | select(.uses == "ossf/scorecard-action*") | .with.publish_results' "${REUSABLE}")" = false ]
-  yq -r '.jobs."scorecard-assessment".steps[] | select(.uses == "ossf/scorecard-action*") | .uses' "${REUSABLE}" \
-    | grep -Eq '^ossf/scorecard-action@[a-f0-9]{40}$'
+  [ "$(yq -r '.jobs."scorecard-assessment"."runs-on"' "${REUSABLE}")" = ubuntu-slim ]
+  [ "$(yq -r '.jobs."scorecard-assessment".env.MISE_USE_VERSIONS_HOST_TRACK' "${REUSABLE}")" = false ]
+  yq -r '.jobs."scorecard-assessment".env.SCORECARD_VERSION' "${REUSABLE}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'
+  yq -r '.jobs."scorecard-assessment".steps[] | select(.name == "Set up Scorecard with mise") | .uses' "${REUSABLE}" \
+    | grep -Eq '^jdx/mise-action@[a-f0-9]{40}$'
+  run ! grep -Fq 'ossf/scorecard-action' "${REUSABLE}"
   [ "$(yq -r '.on.workflow_call.inputs."min-score".default' "${REUSABLE}")" = "" ]
   [ "$(yq -r '.on.workflow_call.secrets.SCORECARD_TOKEN.required' "${REUSABLE}")" = false ]
 }

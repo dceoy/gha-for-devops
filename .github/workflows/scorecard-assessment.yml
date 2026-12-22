@@ -29,7 +29,11 @@ jobs:
     permissions:
       contents: read
       actions: read
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
+    env:
+      MISE_USE_VERSIONS_HOST_TRACK: 'false'
+      # renovate: datasource=github-releases depName=ossf/scorecard
+      SCORECARD_VERSION: v5.7.0
     steps:
       - name: Validate inputs
         env:
@@ -39,17 +43,31 @@ jobs:
             echo "::error::min-score must be a number between 0 and 10."
             exit 1
           fi
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Write pinned Scorecard mise config
+        run: |
+          [[ "${SCORECARD_VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid SCORECARD_VERSION: ${SCORECARD_VERSION}"; exit 1; }
+          config_dir="${RUNNER_TEMP}/scorecard-mise"
+          mkdir -p "${config_dir}"
+          cat > "${config_dir}/mise.toml" <<EOF
+          [tools]
+          scorecard = "${SCORECARD_VERSION#v}"
+          EOF
+      - name: Set up Scorecard with mise
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
+        env:
+          MISE_CEILING_PATHS: ${{ runner.temp }}
+          MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}
         with:
-          persist-credentials: false
+          working_directory: ${{ runner.temp }}/scorecard-mise
+          add_shims_to_path: false
+          cache: true
+          cache_key_prefix: scorecard-v1
       - name: Run OpenSSF Scorecard
-        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5  # v2.6.0
-        with:
-          results_file: ${{ runner.temp }}/scorecard.json
-          results_format: json
-          publish_results: false
-          repo_token: ${{ secrets.SCORECARD_TOKEN || github.token }}
+        env:
+          GITHUB_AUTH_TOKEN: ${{ secrets.SCORECARD_TOKEN || github.token }}
+          RESULT_FILE: ${{ runner.temp }}/scorecard.json
+        run: |
+          scorecard --repo="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" --format=json --output="${RESULT_FILE}"
       - name: Upload Scorecard result
         if: ${{ !cancelled() && inputs.results-artifact-name != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2

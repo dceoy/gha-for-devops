@@ -1,0 +1,107 @@
+#!/usr/bin/env bats
+
+bats_require_minimum_version 1.5.0
+
+setup() {
+  REPO_ROOT="$(git -C "${BATS_TEST_DIRNAME}" rev-parse --show-toplevel)"
+  DOCKER_LINT="${REPO_ROOT}/.github/workflows/docker-lint-and-scan.yml"
+  SOURCE_SCAN="${REPO_ROOT}/.github/workflows/source-security-scan.yml"
+  CFN_LINT="${REPO_ROOT}/.github/workflows/aws-cloudformation-lint.yml"
+  SCORECARD="${REPO_ROOT}/.github/workflows/scorecard-assessment.yml"
+
+  export RUNNER_TEMP="${BATS_TEST_TMPDIR}/runner"
+  mkdir -p "${RUNNER_TEMP}" "${BATS_TEST_TMPDIR}/bin"
+  export PATH="${BATS_TEST_TMPDIR}/bin:${PATH}"
+
+  for cmd in hadolint checkov scorecard; do
+    cat > "${BATS_TEST_TMPDIR}/bin/${cmd}" << 'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > "${STUB_ARGS}"
+printf '%s\n' "${BC_API_KEY-__UNSET__}" > "${STUB_ENV}"
+exit "${STUB_EXIT_CODE:-0}"
+SH
+    chmod +x "${BATS_TEST_TMPDIR}/bin/${cmd}"
+  done
+
+  export STUB_ARGS="${BATS_TEST_TMPDIR}/stub-args"
+  export STUB_ENV="${BATS_TEST_TMPDIR}/stub-env"
+}
+
+@test "Hadolint runs via pinned mise on ubuntu-slim and supports recursive and single-file modes" {
+  [ "$(yq -r '.on.workflow_call.inputs."runs-on".default' "${DOCKER_LINT}")" = ubuntu-slim ]
+  [ "$(yq -r '.jobs."docker-lint-and-scan".env.MISE_USE_VERSIONS_HOST_TRACK' "${DOCKER_LINT}")" = false ]
+  yq -r '.jobs."docker-lint-and-scan".env.HADOLINT_VERSION' "${DOCKER_LINT}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'
+  yq -r '.jobs."docker-lint-and-scan".steps[] | select(.name == "Set up Hadolint with mise") | .uses' "${DOCKER_LINT}" \
+    | grep -Eq '^jdx/mise-action@[a-f0-9]{40}$'
+  run ! grep -Fq 'hadolint/hadolint-action' "${DOCKER_LINT}"
+
+  yq -r '.jobs."docker-lint-and-scan".steps[] | select(.name == "Lint the code using hadolint") | .run' "${DOCKER_LINT}" > "${BATS_TEST_TMPDIR}/hadolint.sh"
+  local work="${BATS_TEST_TMPDIR}/work"
+  mkdir -p "${work}/app" "${work}/.git"
+  touch "${work}/Dockerfile" "${work}/app/Dockerfile" "${work}/.git/Dockerfile"
+
+  cd "${work}"
+  run env HADOLINT_DOCKERFILE=Dockerfile HADOLINT_FAILURE_THRESHOLD=warning HADOLINT_RECURSIVE=true bash -euo pipefail "${BATS_TEST_TMPDIR}/hadolint.sh"
+  [ "${status}" -eq 0 ]
+  mapfile -t args < "${STUB_ARGS}"
+  [[ " ${args[*]} " == *" --failure-threshold warning -- ./Dockerfile ./app/Dockerfile "* ]]
+  [[ " ${args[*]} " != *".git/Dockerfile"* ]]
+
+  run env HADOLINT_DOCKERFILE=MissingDockerfile HADOLINT_FAILURE_THRESHOLD=error HADOLINT_RECURSIVE=true bash -euo pipefail "${BATS_TEST_TMPDIR}/hadolint.sh"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"No files matching 'MissingDockerfile' found."* ]]
+
+  run env HADOLINT_DOCKERFILE=app/Dockerfile HADOLINT_FAILURE_THRESHOLD=error HADOLINT_RECURSIVE=false bash -euo pipefail "${BATS_TEST_TMPDIR}/hadolint.sh"
+  [ "${status}" -eq 0 ]
+  mapfile -t args < "${STUB_ARGS}"
+  [[ " ${args[*]} " == *" --failure-threshold error -- app/Dockerfile "* ]]
+}
+
+@test "Checkov runs via pinned mise on ubuntu-slim and maps all CLI flags" {
+  [ "$(yq -r '.jobs."source-checkov"."runs-on"' "${SOURCE_SCAN}")" = "\${{ inputs.runs-on }}" ]
+  [ "$(yq -r '.on.workflow_call.inputs."runs-on".default' "${CFN_LINT}")" = ubuntu-slim ]
+  for wf in "${SOURCE_SCAN}" "${CFN_LINT}"; do
+    run ! grep -Fq 'bridgecrewio/checkov-action' "${wf}"
+  done
+
+  yq -r '.jobs."source-checkov".steps[] | select(.name == "Run Checkov") | .run' "${SOURCE_SCAN}" > "${BATS_TEST_TMPDIR}/checkov.sh"
+  run env \
+    CHECKOV_DIRECTORY=infra \
+    CHECKOV_FRAMEWORK=terraform,dockerfile \
+    CHECKOV_SKIP_FRAMEWORK=secrets \
+    CHECKOV_CHECK=CKV_AWS_1 \
+    CHECKOV_SKIP_CHECK=CKV_DOCKER_2 \
+    CHECKOV_CONFIG_FILE=.checkov.yml \
+    CHECKOV_OUTPUT_FORMAT='cli, sarif' \
+    CHECKOV_OUTPUT_FILE_PATH=console,results.sarif \
+    CHECKOV_SOFT_FAIL=true \
+    BC_API_KEY='' \
+    bash -euo pipefail "${BATS_TEST_TMPDIR}/checkov.sh"
+  [ "${status}" -eq 0 ]
+  mapfile -t args < "${STUB_ARGS}"
+  [[ " ${args[*]} " == *" --directory infra "* ]]
+  [[ " ${args[*]} " == *" --framework terraform,dockerfile "* ]]
+  [[ " ${args[*]} " == *" --skip-framework secrets "* ]]
+  [[ " ${args[*]} " == *" --check CKV_AWS_1 "* ]]
+  [[ " ${args[*]} " == *" --skip-check CKV_DOCKER_2 "* ]]
+  [[ " ${args[*]} " == *" --config-file .checkov.yml "* ]]
+  [[ " ${args[*]} " == *" -o cli -o sarif "* ]]
+  [[ " ${args[*]} " == *" --output-file-path console,results.sarif "* ]]
+  [[ " ${args[*]} " == *" --soft-fail "* ]]
+  [ "$(cat "${STUB_ENV}")" = '__UNSET__' ]
+}
+
+@test "Scorecard CLI runs against GITHUB_REPOSITORY and writes JSON output" {
+  yq -r '.jobs."scorecard-assessment".steps[] | select(.name == "Run OpenSSF Scorecard") | .run' "${SCORECARD}" > "${BATS_TEST_TMPDIR}/scorecard.sh"
+  run env \
+    GITHUB_SERVER_URL=https://github.com \
+    GITHUB_REPOSITORY=dceoy/example \
+    GITHUB_AUTH_TOKEN=tok \
+    RESULT_FILE="${RUNNER_TEMP}/scorecard.json" \
+    bash -euo pipefail "${BATS_TEST_TMPDIR}/scorecard.sh"
+  [ "${status}" -eq 0 ]
+  mapfile -t args < "${STUB_ARGS}"
+  [[ " ${args[*]} " == *" --repo=https://github.com/dceoy/example "* ]]
+  [[ " ${args[*]} " == *" --format=json "* ]]
+  [[ " ${args[*]} " == *" --output=${RUNNER_TEMP}/scorecard.json "* ]]
+}
