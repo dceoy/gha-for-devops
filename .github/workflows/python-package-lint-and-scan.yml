@@ -72,7 +72,7 @@ on:
         required: false
         type: boolean
         description: Whether to scan dependencies, secrets, and misconfiguration using Trivy
-        default: false
+        default: true
       trivy-report-artifact-name:
         required: false
         type: string

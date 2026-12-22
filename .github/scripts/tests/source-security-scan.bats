@@ -143,7 +143,7 @@ JS
     esac
     path="${REPO_ROOT}/.github/workflows/${file}"
     [ "$(yq -r '.on.workflow_call.inputs."use-osv-scanner".default' "${path}")" = false ]
-    [ "$(yq -r '.on.workflow_call.inputs."use-trivy".default' "${path}")" = false ]
+    [ "$(yq -r '.on.workflow_call.inputs."use-trivy".default' "${path}")" = true ]
     [ "$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/source-security-scan.yml") | .uses' "${path}")" = '$/.github/workflows/source-security-scan.yml' ]
     ! grep -Fq 'OSV_SCANNER_VERSION' "${path}"
     ! grep -Fq 'aquasecurity/trivy-action@' "${path}"
