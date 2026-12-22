@@ -245,11 +245,8 @@ jobs:
         run: |
           args=(--failure-threshold "${HADOLINT_FAILURE_THRESHOLD}")
           if [[ "${HADOLINT_RECURSIVE}" == 'true' ]]; then
-            if [[ "${HADOLINT_DOCKERFILE}" == */* ]]; then
-              mapfile -d '' -t dockerfiles < <(find . -mindepth 1 -type d -name '.*' -prune -o -type f \( -path "./${HADOLINT_DOCKERFILE#./}" -o -path "*/${HADOLINT_DOCKERFILE#./}" \) -print0 | sort -z)
-            else
-              mapfile -d '' -t dockerfiles < <(find . -mindepth 1 -type d -name '.*' -prune -o -type f -name "${HADOLINT_DOCKERFILE}" -print0 | sort -z)
-            fi
+            shopt -s globstar nullglob
+            dockerfiles=(./**/"${HADOLINT_DOCKERFILE#./}")
             if (( ${#dockerfiles[@]} == 0 )); then
               echo "::error::No files matching '${HADOLINT_DOCKERFILE}' found."
               exit 1

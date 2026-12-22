@@ -38,9 +38,12 @@ SH
 
   yq -r '.jobs."docker-lint-and-scan".steps[] | select(.name == "Lint the code using hadolint") | .run' "${DOCKER_LINT}" > "${BATS_TEST_TMPDIR}/hadolint.sh"
   local work="${BATS_TEST_TMPDIR}/work"
-  mkdir -p "${work}/app" "${work}/.git" "${work}/services/app" "${work}/services/.hidden" "${work}/services/.devcontainer"
+  mkdir -p "${work}/app" "${work}/.git" "${work}/.devcontainer" "${work}/.hidden/app" \
+    "${work}/services/app" "${work}/services/.hidden" "${work}/services/.hidden/app" "${work}/services/.devcontainer"
   touch "${work}/Dockerfile" "${work}/app/Dockerfile" "${work}/.git/Dockerfile" \
-    "${work}/services/app/Dockerfile" "${work}/services/.hidden/Dockerfile" "${work}/services/.devcontainer/Dockerfile"
+    "${work}/.devcontainer/Dockerfile" "${work}/.hidden/app/Dockerfile" \
+    "${work}/services/app/Dockerfile" "${work}/services/.hidden/Dockerfile" \
+    "${work}/services/.hidden/app/Dockerfile" "${work}/services/.devcontainer/Dockerfile"
 
   cd "${work}"
   run env HADOLINT_DOCKERFILE=Dockerfile HADOLINT_FAILURE_THRESHOLD=warning HADOLINT_RECURSIVE=true bash -euo pipefail "${BATS_TEST_TMPDIR}/hadolint.sh"
@@ -48,8 +51,31 @@ SH
   mapfile -t args < "${STUB_ARGS}"
   [[ " ${args[*]} " == *" --failure-threshold warning -- ./Dockerfile ./app/Dockerfile ./services/app/Dockerfile "* ]]
   [[ " ${args[*]} " != *".git/Dockerfile"* ]]
+  [[ " ${args[*]} " != *".devcontainer/Dockerfile"* ]]
+  [[ " ${args[*]} " != *".hidden/app/Dockerfile"* ]]
   [[ " ${args[*]} " != *"services/.hidden/Dockerfile"* ]]
+  [[ " ${args[*]} " != *"services/.hidden/app/Dockerfile"* ]]
   [[ " ${args[*]} " != *"services/.devcontainer/Dockerfile"* ]]
+
+  run env HADOLINT_DOCKERFILE=.devcontainer/Dockerfile HADOLINT_FAILURE_THRESHOLD=error HADOLINT_RECURSIVE=true bash -euo pipefail "${BATS_TEST_TMPDIR}/hadolint.sh"
+  [ "${status}" -eq 0 ]
+  mapfile -t args < "${STUB_ARGS}"
+  [[ " ${args[*]} " == *" --failure-threshold error -- ./.devcontainer/Dockerfile ./services/.devcontainer/Dockerfile "* ]]
+
+  run env HADOLINT_DOCKERFILE=services/.devcontainer/Dockerfile HADOLINT_FAILURE_THRESHOLD=error HADOLINT_RECURSIVE=true bash -euo pipefail "${BATS_TEST_TMPDIR}/hadolint.sh"
+  [ "${status}" -eq 0 ]
+  mapfile -t args < "${STUB_ARGS}"
+  [[ " ${args[*]} " == *" --failure-threshold error -- ./services/.devcontainer/Dockerfile "* ]]
+
+  run env HADOLINT_DOCKERFILE=.hidden/app/Dockerfile HADOLINT_FAILURE_THRESHOLD=error HADOLINT_RECURSIVE=true bash -euo pipefail "${BATS_TEST_TMPDIR}/hadolint.sh"
+  [ "${status}" -eq 0 ]
+  mapfile -t args < "${STUB_ARGS}"
+  [[ " ${args[*]} " == *" --failure-threshold error -- ./.hidden/app/Dockerfile ./services/.hidden/app/Dockerfile "* ]]
+
+  run env HADOLINT_DOCKERFILE=./.devcontainer/Dockerfile HADOLINT_FAILURE_THRESHOLD=error HADOLINT_RECURSIVE=true bash -euo pipefail "${BATS_TEST_TMPDIR}/hadolint.sh"
+  [ "${status}" -eq 0 ]
+  mapfile -t args < "${STUB_ARGS}"
+  [[ " ${args[*]} " == *" --failure-threshold error -- ./.devcontainer/Dockerfile ./services/.devcontainer/Dockerfile "* ]]
 
   run env HADOLINT_DOCKERFILE=MissingDockerfile HADOLINT_FAILURE_THRESHOLD=error HADOLINT_RECURSIVE=true bash -euo pipefail "${BATS_TEST_TMPDIR}/hadolint.sh"
   [ "${status}" -eq 1 ]
