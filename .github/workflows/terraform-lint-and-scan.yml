@@ -33,15 +33,6 @@ on:
         type: boolean
         description: Whether to use Trivy vulnerability scanner
         default: true
-      submit-dependencies:
-        required: false
-        type: boolean
-        default: false
-        description: Whether to publish dependency snapshots from the existing Trivy scan on trusted default-branch events
-      snapshot-correlator:
-        required: false
-        type: string
-        default: source-root
       trivy-scanners:
         required: false
         type: string
@@ -167,8 +158,6 @@ jobs:
       use-semgrep: ${{ inputs.use-semgrep }}
       semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
       package-path: ${{ inputs.search-path }}
-      submit-dependencies: ${{ inputs.submit-dependencies }}
-      snapshot-correlator: ${{ inputs.snapshot-correlator }}
       use-trivy: ${{ inputs.use-trivy }}
       trivy-scanners: ${{ inputs.trivy-scanners }}
       trivy-severity: ${{ inputs.trivy-severity }}
