@@ -10,11 +10,9 @@ workflows:
     '.github/workflows/ai-agents.yml': []
     '.github/workflows/ansible-lint.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
         - 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951'
     '.github/workflows/aws-cloudformation-lint.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
         - 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951'
     '.github/workflows/aws-codebuild-run.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
@@ -32,7 +30,6 @@ workflows:
     '.github/workflows/checkov.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951'
-        - 'jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd'
     '.github/workflows/ci.yml':
         - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
@@ -92,7 +89,6 @@ workflows:
         - 'peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03'
     '.github/workflows/github-actions-lint-and-scan.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
         - 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951'
         - 'jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd'
         - 'zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1'
@@ -112,6 +108,7 @@ workflows:
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
         - 'github/codeql-action@536ab0cf61cdc964bbc218ac93b5274e7c297b2c'
+        - 'jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd'
     '.github/workflows/go-package-release-on-github.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
@@ -151,7 +148,6 @@ workflows:
         - 'ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5'
     '.github/workflows/markdown-format-and-pr.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd'
         - 'peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03'
         - 'pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1'
     '.github/workflows/markdown-lint.yml':
@@ -278,6 +274,7 @@ workflows:
         - 'hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e'
     '.github/workflows/toml-lint.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd'
     '.github/workflows/trivy.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'

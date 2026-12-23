@@ -306,29 +306,31 @@ jobs:
           add_shims_to_path: false
           cache: ${{ inputs.enable-cache }}
           cache_key_prefix: gha-linters-v5-${{ inputs.cache-salt }}
-      - name: Setup Python
+      - name: Normalize Python version for uv
         if: inputs.use-pyflakes || inputs.use-yamllint
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: ${{ inputs.python-version }}
+        id: python-version
+        env:
+          PYTHON_VERSION: ${{ inputs.python-version }}
+        run: |
+          version="${PYTHON_VERSION}"
+          version="${version%.x}"
+          if [[ "${version}" == "x" ]]; then
+            version=""
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
       - name: Setup uv
         if: inputs.use-pyflakes || inputs.use-yamllint
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
+          python-version: ${{ steps.python-version.outputs.version }}
           enable-cache: ${{ inputs.enable-cache }}
           cache-suffix: github-actions-lint-${{ inputs.cache-salt }}
-      - name: Provide pyflakes wrapper
+      - name: Install pyflakes
         if: inputs.use-pyflakes
-        run: | # zizmor: ignore[adhoc-packages] wrapper runs pinned pyflakes through uvx
+        run: | # zizmor: ignore[adhoc-packages] installs pinned pyflakes through uv tool
           [[ "${PYFLAKES_VERSION}" =~ ^[0-9]+(\.[0-9]+)*([._+-][A-Za-z0-9]+)*$ ]] || { echo "invalid PYFLAKES_VERSION"; exit 1; }
-          mkdir -p "${HOME}/.local/bin"
-          cat > "${HOME}/.local/bin/pyflakes" <<EOF
-          #!/usr/bin/env bash
-          set -euo pipefail
-          exec uvx --from "pyflakes==${PYFLAKES_VERSION}" pyflakes "\$@"
-          EOF
-          chmod 0755 "${HOME}/.local/bin/pyflakes"
-          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
+          uv tool install "pyflakes==${PYFLAKES_VERSION}"
+          uv tool dir --bin >> "${GITHUB_PATH}"
       - name: Execute yamllint
         if: inputs.use-yamllint
         env:

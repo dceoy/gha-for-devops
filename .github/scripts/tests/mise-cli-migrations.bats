@@ -24,6 +24,15 @@ SH
     chmod +x "${BATS_TEST_TMPDIR}/bin/${cmd}"
   done
 
+  cat > "${BATS_TEST_TMPDIR}/bin/uvx" << 'SH'
+#!/usr/bin/env bash
+if [[ "${1:-}" == '--from' ]]; then
+  shift 2
+fi
+exec "$@"
+SH
+  chmod +x "${BATS_TEST_TMPDIR}/bin/uvx"
+
   export STUB_ARGS="${BATS_TEST_TMPDIR}/stub-args"
   export STUB_ENV="${BATS_TEST_TMPDIR}/stub-env"
 }
@@ -94,10 +103,10 @@ SH
 
 @test "Checkov runs via reusable checkov.yml on ubuntu-slim and maps all CLI flags" {
   [ "$(yq -r '.on.workflow_call.inputs."runs-on".default' "${CHECKOV_SCAN}")" = ubuntu-slim ]
-  [ "$(yq -r '.jobs."checkov-scan".env.MISE_USE_VERSIONS_HOST_TRACK' "${CHECKOV_SCAN}")" = false ]
   yq -r '.jobs."checkov-scan".env.CHECKOV_VERSION' "${CHECKOV_SCAN}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
-  yq -r '.jobs."checkov-scan".steps[] | select(.name == "Set up Checkov with mise") | .uses' "${CHECKOV_SCAN}" \
-    | grep -Eq '^jdx/mise-action@[a-f0-9]{40}$'
+  yq -r '.jobs."checkov-scan".steps[] | select(.name == "Setup uv") | .uses' "${CHECKOV_SCAN}" \
+    | grep -Eq '^astral-sh/setup-uv@[a-f0-9]{40}$'
+  run ! grep -Fq 'jdx/mise-action' "${CHECKOV_SCAN}"
   [ "$(yq -r '.jobs."checkov-scan".uses' "${SOURCE_SCAN}")" = '$/.github/workflows/checkov.yml' ]
   [ "$(yq -r '.jobs."checkov-scan".uses' "${CFN_LINT}")" = '$/.github/workflows/checkov.yml' ]
   [ "$(yq -r '.on.workflow_call.inputs."runs-on".default' "${CFN_LINT}")" = ubuntu-slim ]
@@ -106,7 +115,11 @@ SH
   done
 
   yq -r '.jobs."checkov-scan".steps[] | select(.name == "Run Checkov") | .run' "${CHECKOV_SCAN}" > "${BATS_TEST_TMPDIR}/checkov.sh"
+  local checkov_version
+  checkov_version="$(yq -r '.jobs."checkov-scan".env.CHECKOV_VERSION' "${CHECKOV_SCAN}")"
+
   run env \
+    CHECKOV_VERSION="${checkov_version}" \
     CHECKOV_DIRECTORY=infra \
     CHECKOV_FRAMEWORK=terraform,dockerfile \
     CHECKOV_SKIP_FRAMEWORK=secrets \
@@ -132,6 +145,7 @@ SH
   [ "$(cat "${STUB_ENV}")" = '__UNSET__' ]
 
   run env \
+    CHECKOV_VERSION="${checkov_version}" \
     CHECKOV_DIRECTORY=. \
     CHECKOV_FRAMEWORK='' \
     CHECKOV_SKIP_FRAMEWORK='' \
@@ -154,6 +168,7 @@ SH
   [ "$(cat "${STUB_ENV}")" = 'dummy-secret-key' ]
 
   run env \
+    CHECKOV_VERSION="${checkov_version}" \
     CHECKOV_DIRECTORY=. \
     CHECKOV_FRAMEWORK='' \
     CHECKOV_SKIP_FRAMEWORK='' \

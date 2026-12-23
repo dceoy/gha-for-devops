@@ -84,7 +84,6 @@ jobs:
       contents: read
     runs-on: ${{ inputs.runs-on }}
     env:
-      UV_EXCLUDE_NEWER: 1 day
       MISE_USE_VERSIONS_HOST_TRACK: 'false'
       # renovate: datasource=github-releases depName=koalaman/shellcheck
       SHELLCHECK_VERSION: v0.11.0

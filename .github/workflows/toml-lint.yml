@@ -23,19 +23,36 @@ jobs:
     permissions:
       contents: read
     runs-on: ${{ inputs.runs-on }}
+    env:
+      MISE_USE_VERSIONS_HOST_TRACK: 'false'
+      # renovate: datasource=github-releases depName=pelletier/go-toml
+      TOMLL_VERSION: v2.4.3
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 1
           persist-credentials: false
-      - name: Install tomll
+      - name: Write pinned tomll mise config
         run: |
-          curl -sS https://api.github.com/repos/pelletier/go-toml/releases/latest \
-            | jq -r '.assets[].browser_download_url' \
-            | grep -e "/tomll_.*_linux_$([[ "$(uname -m)" == 'x86_64' ]] && echo 'amd64' || echo 'arm64')\.tar\.xz$" \
-            | xargs -t curl -sSL -o /tmp/tomll.tar.xz
-          sudo tar xvf /tmp/tomll.tar.xz -C /usr/local/bin --remove-files
+          [[ "${TOMLL_VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid TOMLL_VERSION: ${TOMLL_VERSION}"; exit 1; }
+          config_dir="${RUNNER_TEMP}/tomll-mise"
+          mkdir -p "${config_dir}"
+          cat > "${config_dir}/mise.toml" <<EOF
+          [tools."github:pelletier/go-toml"]
+          version = "${TOMLL_VERSION}"
+          platforms = { linux-x64 = { asset_pattern = "tomll_*_linux_amd64.tar.xz" }, linux-arm64 = { asset_pattern = "tomll_*_linux_arm64.tar.xz" } }
+          EOF
+      - name: Set up tomll with mise
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
+        env:
+          MISE_CEILING_PATHS: ${{ runner.temp }}
+          MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}
+        with:
+          working_directory: ${{ runner.temp }}/tomll-mise
+          add_shims_to_path: false
+          cache: true
+          cache_key_prefix: tomll-v1
       - name: Execute tomllint
         working-directory: ${{ inputs.search-path }}
         run: >

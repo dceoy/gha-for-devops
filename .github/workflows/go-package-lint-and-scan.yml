@@ -85,7 +85,7 @@ jobs:
       security-events: write
     runs-on: ${{ inputs.runs-on }}
     env:
-      UV_EXCLUDE_NEWER: 1 day
+      MISE_USE_VERSIONS_HOST_TRACK: 'false'
       # renovate: datasource=github-releases depName=golangci/golangci-lint
       GOLANGCI_LINT_VERSION: v2.15.0
       # renovate: datasource=github-releases depName=securego/gosec
@@ -115,14 +115,6 @@ jobs:
           key: go-no-sum-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup-go.outputs.go-version }}-${{ hashFiles(format('{0}/go.mod', inputs.package-path)) }}
           restore-keys: |
             go-no-sum-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup-go.outputs.go-version }}-
-      - name: Cache Go tools
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: |
-            ~/.cache/golangci-lint
-            ~/go/bin
-          key: go-tools-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup-go.outputs.go-version }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ env.GOSEC_VERSION }}-${{ env.GOVULNCHECK_VERSION }}-${{ hashFiles(format('{0}/go.sum', inputs.package-path)) }}
-          restore-keys: go-tools-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup-go.outputs.go-version }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ env.GOSEC_VERSION }}-${{ env.GOVULNCHECK_VERSION }}-
       - name: Verify Go installation
         working-directory: ${{ inputs.package-path }}
         run: |
@@ -134,27 +126,39 @@ jobs:
           else
             echo "No go.mod file found"
           fi
-      - name: Install golangci-lint
+      - name: Write pinned Go linters mise config
+        env:
+          USE_GOSEC: ${{ inputs.use-gosec }}
+          USE_GOVULNCHECK: ${{ inputs.use-govulncheck }}
         run: |
-          if [[ ! -x "$(go env GOPATH)/bin/golangci-lint" ]]; then
-            go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"
-          fi
-      - name: Install gosec
-        if: inputs.use-gosec
-        run: |
-          if [[ ! -x "$(go env GOPATH)/bin/gosec" ]]; then
-            go install "github.com/securego/gosec/v2/cmd/gosec@${GOSEC_VERSION}"
-          fi
-      - name: Install govulncheck
-        if: inputs.use-govulncheck
-        run: |
-          if [[ ! -x "$(go env GOPATH)/bin/govulncheck" ]]; then
-            go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
-          fi
+          [[ "${GOLANGCI_LINT_VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid GOLANGCI_LINT_VERSION: ${GOLANGCI_LINT_VERSION}"; exit 1; }
+          [[ "${GOSEC_VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid GOSEC_VERSION: ${GOSEC_VERSION}"; exit 1; }
+          [[ "${GOVULNCHECK_VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid GOVULNCHECK_VERSION: ${GOVULNCHECK_VERSION}"; exit 1; }
+          config_dir="${RUNNER_TEMP}/go-lint-mise"
+          mkdir -p "${config_dir}"
+          {
+            printf '[tools]\ngolangci-lint = "%s"\n' "${GOLANGCI_LINT_VERSION#v}"
+            if [[ "${USE_GOSEC}" == 'true' ]]; then
+              printf '"github:securego/gosec" = "%s"\n' "${GOSEC_VERSION}"
+            fi
+            if [[ "${USE_GOVULNCHECK}" == 'true' ]]; then
+              printf '"go:golang.org/x/vuln/cmd/govulncheck" = "%s"\n' "${GOVULNCHECK_VERSION}"
+            fi
+          } > "${config_dir}/mise.toml"
+      - name: Set up Go linters with mise
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
+        env:
+          MISE_CEILING_PATHS: ${{ runner.temp }}
+          MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}
+        with:
+          working_directory: ${{ runner.temp }}/go-lint-mise
+          add_shims_to_path: false
+          cache: true
+          cache_key_prefix: go-tools-v4
       - name: Run golangci-lint
         working-directory: ${{ inputs.package-path }}
         run: |
-          "$(go env GOPATH)/bin/golangci-lint" run ./...
+          golangci-lint run ./...
       - name: Run go mod tidy check
         working-directory: ${{ inputs.package-path }}
         run: |
@@ -170,12 +174,12 @@ jobs:
         if: inputs.use-govulncheck
         working-directory: ${{ inputs.package-path }}
         run: |
-          "$(go env GOPATH)/bin/govulncheck" ./...
+          govulncheck ./...
       - name: Run additional security scan with gosec
         if: inputs.use-gosec
         working-directory: ${{ inputs.package-path }}
         run: |
-          "$(go env GOPATH)/bin/gosec" -fmt sarif -out gosec-results.sarif ./...
+          gosec -fmt sarif -out gosec-results.sarif ./...
       - name: Upload gosec results to GitHub Security tab
         if: inputs.use-gosec
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7

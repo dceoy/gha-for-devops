@@ -121,7 +121,7 @@ jobs:
       search-path: .github/workflows
       zizmor-search-path: .github
       go-version: stable
-      python-version: 3.x
+      python-version: 3
   github-codeql-analysis:
     if: >
       github.event_name == 'push'
@@ -198,6 +198,10 @@ jobs:
       PNPM_CONFIG_MINIMUM_RELEASE_AGE: '1440'
       # renovate: datasource=npm depName=oxfmt
       OXFMT_VERSION: 0.72.0
+      # renovate: datasource=github-releases depName=mikefarah/yq
+      YQ_VERSION: v4.54.3
+      # renovate: datasource=github-releases depName=hairyhenderson/gomplate
+      GOMPLATE_VERSION: v5.3.1
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -209,21 +213,12 @@ jobs:
         with:
           version: 12
           install: false
-      - name: Set up mise
-        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
-        with:
-          install_args: yq gomplate
-      - name: Provide Oxfmt wrapper
-        run: | # zizmor: ignore[adhoc-packages] wrapper runs pinned Oxfmt through pnpm dlx
+      - name: Install README generation tools
+        run: | # zizmor: ignore[adhoc-packages] installs pinned README tools through pnpm
           [[ "${OXFMT_VERSION}" =~ ^[0-9]+(\.[0-9]+)*([._+-][A-Za-z0-9]+)*$ ]] || { echo "invalid OXFMT_VERSION"; exit 1; }
-          mkdir -p "${HOME}/.local/bin"
-          cat > "${HOME}/.local/bin/oxfmt" <<EOF
-          #!/usr/bin/env bash
-          set -euo pipefail
-          exec pnpm dlx "oxfmt@${OXFMT_VERSION}" "\$@"
-          EOF
-          chmod 0755 "${HOME}/.local/bin/oxfmt"
-          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
+          [[ "${YQ_VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "invalid YQ_VERSION"; exit 1; }
+          [[ "${GOMPLATE_VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "invalid GOMPLATE_VERSION"; exit 1; }
+          pnpm add -g "yq@aqua:mikefarah/yq@${YQ_VERSION#v}" "gomplate@aqua:hairyhenderson/gomplate@${GOMPLATE_VERSION#v}" "oxfmt@${OXFMT_VERSION}"
       - name: Regenerate README.md
         run: ./.github/scripts/update-readme.sh
       - name: Verify README.md and README.md.tmpl are up to date
