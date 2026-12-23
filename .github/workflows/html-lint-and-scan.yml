@@ -362,24 +362,8 @@ jobs:
               if [[ "${#packages[@]}" -gt 0 ]]; then
                 npm install --prefix "${NPM_PREFIX}" --no-package-lock --no-save "${packages[@]}"
               fi
-              mkdir -p "${HOME}/.local/bin"
-              cat > "${HOME}/.local/bin/htmlhint" <<EOF
-          #!/usr/bin/env bash
-          set -euo pipefail
-          exec "${NPM_PREFIX}/node_modules/.bin/htmlhint" "\$@"
-          EOF
-              cat > "${HOME}/.local/bin/stylelint" <<EOF
-          #!/usr/bin/env bash
-          set -euo pipefail
-          exec "${NPM_PREFIX}/node_modules/.bin/stylelint" --config-basedir "${NPM_PREFIX}/node_modules" "\$@"
-          EOF
-              cat > "${HOME}/.local/bin/oxfmt" <<EOF
-          #!/usr/bin/env bash
-          set -euo pipefail
-          exec "${NPM_PREFIX}/node_modules/.bin/oxfmt" "\$@"
-          EOF
-              chmod 0755 "${HOME}/.local/bin/htmlhint" "${HOME}/.local/bin/stylelint" "${HOME}/.local/bin/oxfmt"
-              echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
+              echo "${NPM_PREFIX}/node_modules/.bin" >> "${GITHUB_PATH}"
+              echo "STYLELINT_CONFIG_BASEDIR=${NPM_PREFIX}/node_modules" >> "${GITHUB_ENV}"
               ;;
           esac
           if [[ "${PACKAGE_MANAGER}" != 'standalone' ]]; then
@@ -407,11 +391,10 @@ jobs:
           CSS_GLOB: ${{ inputs.css-glob }}
         working-directory: ${{ inputs.package-path }}
         run: |
-          if [[ -n "${STYLELINT_CONFIG}" ]]; then
-            stylelint --config "${STYLELINT_CONFIG}" "${CSS_GLOB}"
-          else
-            stylelint "${CSS_GLOB}"
-          fi
+          args=()
+          [[ -n "${STYLELINT_CONFIG_BASEDIR:-}" ]] && args+=(--config-basedir "${STYLELINT_CONFIG_BASEDIR}")
+          [[ -n "${STYLELINT_CONFIG}" ]] && args+=(--config "${STYLELINT_CONFIG}")
+          stylelint "${args[@]}" "${CSS_GLOB}"
       - name: Run stylelint on embedded CSS in HTML files
         if: inputs.use-stylelint && inputs.lint-html-embedded-css
         env:
@@ -419,11 +402,10 @@ jobs:
           HTML_GLOB: ${{ inputs.html-glob }}
         working-directory: ${{ inputs.package-path }}
         run: |
-          if [[ -n "${STYLELINT_CONFIG}" ]]; then
-            stylelint --config "${STYLELINT_CONFIG}" --custom-syntax postcss-html "${HTML_GLOB}"
-          else
-            stylelint --custom-syntax postcss-html "${HTML_GLOB}"
-          fi
+          args=(--custom-syntax postcss-html)
+          [[ -n "${STYLELINT_CONFIG_BASEDIR:-}" ]] && args+=(--config-basedir "${STYLELINT_CONFIG_BASEDIR}")
+          [[ -n "${STYLELINT_CONFIG}" ]] && args+=(--config "${STYLELINT_CONFIG}")
+          stylelint "${args[@]}" "${HTML_GLOB}"
       - name: Check formatting with Oxfmt
         if: inputs.use-oxfmt
         env:
