@@ -394,7 +394,7 @@ jobs:
           args=()
           [[ -n "${STYLELINT_CONFIG_BASEDIR:-}" ]] && args+=(--config-basedir "${STYLELINT_CONFIG_BASEDIR}")
           [[ -n "${STYLELINT_CONFIG}" ]] && args+=(--config "${STYLELINT_CONFIG}")
-          stylelint "${args[@]}" "${CSS_GLOB}"
+          stylelint "${args[@]+"${args[@]}"}" "${CSS_GLOB}"
       - name: Run stylelint on embedded CSS in HTML files
         if: inputs.use-stylelint && inputs.lint-html-embedded-css
         env:

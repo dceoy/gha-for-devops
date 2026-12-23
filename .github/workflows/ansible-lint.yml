@@ -60,10 +60,21 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
+      - name: Normalize Python version for uv
+        id: python-version
+        env:
+          PYTHON_VERSION: ${{ inputs.python-version }}
+        run: |
+          version="${PYTHON_VERSION}"
+          version="${version%.x}"
+          if [[ "${version}" == "x" ]]; then
+            version=""
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
       - name: Setup uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
-          python-version: ${{ inputs.python-version }}
+          python-version: ${{ steps.python-version.outputs.version }}
           enable-cache: ${{ inputs.enable-cache }}
           cache-suffix: ansible-lint-${{ inputs.cache-salt }}
       - name: Execute yamllint

@@ -121,7 +121,7 @@ jobs:
       search-path: .github/workflows
       zizmor-search-path: .github
       go-version: stable
-      python-version: 3.x
+      python-version: 3
   github-codeql-analysis:
     if: >
       github.event_name == 'push'

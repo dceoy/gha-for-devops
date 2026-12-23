@@ -306,11 +306,23 @@ jobs:
           add_shims_to_path: false
           cache: ${{ inputs.enable-cache }}
           cache_key_prefix: gha-linters-v5-${{ inputs.cache-salt }}
+      - name: Normalize Python version for uv
+        if: inputs.use-pyflakes || inputs.use-yamllint
+        id: python-version
+        env:
+          PYTHON_VERSION: ${{ inputs.python-version }}
+        run: |
+          version="${PYTHON_VERSION}"
+          version="${version%.x}"
+          if [[ "${version}" == "x" ]]; then
+            version=""
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
       - name: Setup uv
         if: inputs.use-pyflakes || inputs.use-yamllint
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
-          python-version: ${{ inputs.python-version }}
+          python-version: ${{ steps.python-version.outputs.version }}
           enable-cache: ${{ inputs.enable-cache }}
           cache-suffix: github-actions-lint-${{ inputs.cache-salt }}
       - name: Install pyflakes
