@@ -87,7 +87,6 @@ workflows:
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093'
         - 'google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db'
-    '.github/workflows/gh-secure.yml': []
     '.github/workflows/github-action-release-pins.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03'
@@ -135,8 +134,6 @@ workflows:
         - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
         - 'actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf'
         - 'peaceiris/actions-hugo@d1c81a15d4e6dca7086a17b9c2565cb70fd576bf'
-    '.github/workflows/joern.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
     '.github/workflows/json-lint.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
     '.github/workflows/json-schema-validation.yml':

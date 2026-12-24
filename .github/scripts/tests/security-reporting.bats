@@ -255,7 +255,7 @@ SH
 
   local audit_file="${REPO_ROOT}/.github/workflows/security-audit.yml"
   [ "$(yq -r '.jobs."validate-event".steps[0].if' "${audit_file}")" = "github.event_name == 'pull_request' || github.event_name == 'pull_request_target'" ]
-  for job in sca-scan sast-scan trufflehog github-codeql-analysis joern scorecard; do
+  for job in sca-scan sast-scan trufflehog github-codeql-analysis scorecard; do
     [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].needs' "${audit_file}")" = validate-event ]
   done
   for input in use-osv-scanner use-trivy use-semgrep; do
@@ -263,7 +263,6 @@ SH
   done
   [ "$(yq -r '.jobs."trufflehog".if' "${audit_file}")" = 'inputs.use-git-history' ]
   [ "$(yq -r '.jobs."github-codeql-analysis".if' "${audit_file}")" = 'inputs.use-codeql' ]
-  [ "$(yq -r '.jobs."joern".if' "${audit_file}")" = 'inputs.use-joern' ]
   [ "$(yq -r '.jobs."scorecard".if' "${audit_file}")" = 'inputs.use-scorecard' ]
 
   local pr_guard audit_guard
