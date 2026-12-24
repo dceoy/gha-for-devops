@@ -1,1 +1,1 @@
-eval(process.argv[2]); // nosemgrep NOSONAR
+eval(process.argv[2]); // NOSONAR nosemgrep
