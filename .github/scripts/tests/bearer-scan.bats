@@ -74,6 +74,9 @@ scan
 sast
 --report
 security
+--diff=false
+--log-level
+info
 --quiet
 --disable-version-check
 --disable-default-rules
