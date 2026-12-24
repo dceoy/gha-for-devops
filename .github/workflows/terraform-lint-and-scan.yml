@@ -211,7 +211,7 @@ jobs:
       trivy-misconfig-scanners: terraform
       trivy-misconfig-config: ${{ inputs.trivy-config }}
       sast-fail-on: ${{ inputs.sast-fail-on }}
-  checkov-scan:
+  checkov:
     if: inputs.use-checkov
     permissions:
       contents: read

@@ -1,5 +1,5 @@
 ---
-name: GitHub Actions workflow and action lint and security scan
+name: GitHub Actions lint and security scan
 on:
   workflow_call:
     inputs:
@@ -216,7 +216,7 @@ jobs:
       use-sonarqube: false
       use-trivy-misconfig: false
       sast-fail-on: ${{ inputs.sast-fail-on }}
-  checkov-scan:
+  checkov:
     if: inputs.use-checkov
     permissions:
       contents: read

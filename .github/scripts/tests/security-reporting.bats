@@ -41,14 +41,14 @@ use_conversion_config() {
   [ "$(yq -r '.jobs."trivy-submit".permissions.contents' "$TRIVY")" = null ]
   [ "$(yq -r '.jobs."trivy-scan".permissions.contents' "$TRIVY")" = read ]
   [ "$(yq -r '.permissions | length' "$SCA")" = 0 ]
-  for job in osv-scanner-scan trivy-scan syft-grype-scan owasp-dep-scan; do
+  for job in osv-scanner trivy syft-grype-scan owasp-dep-scan; do
     [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].permissions.contents' "$SCA")" = read ]
   done
-  [ "$(yq -r '.jobs."trivy-scan".permissions.contents' "$SCA")" = read ]
+  [ "$(yq -r '.jobs."trivy".permissions.contents' "$SCA")" = read ]
   [ "$(yq -r '.on.workflow_call.inputs."submit-dependencies"' "$SCA")" = null ]
   [ "$(yq -r '.on.workflow_call.inputs."snapshot-correlator"' "$SCA")" = null ]
-  [ "$(yq -r '.jobs."trivy-scan".with."submit-dependencies"' "$SCA")" = null ]
-  [ "$(yq -r '.jobs."trivy-scan".with."snapshot-correlator"' "$SCA")" = null ]
+  [ "$(yq -r '.jobs."trivy".with."submit-dependencies"' "$SCA")" = null ]
+  [ "$(yq -r '.jobs."trivy".with."snapshot-correlator"' "$SCA")" = null ]
   local docker_workflow="$REPO_ROOT/.github/workflows/docker-lint-and-scan.yml"
   [ "$(yq -r '.on.workflow_call.inputs."use-trivy".default' "$docker_workflow")" = true ]
   [ "$(yq -r '.jobs."sca-scan".with."use-trivy"' "$docker_workflow")" = '${{ inputs.use-trivy }}' ]
@@ -63,9 +63,9 @@ use_conversion_config() {
     [ "$(yq -r '.jobs.* | select(has("uses")).with."snapshot-correlator"' "$file" | sort -u)" = null ]
   done
   [ "$(yq -r '.permissions | length' "$CONTAINER")" = 0 ]
-  [ "$(yq -r '.jobs."trivy-scan".permissions | keys | join(",")' "$CONTAINER")" = contents ]
-  [ "$(yq -r '.jobs."trivy-scan".uses' "$SCA")" = '$/.github/workflows/trivy.yml' ]
-  [ "$(yq -r '.jobs."trivy-scan".uses' "$CONTAINER")" = '$/.github/workflows/trivy.yml' ]
+  [ "$(yq -r '.jobs."trivy".permissions | keys | join(",")' "$CONTAINER")" = contents ]
+  [ "$(yq -r '.jobs."trivy".uses' "$SCA")" = '$/.github/workflows/trivy.yml' ]
+  [ "$(yq -r '.jobs."trivy".uses' "$CONTAINER")" = '$/.github/workflows/trivy.yml' ]
   [ ! -e "$REPO_ROOT/.github/workflows/dependency-submission.yml" ]
   local cond
   cond="$(yq -r '.jobs."trivy-submit".if' "$TRIVY")"
@@ -219,7 +219,7 @@ SH
 
 @test "Security PR history uses full mode for branch-creation pushes" {
   # shellcheck disable=SC2016
-  [ "$(yq -r '.jobs."git-secret-scan".with."scan-mode"' "${REPO_ROOT}/.github/workflows/security-pr.yml")" = '${{ github.event_name == '\''push'\'' && github.event.created && '\''full'\'' || '\''range'\'' }}' ]
+  [ "$(yq -r '.jobs."trufflehog".with."scan-mode"' "${REPO_ROOT}/.github/workflows/security-pr.yml")" = '${{ github.event_name == '\''push'\'' && github.event.created && '\''full'\'' || '\''range'\'' }}' ]
   yq -r '.jobs."git-secret-scan".steps[] | select(.id == "range") | .run' "${REPO_ROOT}/.github/workflows/trufflehog.yml" > "${BATS_TEST_TMPDIR}/range.sh"
   cd "${REPO_ROOT}"
   run env SCAN_MODE=full BASE_INPUT= PR_BASE= PUSH_BEFORE=0000000000000000000000000000000000000000 GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/range-output" bash -euo pipefail "${BATS_TEST_TMPDIR}/range.sh"
@@ -250,21 +250,21 @@ SH
 
   local pr_file="${REPO_ROOT}/.github/workflows/security-pr.yml"
   [ "$(yq -r '.jobs."validate-event".steps[0].if' "${pr_file}")" = "github.event_name == 'pull_request_target'" ]
-  [ "$(yq -r '.jobs."git-secret-scan".needs' "${pr_file}")" = validate-event ]
-  [ "$(yq -r '.jobs."git-secret-scan".if' "${pr_file}")" = "inputs.use-git-history && (github.event_name == 'pull_request' || github.event_name == 'push')" ]
+  [ "$(yq -r '.jobs."trufflehog".needs' "${pr_file}")" = validate-event ]
+  [ "$(yq -r '.jobs."trufflehog".if' "${pr_file}")" = "inputs.use-git-history && (github.event_name == 'pull_request' || github.event_name == 'push')" ]
 
   local audit_file="${REPO_ROOT}/.github/workflows/security-audit.yml"
   [ "$(yq -r '.jobs."validate-event".steps[0].if' "${audit_file}")" = "github.event_name == 'pull_request' || github.event_name == 'pull_request_target'" ]
-  for job in sca-scan sast-scan git-secret-scan github-codeql-analysis joern-scan scorecard-assessment; do
+  for job in sca-scan sast-scan trufflehog github-codeql-analysis joern scorecard; do
     [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].needs' "${audit_file}")" = validate-event ]
   done
   for input in use-osv-scanner use-trivy use-semgrep; do
     [ "$(INPUT="${input}" yq -r '.on.workflow_call.inputs[strenv(INPUT)].default' "${audit_file}")" = true ]
   done
-  [ "$(yq -r '.jobs."git-secret-scan".if' "${audit_file}")" = 'inputs.use-git-history' ]
+  [ "$(yq -r '.jobs."trufflehog".if' "${audit_file}")" = 'inputs.use-git-history' ]
   [ "$(yq -r '.jobs."github-codeql-analysis".if' "${audit_file}")" = 'inputs.use-codeql' ]
-  [ "$(yq -r '.jobs."joern-scan".if' "${audit_file}")" = 'inputs.use-joern' ]
-  [ "$(yq -r '.jobs."scorecard-assessment".if' "${audit_file}")" = 'inputs.use-scorecard' ]
+  [ "$(yq -r '.jobs."joern".if' "${audit_file}")" = 'inputs.use-joern' ]
+  [ "$(yq -r '.jobs."scorecard".if' "${audit_file}")" = 'inputs.use-scorecard' ]
 
   local pr_guard audit_guard
   pr_guard="$(yq -r '.jobs."validate-event".steps[0].run' "${pr_file}")"

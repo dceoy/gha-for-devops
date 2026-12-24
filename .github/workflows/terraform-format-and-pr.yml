@@ -1,5 +1,5 @@
 ---
-name: Formatting for Terraform
+name: Terraform formatting and pull request creation
 on:
   workflow_call:
     inputs:

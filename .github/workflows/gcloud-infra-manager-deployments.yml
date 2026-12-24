@@ -1,5 +1,5 @@
 ---
-name: Deployment of Google Cloud resources using Infrastructure Manager
+name: Google Cloud Infrastructure Manager deployment
 on:
   workflow_call:
     inputs:

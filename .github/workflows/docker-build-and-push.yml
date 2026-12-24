@@ -420,7 +420,7 @@ jobs:
           path: /tmp/docker-build-output.json
           retention-days: ${{ inputs.image-artifact-retention-days }}
           overwrite: true
-  trivy-scan:
+  trivy:
     if: >-
       inputs.scan-after-build
       || (

@@ -125,7 +125,7 @@ run_semgrep_step() {
   local forwarded='${{ inputs.semgrep-exclude-cooldown-rules }}'
   [ "$(yq -r '.on.workflow_call.inputs."exclude-cooldown-rules".default' "${SEMGREP_WORKFLOW}")" = false ]
   [ "$(yq -r '.on.workflow_call.inputs."semgrep-exclude-cooldown-rules".default' "${SCAN_WORKFLOW}")" = false ]
-  [ "$(yq -r '.jobs."semgrep-scan".with."exclude-cooldown-rules"' "${SCAN_WORKFLOW}")" = "${forwarded}" ]
+  [ "$(yq -r '.jobs."semgrep".with."exclude-cooldown-rules"' "${SCAN_WORKFLOW}")" = "${forwarded}" ]
   for workflow in "${WORKFLOWS[@]}" security-pr.yml; do
     local path="${REPO_ROOT}/.github/workflows/${workflow}"
     [ "$(yq -r '.on.workflow_call.inputs."semgrep-exclude-cooldown-rules".default' "${path}")" = false ]

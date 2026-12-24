@@ -136,7 +136,7 @@ jobs:
         run: >  # zizmor: ignore[adhoc-packages] runs cfn-lint through uvx
           git ls-files -z -- '*.cfn.yml' '*.cfn.yaml'
           | xargs -0 -r -t uvx --from cfn-lint cfn-lint
-  checkov-scan:
+  checkov:
     if: inputs.use-checkov
     permissions:
       contents: read

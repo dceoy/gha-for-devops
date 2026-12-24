@@ -94,7 +94,7 @@ jobs:
       use-sonarqube: false
       use-trivy-misconfig: ${{ inputs.use-trivy-misconfig }}
       sast-fail-on: ${{ inputs.sast-fail-on }}
-  git-secret-scan:
+  trufflehog:
     needs: validate-event
     permissions:
       contents: read
@@ -112,7 +112,7 @@ jobs:
     uses: $/.github/workflows/github-codeql-analysis.yml
     with:
       language: ${{ inputs.codeql-languages }}
-  joern-scan:
+  joern:
     needs: validate-event
     permissions:
       contents: read
@@ -120,7 +120,7 @@ jobs:
     uses: $/.github/workflows/joern.yml
     with:
       scan-path: ${{ inputs.package-path }}
-  scorecard-assessment:
+  scorecard:
     needs: validate-event
     if: inputs.use-scorecard
     permissions:

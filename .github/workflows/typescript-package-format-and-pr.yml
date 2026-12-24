@@ -1,5 +1,5 @@
 ---
-name: Formatting for TypeScript
+name: TypeScript formatting and pull request creation
 on:
   workflow_call:
     inputs:

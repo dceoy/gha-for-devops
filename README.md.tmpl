@@ -14,7 +14,7 @@ on:
   pull_request:
 
 jobs:
-  lint:
+  yaml-lint:
     uses: dceoy/gha-for-devops/.github/workflows/yaml-lint.yml@9e394d7c18b3a00fb853cd3c693cc4eeb5f0c825 # v2.3.0
 ```
 
@@ -74,7 +74,7 @@ Use `trivy.yml` to scan and publish dependencies:
 
 ```yaml
 jobs:
-  dependencies:
+  trivy:
     uses: dceoy/gha-for-devops/.github/workflows/trivy.yml@<pinned-ref>
     permissions:
       contents: write

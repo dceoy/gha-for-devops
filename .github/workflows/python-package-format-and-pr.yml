@@ -1,5 +1,5 @@
 ---
-name: Formatting for Python
+name: Python formatting and pull request creation
 on:
   workflow_call:
     inputs:

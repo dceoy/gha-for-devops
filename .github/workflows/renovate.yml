@@ -1,5 +1,5 @@
 ---
-name: Renovate pull request
+name: Renovate dependency update
 on:
   workflow_call:
     inputs:

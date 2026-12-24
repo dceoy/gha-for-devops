@@ -1,5 +1,5 @@
 ---
-name: OSV-Scanner scan
+name: OSV-Scanner vulnerability scan
 on:
   workflow_call:
     inputs:

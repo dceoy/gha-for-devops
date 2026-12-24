@@ -1,5 +1,5 @@
 ---
-name: Static analysis with Joern
+name: Joern scan
 on:
   workflow_call:
     inputs:

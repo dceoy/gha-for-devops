@@ -1,5 +1,5 @@
 ---
-name: Deployment of AWS resources using Terraform
+name: Terraform deployment to AWS
 on:
   workflow_call:
     inputs:

@@ -1,5 +1,5 @@
 ---
-name: Docker image save and resource deployment to AWS using Terraform
+name: Docker image save and Terraform deployment to AWS
 on:
   workflow_call:
     inputs:

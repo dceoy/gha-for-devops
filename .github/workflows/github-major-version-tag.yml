@@ -1,5 +1,5 @@
 ---
-name: Major version tag on GitHub
+name: GitHub major version tag update
 on:
   workflow_call:
     inputs:

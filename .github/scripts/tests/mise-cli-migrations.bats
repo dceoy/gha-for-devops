@@ -107,8 +107,8 @@ SH
   yq -r '.jobs."checkov-scan".steps[] | select(.name == "Setup uv") | .uses' "${CHECKOV_SCAN}" \
     | grep -Eq '^astral-sh/setup-uv@[a-f0-9]{40}$'
   run ! grep -Fq 'jdx/mise-action' "${CHECKOV_SCAN}"
-  [ "$(yq -r '.jobs."checkov-scan".uses' "${TERRAFORM_LINT}")" = '$/.github/workflows/checkov.yml' ]
-  [ "$(yq -r '.jobs."checkov-scan".uses' "${CFN_LINT}")" = '$/.github/workflows/checkov.yml' ]
+  [ "$(yq -r '.jobs."checkov".uses' "${TERRAFORM_LINT}")" = '$/.github/workflows/checkov.yml' ]
+  [ "$(yq -r '.jobs."checkov".uses' "${CFN_LINT}")" = '$/.github/workflows/checkov.yml' ]
   [ "$(yq -r '.on.workflow_call.inputs."runs-on".default' "${CFN_LINT}")" = ubuntu-slim ]
   for wf in "${CHECKOV_SCAN}" "${TERRAFORM_LINT}" "${CFN_LINT}"; do
     run ! grep -Fq 'bridgecrewio/checkov-action' "${wf}"

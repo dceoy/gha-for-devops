@@ -1,5 +1,5 @@
 ---
-name: Package script run for a TypeScript project
+name: TypeScript package script execution
 on:
   workflow_call:
     inputs:

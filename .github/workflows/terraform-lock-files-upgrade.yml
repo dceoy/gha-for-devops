@@ -1,5 +1,5 @@
 ---
-name: Upgrade of Terraform lock files
+name: Terraform lock file upgrade
 # Security hold: keep -upgrade off init until HashiCorp confirms credential rotation (release signing credentials stolen 2026-12-05).
 on:
   workflow_call:
