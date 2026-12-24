@@ -1,5 +1,5 @@
 ---
-name: Aggregation of open pull request branches
+name: GitHub pull request branch aggregation
 on:
   workflow_call:
     inputs:

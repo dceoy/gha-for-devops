@@ -1,5 +1,5 @@
 ---
-name: Schema validation for JSON
+name: JSON Schema validation
 on:
   workflow_call:
     inputs:

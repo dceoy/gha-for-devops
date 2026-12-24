@@ -105,14 +105,9 @@ validate() {
   [ "$(yq -r '.on.workflow_call.inputs."use-owasp-dep-scan".default' "${WORKFLOW}")" = false ]
   [ "$(yq -r '.on.workflow_call.inputs."owasp-dep-scan-report-artifact-name".default' "${WORKFLOW}")" = dep-scan-report ]
 
-  local job callee
-  for job in osv-scanner-scan owasp-dep-scan; do
-    if [ "${job}" = osv-scanner-scan ]; then
-      callee="osv-scanner.yml"
-    else
-      callee="${job}.yml"
-    fi
-    [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].uses' "${WORKFLOW}")" = "\$/.github/workflows/${callee}" ]
+  local job
+  for job in osv-scanner owasp-dep-scan; do
+    [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].uses' "${WORKFLOW}")" = "\$/.github/workflows/${job}.yml" ]
     [ "$(JOB="${job}" yq -o=json -I=0 '.jobs[strenv(JOB)].permissions' "${WORKFLOW}")" = '{"contents":"read"}' ]
     [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].with."scan-type"' "${WORKFLOW}")" = image ]
     [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].with."image-refs-json"' "${WORKFLOW}")" = "\${{ inputs.image-refs-json }}" ]
@@ -123,7 +118,7 @@ validate() {
     [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].secrets.DOCKER_TOKEN' "${WORKFLOW}")" = "\${{ secrets.DOCKER_TOKEN }}" ]
   done
 
-  [ "$(yq -r '.jobs."osv-scanner-scan".if' "${WORKFLOW}")" = inputs.use-osv-scanner ]
+  [ "$(yq -r '.jobs."osv-scanner".if' "${WORKFLOW}")" = inputs.use-osv-scanner ]
   [ "$(yq -r '.jobs."owasp-dep-scan".if' "${WORKFLOW}")" = inputs.use-owasp-dep-scan ]
   [ "$(yq -r '.jobs."owasp-dep-scan".with."report-artifact-name"' "${WORKFLOW}")" = "\${{ inputs.owasp-dep-scan-report-artifact-name }}" ]
 }

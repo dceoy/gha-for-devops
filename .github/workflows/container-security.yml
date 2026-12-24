@@ -116,7 +116,7 @@ defaults:
     shell: bash -euo pipefail {0}
     working-directory: .
 jobs:
-  trivy-scan:
+  trivy:
     permissions:
       contents: read
     uses: $/.github/workflows/trivy.yml
@@ -154,7 +154,7 @@ jobs:
       runs-on: ${{ inputs.runs-on }}
     secrets:
       DOCKER_TOKEN: ${{ secrets.DOCKER_TOKEN }}
-  osv-scanner-scan:
+  osv-scanner:
     if: inputs.use-osv-scanner
     permissions:
       contents: read
@@ -185,7 +185,7 @@ jobs:
       DOCKER_TOKEN: ${{ secrets.DOCKER_TOKEN }}
   container-verify:
     if: inputs.verify-signatures
-    needs: trivy-scan
+    needs: trivy
     runs-on: ${{ inputs.runs-on }}
     permissions:
       contents: read

@@ -1,6 +1,6 @@
 ---
 # The official ZAP Actions publish raw HTTP evidence, so run the ZAP image directly.
-name: Web DAST scan
+name: OWASP ZAP DAST scan
 on:
   workflow_call:
     inputs:

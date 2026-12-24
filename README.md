@@ -14,7 +14,7 @@ on:
   pull_request:
 
 jobs:
-  lint:
+  yaml-lint:
     uses: dceoy/gha-for-devops/.github/workflows/yaml-lint.yml@9e394d7c18b3a00fb853cd3c693cc4eeb5f0c825 # v2.3.0
 ```
 
@@ -24,80 +24,80 @@ Use an immutable full commit SHA (with a release-version comment) in production.
 
 See each workflow for inputs, secrets, permissions, and defaults.
 
-| Workflow File                                                                                                    | Description                                                       |
-| ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| [agent-skills-package.yml](.github/workflows/agent-skills-package.yml)                                           | Agent skills packaging                                            |
-| [ansible-lint.yml](.github/workflows/ansible-lint.yml)                                                           | Ansible lint                                                      |
-| [aws-cloudformation-lint.yml](.github/workflows/aws-cloudformation-lint.yml)                                     | AWS CloudFormation lint                                           |
-| [aws-codebuild-run.yml](.github/workflows/aws-codebuild-run.yml)                                                 | AWS CodeBuild project execution                                   |
-| [aws-parameter-store-update.yml](.github/workflows/aws-parameter-store-update.yml)                               | AWS Parameter Store value updates                                 |
-| [bats-test.yml](.github/workflows/bats-test.yml)                                                                 | Bats tests                                                        |
-| [bearer.yml](.github/workflows/bearer.yml)                                                                       | Bearer scan                                                       |
-| [checkov.yml](.github/workflows/checkov.yml)                                                                     | Checkov scan                                                      |
-| [claude-code-bot.yml](.github/workflows/claude-code-bot.yml)                                                     | Claude Code mention bot                                           |
-| [container-security.yml](.github/workflows/container-security.yml)                                               | Container security scan and signature verification                |
-| [dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml)                                         | Dependabot auto-merge                                             |
-| [docker-build-and-push.yml](.github/workflows/docker-build-and-push.yml)                                         | Docker image build and push                                       |
-| [docker-build-with-multi-targets.yml](.github/workflows/docker-build-with-multi-targets.yml)                     | Docker image build and save for multiple build targets            |
-| [docker-buildx-bake.yml](.github/workflows/docker-buildx-bake.yml)                                               | Docker image build from a bake definition file                    |
-| [docker-lint-and-scan.yml](.github/workflows/docker-lint-and-scan.yml)                                           | Dockerfile lint and security scan                                 |
-| [docker-manifest-merge.yml](.github/workflows/docker-manifest-merge.yml)                                         | Docker multi-platform manifest merge                              |
-| [docker-pull-from-aws.yml](.github/workflows/docker-pull-from-aws.yml)                                           | Docker image pull from AWS                                        |
-| [docker-save-and-terraform-deploy-to-aws.yml](.github/workflows/docker-save-and-terraform-deploy-to-aws.yml)     | Docker image save and resource deployment to AWS using Terraform  |
-| [gcloud-infra-manager-deployments.yml](.github/workflows/gcloud-infra-manager-deployments.yml)                   | Deployment of Google Cloud resources using Infrastructure Manager |
-| [gh-secure.yml](.github/workflows/gh-secure.yml)                                                                 | GitHub repository security status with gh secure                  |
-| [github-action-release-pins.yml](.github/workflows/github-action-release-pins.yml)                               | GitHub Actions release pin updates                                |
-| [github-actions-lint-and-scan.yml](.github/workflows/github-actions-lint-and-scan.yml)                           | GitHub Actions workflow and action lint and security scan         |
-| [github-codeql-analysis.yml](.github/workflows/github-codeql-analysis.yml)                                       | GitHub CodeQL analysis                                            |
-| [github-major-version-tag.yml](.github/workflows/github-major-version-tag.yml)                                   | Major version tag on GitHub                                       |
-| [github-pages-deploy.yml](.github/workflows/github-pages-deploy.yml)                                             | GitHub Pages artifact deployment                                  |
-| [github-pr-branch-aggregation.yml](.github/workflows/github-pr-branch-aggregation.yml)                           | Aggregation of open pull request branches                         |
-| [github-release.yml](.github/workflows/github-release.yml)                                                       | GitHub release                                                    |
-| [go-package-lint-and-scan.yml](.github/workflows/go-package-lint-and-scan.yml)                                   | Go lint and security scan                                         |
-| [go-package-release-on-github.yml](.github/workflows/go-package-release-on-github.yml)                           | Go package release on GitHub                                      |
-| [go-package-test.yml](.github/workflows/go-package-test.yml)                                                     | Go package tests                                                  |
-| [html-lint-and-scan.yml](.github/workflows/html-lint-and-scan.yml)                                               | HTML/CSS lint and security scan                                   |
-| [hugo-deploy-to-gh-pages.yml](.github/workflows/hugo-deploy-to-gh-pages.yml)                                     | Hugo site build and GitHub Pages deployment                       |
-| [joern.yml](.github/workflows/joern.yml)                                                                         | Static analysis with Joern                                        |
-| [json-lint.yml](.github/workflows/json-lint.yml)                                                                 | JSON lint                                                         |
-| [json-schema-validation.yml](.github/workflows/json-schema-validation.yml)                                       | Schema validation for JSON                                        |
-| [markdown-format-and-pr.yml](.github/workflows/markdown-format-and-pr.yml)                                       | Formatting for Markdown                                           |
-| [markdown-lint.yml](.github/workflows/markdown-lint.yml)                                                         | Markdown lint                                                     |
-| [opengrep.yml](.github/workflows/opengrep.yml)                                                                   | Opengrep scan                                                     |
-| [osv-scanner.yml](.github/workflows/osv-scanner.yml)                                                             | OSV-Scanner scan                                                  |
-| [owasp-dep-scan.yml](.github/workflows/owasp-dep-scan.yml)                                                       | OWASP dep-scan                                                    |
-| [owasp-zap.yml](.github/workflows/owasp-zap.yml)                                                                 | Web DAST scan                                                     |
-| [python-package-format-and-pr.yml](.github/workflows/python-package-format-and-pr.yml)                           | Formatting for Python                                             |
-| [python-package-lint-and-scan.yml](.github/workflows/python-package-lint-and-scan.yml)                           | Python lint and security scan                                     |
-| [python-package-mkdocs-gh-deploy.yml](.github/workflows/python-package-mkdocs-gh-deploy.yml)                     | MkDocs documentation build and deployment                         |
-| [python-package-release-on-pypi-and-github.yml](.github/workflows/python-package-release-on-pypi-and-github.yml) | Python package release on PyPI and GitHub                         |
-| [python-package-test.yml](.github/workflows/python-package-test.yml)                                             | Python package tests                                              |
-| [python-pyinstaller.yml](.github/workflows/python-pyinstaller.yml)                                               | PyInstaller build                                                 |
-| [r-package-format-and-pr.yml](.github/workflows/r-package-format-and-pr.yml)                                     | Formatting for R                                                  |
-| [r-package-lint.yml](.github/workflows/r-package-lint.yml)                                                       | R lint                                                            |
-| [renovate.yml](.github/workflows/renovate.yml)                                                                   | Renovate pull request                                             |
-| [sast-scan.yml](.github/workflows/sast-scan.yml)                                                                 | SAST scan                                                         |
-| [sca-scan.yml](.github/workflows/sca-scan.yml)                                                                   | SCA scan                                                          |
-| [scorecard.yml](.github/workflows/scorecard.yml)                                                                 | OpenSSF Scorecard assessment                                      |
-| [security-audit.yml](.github/workflows/security-audit.yml)                                                       | Deep security audit                                               |
-| [security-pr.yml](.github/workflows/security-pr.yml)                                                             | Security PR checks                                                |
-| [semgrep.yml](.github/workflows/semgrep.yml)                                                                     | Semgrep scan                                                      |
-| [shell-lint.yml](.github/workflows/shell-lint.yml)                                                               | Shell lint                                                        |
-| [sonarqube.yml](.github/workflows/sonarqube.yml)                                                                 | SonarQube scan                                                    |
-| [syft-grype-scan.yml](.github/workflows/syft-grype-scan.yml)                                                     | SBOM generation and Grype scan                                    |
-| [terraform-deploy-to-aws.yml](.github/workflows/terraform-deploy-to-aws.yml)                                     | Deployment of AWS resources using Terraform                       |
-| [terraform-format-and-pr.yml](.github/workflows/terraform-format-and-pr.yml)                                     | Formatting for Terraform                                          |
-| [terraform-lint-and-scan.yml](.github/workflows/terraform-lint-and-scan.yml)                                     | Terraform lint and security scan                                  |
-| [terraform-lock-files-upgrade.yml](.github/workflows/terraform-lock-files-upgrade.yml)                           | Upgrade of Terraform lock files                                   |
-| [terragrunt-aws-switch-resources.yml](.github/workflows/terragrunt-aws-switch-resources.yml)                     | Terragrunt AWS resource operation switch                          |
-| [toml-lint.yml](.github/workflows/toml-lint.yml)                                                                 | TOML lint                                                         |
-| [trivy.yml](.github/workflows/trivy.yml)                                                                         | Trivy scan and dependency submission                              |
-| [trufflehog.yml](.github/workflows/trufflehog.yml)                                                               | Git history secret scan                                           |
-| [typescript-package-format-and-pr.yml](.github/workflows/typescript-package-format-and-pr.yml)                   | Formatting for TypeScript                                         |
-| [typescript-package-lint-and-scan.yml](.github/workflows/typescript-package-lint-and-scan.yml)                   | TypeScript lint and security scan                                 |
-| [typescript-package-script.yml](.github/workflows/typescript-package-script.yml)                                 | Package script run for a TypeScript project                       |
-| [web-api-monitoring-with-slack.yml](.github/workflows/web-api-monitoring-with-slack.yml)                         | Synthetic web API monitoring with Slack notification              |
-| [yaml-lint.yml](.github/workflows/yaml-lint.yml)                                                                 | YAML lint                                                         |
+| Workflow File                                                                                                    | Description                                          |
+| ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| [agent-skills-package.yml](.github/workflows/agent-skills-package.yml)                                           | Agent skills packaging                               |
+| [ansible-lint.yml](.github/workflows/ansible-lint.yml)                                                           | Ansible lint                                         |
+| [aws-cloudformation-lint.yml](.github/workflows/aws-cloudformation-lint.yml)                                     | AWS CloudFormation lint                              |
+| [aws-codebuild-run.yml](.github/workflows/aws-codebuild-run.yml)                                                 | AWS CodeBuild project execution                      |
+| [aws-parameter-store-update.yml](.github/workflows/aws-parameter-store-update.yml)                               | AWS Parameter Store value updates                    |
+| [bats-test.yml](.github/workflows/bats-test.yml)                                                                 | Bats tests                                           |
+| [bearer.yml](.github/workflows/bearer.yml)                                                                       | Bearer scan                                          |
+| [checkov.yml](.github/workflows/checkov.yml)                                                                     | Checkov scan                                         |
+| [claude-code-bot.yml](.github/workflows/claude-code-bot.yml)                                                     | Claude Code mention bot                              |
+| [container-security.yml](.github/workflows/container-security.yml)                                               | Container security scan and signature verification   |
+| [dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml)                                         | Dependabot auto-merge                                |
+| [docker-build-and-push.yml](.github/workflows/docker-build-and-push.yml)                                         | Docker image build and push                          |
+| [docker-build-with-multi-targets.yml](.github/workflows/docker-build-with-multi-targets.yml)                     | Docker multi-target image build and save             |
+| [docker-buildx-bake.yml](.github/workflows/docker-buildx-bake.yml)                                               | Docker Buildx Bake image build                       |
+| [docker-lint-and-scan.yml](.github/workflows/docker-lint-and-scan.yml)                                           | Dockerfile lint and security scan                    |
+| [docker-manifest-merge.yml](.github/workflows/docker-manifest-merge.yml)                                         | Docker multi-platform manifest merge                 |
+| [docker-pull-from-aws.yml](.github/workflows/docker-pull-from-aws.yml)                                           | Docker image pull from AWS                           |
+| [docker-save-and-terraform-deploy-to-aws.yml](.github/workflows/docker-save-and-terraform-deploy-to-aws.yml)     | Docker image save and Terraform deployment to AWS    |
+| [gcloud-infra-manager-deployments.yml](.github/workflows/gcloud-infra-manager-deployments.yml)                   | Google Cloud Infrastructure Manager deployment       |
+| [gh-secure.yml](.github/workflows/gh-secure.yml)                                                                 | GitHub repository security status check              |
+| [github-action-release-pins.yml](.github/workflows/github-action-release-pins.yml)                               | GitHub Actions release pin updates                   |
+| [github-actions-lint-and-scan.yml](.github/workflows/github-actions-lint-and-scan.yml)                           | GitHub Actions lint and security scan                |
+| [github-codeql-analysis.yml](.github/workflows/github-codeql-analysis.yml)                                       | GitHub CodeQL analysis                               |
+| [github-major-version-tag.yml](.github/workflows/github-major-version-tag.yml)                                   | GitHub major version tag update                      |
+| [github-pages-deploy.yml](.github/workflows/github-pages-deploy.yml)                                             | GitHub Pages artifact deployment                     |
+| [github-pr-branch-aggregation.yml](.github/workflows/github-pr-branch-aggregation.yml)                           | GitHub pull request branch aggregation               |
+| [github-release.yml](.github/workflows/github-release.yml)                                                       | GitHub release                                       |
+| [go-package-lint-and-scan.yml](.github/workflows/go-package-lint-and-scan.yml)                                   | Go lint and security scan                            |
+| [go-package-release-on-github.yml](.github/workflows/go-package-release-on-github.yml)                           | Go package release on GitHub                         |
+| [go-package-test.yml](.github/workflows/go-package-test.yml)                                                     | Go package tests                                     |
+| [html-lint-and-scan.yml](.github/workflows/html-lint-and-scan.yml)                                               | HTML/CSS lint and security scan                      |
+| [hugo-deploy-to-gh-pages.yml](.github/workflows/hugo-deploy-to-gh-pages.yml)                                     | Hugo site build and GitHub Pages deployment          |
+| [joern.yml](.github/workflows/joern.yml)                                                                         | Joern scan                                           |
+| [json-lint.yml](.github/workflows/json-lint.yml)                                                                 | JSON lint                                            |
+| [json-schema-validation.yml](.github/workflows/json-schema-validation.yml)                                       | JSON Schema validation                               |
+| [markdown-format-and-pr.yml](.github/workflows/markdown-format-and-pr.yml)                                       | Markdown formatting and pull request creation        |
+| [markdown-lint.yml](.github/workflows/markdown-lint.yml)                                                         | Markdown lint                                        |
+| [opengrep.yml](.github/workflows/opengrep.yml)                                                                   | Opengrep scan                                        |
+| [osv-scanner.yml](.github/workflows/osv-scanner.yml)                                                             | OSV-Scanner vulnerability scan                       |
+| [owasp-dep-scan.yml](.github/workflows/owasp-dep-scan.yml)                                                       | OWASP dep-scan                                       |
+| [owasp-zap.yml](.github/workflows/owasp-zap.yml)                                                                 | OWASP ZAP DAST scan                                  |
+| [python-package-format-and-pr.yml](.github/workflows/python-package-format-and-pr.yml)                           | Python formatting and pull request creation          |
+| [python-package-lint-and-scan.yml](.github/workflows/python-package-lint-and-scan.yml)                           | Python lint and security scan                        |
+| [python-package-mkdocs-gh-deploy.yml](.github/workflows/python-package-mkdocs-gh-deploy.yml)                     | MkDocs documentation build and deployment            |
+| [python-package-release-on-pypi-and-github.yml](.github/workflows/python-package-release-on-pypi-and-github.yml) | Python package release on PyPI and GitHub            |
+| [python-package-test.yml](.github/workflows/python-package-test.yml)                                             | Python package tests                                 |
+| [python-pyinstaller.yml](.github/workflows/python-pyinstaller.yml)                                               | PyInstaller build                                    |
+| [r-package-format-and-pr.yml](.github/workflows/r-package-format-and-pr.yml)                                     | R formatting and pull request creation               |
+| [r-package-lint.yml](.github/workflows/r-package-lint.yml)                                                       | R lint                                               |
+| [renovate.yml](.github/workflows/renovate.yml)                                                                   | Renovate dependency update                           |
+| [sast-scan.yml](.github/workflows/sast-scan.yml)                                                                 | SAST scan                                            |
+| [sca-scan.yml](.github/workflows/sca-scan.yml)                                                                   | SCA scan                                             |
+| [scorecard.yml](.github/workflows/scorecard.yml)                                                                 | OpenSSF Scorecard assessment                         |
+| [security-audit.yml](.github/workflows/security-audit.yml)                                                       | Deep security audit                                  |
+| [security-pr.yml](.github/workflows/security-pr.yml)                                                             | Pull request security checks                         |
+| [semgrep.yml](.github/workflows/semgrep.yml)                                                                     | Semgrep scan                                         |
+| [shell-lint.yml](.github/workflows/shell-lint.yml)                                                               | Shell lint                                           |
+| [sonarqube.yml](.github/workflows/sonarqube.yml)                                                                 | SonarQube scan                                       |
+| [syft-grype-scan.yml](.github/workflows/syft-grype-scan.yml)                                                     | Syft SBOM generation and Grype scan                  |
+| [terraform-deploy-to-aws.yml](.github/workflows/terraform-deploy-to-aws.yml)                                     | Terraform deployment to AWS                          |
+| [terraform-format-and-pr.yml](.github/workflows/terraform-format-and-pr.yml)                                     | Terraform formatting and pull request creation       |
+| [terraform-lint-and-scan.yml](.github/workflows/terraform-lint-and-scan.yml)                                     | Terraform lint and security scan                     |
+| [terraform-lock-files-upgrade.yml](.github/workflows/terraform-lock-files-upgrade.yml)                           | Terraform lock file upgrade                          |
+| [terragrunt-aws-switch-resources.yml](.github/workflows/terragrunt-aws-switch-resources.yml)                     | Terragrunt AWS resource operation switch             |
+| [toml-lint.yml](.github/workflows/toml-lint.yml)                                                                 | TOML lint                                            |
+| [trivy.yml](.github/workflows/trivy.yml)                                                                         | Trivy scan and dependency submission                 |
+| [trufflehog.yml](.github/workflows/trufflehog.yml)                                                               | TruffleHog Git history secret scan                   |
+| [typescript-package-format-and-pr.yml](.github/workflows/typescript-package-format-and-pr.yml)                   | TypeScript formatting and pull request creation      |
+| [typescript-package-lint-and-scan.yml](.github/workflows/typescript-package-lint-and-scan.yml)                   | TypeScript lint and security scan                    |
+| [typescript-package-script.yml](.github/workflows/typescript-package-script.yml)                                 | TypeScript package script execution                  |
+| [web-api-monitoring-with-slack.yml](.github/workflows/web-api-monitoring-with-slack.yml)                         | Synthetic web API monitoring with Slack notification |
+| [yaml-lint.yml](.github/workflows/yaml-lint.yml)                                                                 | YAML lint                                            |
 
 ## Security Workflows
 
@@ -142,7 +142,7 @@ Use `trivy.yml` to scan and publish dependencies:
 
 ```yaml
 jobs:
-  dependencies:
+  trivy:
     uses: dceoy/gha-for-devops/.github/workflows/trivy.yml@<pinned-ref>
     permissions:
       contents: write

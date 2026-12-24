@@ -1,5 +1,5 @@
 ---
-name: Docker image build and save for multiple build targets
+name: Docker multi-target image build and save
 on:
   workflow_call:
     inputs:

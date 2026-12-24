@@ -1,5 +1,5 @@
 ---
-name: Git history secret scan
+name: TruffleHog Git history secret scan
 on:
   workflow_call:
     inputs:

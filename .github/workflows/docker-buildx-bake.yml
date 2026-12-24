@@ -1,5 +1,5 @@
 ---
-name: Docker image build from a bake definition file
+name: Docker Buildx Bake image build
 on:
   workflow_call:
     inputs:
@@ -357,7 +357,7 @@ jobs:
           path: ${{ env.IMAGE_TAR }}
           retention-days: ${{ inputs.image-artifact-retention-days }}
           overwrite: ${{ inputs.image-artifact-overwrite }}
-  trivy-scan:
+  trivy:
     if: >-
       inputs.scan-after-build
       || (

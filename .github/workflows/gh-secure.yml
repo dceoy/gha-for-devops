@@ -1,5 +1,5 @@
 ---
-name: GitHub repository security status with gh secure
+name: GitHub repository security status check
 on:
   workflow_call:
     inputs:

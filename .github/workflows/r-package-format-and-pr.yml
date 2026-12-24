@@ -1,5 +1,5 @@
 ---
-name: Formatting for R
+name: R formatting and pull request creation
 on:
   workflow_call:
     inputs:

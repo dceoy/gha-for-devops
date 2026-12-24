@@ -1,5 +1,5 @@
 ---
-name: SBOM generation and Grype scan
+name: Syft SBOM generation and Grype scan
 on:
   workflow_call:
     inputs:

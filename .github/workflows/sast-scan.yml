@@ -104,7 +104,7 @@ defaults:
     shell: bash -euo pipefail {0}
     working-directory: .
 jobs:
-  semgrep-scan:
+  semgrep:
     if: inputs.use-semgrep
     permissions:
       contents: read
@@ -117,7 +117,7 @@ jobs:
       exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
       fail-on: ${{ inputs.sast-fail-on }}
       runs-on: ${{ inputs.runs-on }}
-  opengrep-scan:
+  opengrep:
     if: inputs.use-opengrep
     permissions:
       contents: read
@@ -131,7 +131,7 @@ jobs:
       exclude-rules: ${{ inputs.opengrep-exclude-rules }}
       fail-on: ${{ inputs.sast-fail-on }}
       runs-on: ${{ inputs.runs-on }}
-  bearer-scan:
+  bearer:
     if: inputs.use-bearer
     permissions:
       contents: read
@@ -142,7 +142,7 @@ jobs:
       languages: ${{ inputs.bearer-languages }}
       fail-on: ${{ inputs.sast-fail-on }}
       runs-on: ${{ inputs.runs-on }}
-  sonarqube-scan:
+  sonarqube:
     if: inputs.use-sonarqube
     permissions:
       contents: read

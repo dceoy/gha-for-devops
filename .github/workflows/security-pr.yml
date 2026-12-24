@@ -1,5 +1,5 @@
 ---
-name: Security PR checks
+name: Pull request security checks
 on:
   workflow_call:
     inputs:
@@ -78,7 +78,7 @@ jobs:
       use-sonarqube: false
       use-trivy-misconfig: ${{ inputs.use-trivy-misconfig }}
       sast-fail-on: ${{ inputs.sast-fail-on }}
-  git-secret-scan:
+  trufflehog:
     needs: validate-event
     permissions:
       contents: read

@@ -79,7 +79,7 @@ defaults:
     shell: bash -euo pipefail {0}
     working-directory: .
 jobs:
-  osv-scanner-scan:
+  osv-scanner:
     if: inputs.use-osv-scanner
     permissions:
       contents: read
@@ -88,7 +88,7 @@ jobs:
       package-path: ${{ inputs.package-path }}
       requirements-txt: ${{ inputs.requirements-txt }}
       runs-on: ${{ inputs.runs-on }}
-  trivy-scan:
+  trivy:
     if: inputs.use-trivy
     permissions:
       contents: read
