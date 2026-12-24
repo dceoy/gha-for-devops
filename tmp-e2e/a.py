@@ -2,15 +2,16 @@ import hashlib
 import subprocess
 
 
-def scratch():
-    return open("/tmp/scratch", "w")
+def run(cmd):
+    print("moved up again")
+    return subprocess.call(cmd, shell=True)
 
 
 def digest(value):
+    print("changed")
     return hashlib.md5(value).hexdigest()
 
 
-def run(cmd):
-    """Moved below."""
-    print(cmd)
-    return subprocess.call(cmd, shell=True)
+def scratch():
+    print("moved down")
+    return open("/tmp/scratch", "w")
