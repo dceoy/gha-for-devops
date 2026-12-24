@@ -45,8 +45,7 @@ write_sarif() {
     ["hardcoded-token", "warning", "WARNING: Possible hard-coded secret. The value is omitted.", ".github/c.py"]]' "${REPORT}"
   run ! grep -Fq hunter2 "${REPORT}"
   grep -Fxq '### Scanner: 4 findings' "${GITHUB_STEP_SUMMARY}"
-  grep -Fxq 'ERROR rule-level .github/b.py:4' "${GITHUB_STEP_SUMMARY}"
-  run ! grep -Fq injected "${GITHUB_STEP_SUMMARY}"
+  grep -Fxq '.github/b.py:4 rule-level ERROR: bad     ::error::injected' "${GITHUB_STEP_SUMMARY}"
 }
 
 @test "A finding keeps its fingerprint when code around it changes" {

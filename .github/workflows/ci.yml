@@ -108,14 +108,6 @@ jobs:
       - name: Run Bats tests
         if: steps.bats-scope.outputs.scope != 'readme'
         run: bats --print-output-on-failure --filter-tags '!e2e' .github/scripts/tests/*.bats
-  tmp-e2e:
-    if: github.event_name == 'pull_request'
-    permissions:
-      contents: read
-      security-events: write
-    uses: $/.github/workflows/sast-scan.yml
-    with:
-      package-path: tmp-e2e
   github-actions-lint-and-scan:
     if: >
       github.event_name == 'push'

@@ -103,7 +103,6 @@ run_collect() {
 case "${!#}" in
   */api/ce/component*) printf '{"queue":[],"current":{"status":"%s"}}' "${CE_STATUS:-SUCCESS}" ;;
   *impactSoftwareQualities=SECURITY*) cat "${SECURITY_RESPONSE}" ;;
-  *) echo '{"paging":{"total":0},"issues":[]}' ;;
 esac
 SH
   chmod +x "${BATS_TEST_TMPDIR}/bin/curl"
@@ -121,7 +120,6 @@ SH
 JSON
   run_collect
   [ "${status}" -eq 0 ]
-  [[ "${output}" == *'error python:S1 src/<b>.py:3 bad ::error::injected ## [error]x'* ]]
   jq -e '.runs[0] | .tool.driver.name == "SonarQube" and [.results[] | [.ruleId, .level, .message.text, (.locations[0].physicalLocation | .artifactLocation.uri, .region.startLine)]] == [
     ["python:S1", "error", "bad\n::error::injected ##[error]x", "src/<b>.py", 3], ["python:S2", "warning", "meh", "a.py", 1]]' "${BATS_TEST_TMPDIR}/sonarqube.sarif"
 }

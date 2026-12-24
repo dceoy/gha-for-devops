@@ -182,42 +182,23 @@ jobs:
             echo "::error::The temporary local SonarQube server could not process the analysis (${status})."
             exit 1
           fi
-          findings="${RUNNER_TEMP}/sonarqube-findings.jsonl"
-          for quality in MAINTAINABILITY RELIABILITY SECURITY; do
-            : > "${findings}"
-            total=0
-            # The API returns at most 10,000 findings per query.
-            for page in {1..20}; do
-              response="$(api "issues/search?components=${LOCAL_PROJECT_KEY}&resolved=false&impactSoftwareQualities=${quality}&ps=500&p=${page}")"
-              total="$(jq -r .paging.total <<< "${response}")"
-              jq -c --arg quality "${quality}" '
-                def severity: {BLOCKER: "error", HIGH: "error", MEDIUM: "warning", LOW: "note", INFO: "note"}[.] // "error";
-                .issues[] | {
-                  rule,
-                  severity: (.impacts[] | select(.softwareQuality == $quality) | .severity | severity),
-                  path: (.component | sub("^[^:]*:"; "")),
-                  line: (.line // 1),
-                  message
-                }' <<< "${response}" >> "${findings}"
-              if ((page * 500 >= total)); then
-                break
-              fi
-            done
-            echo "::group::${quality}: ${total} findings"
-            jq -r 'def clean: tostring | gsub("[[:cntrl:]]"; " ") | gsub("##\\["; "## [");
-              "\(.severity) \(.rule | clean) \(.path | clean):\(.line) \(.message | clean)"' "${findings}"
-            echo '::endgroup::'
+          # The API returns at most 10,000 findings per query.
+          for page in {1..20}; do
+            response="${RUNNER_TEMP}/sonarqube-issues-${page}.json"
+            api "issues/search?components=${LOCAL_PROJECT_KEY}&resolved=false&impactSoftwareQualities=SECURITY&ps=500&p=${page}" > "${response}"
+            if ((page * 500 >= $(jq .paging.total "${response}"))); then
+              break
+            fi
           done
-          # Only the security findings, collected last, are SAST results.
-          jq -s '{version: "2.1.0", runs: [{
-            tool: {driver: {name: "SonarQube", rules: (map(.rule) | unique | map({id: ., name: ., shortDescription: {text: .}}))}},
-            results: map({
+          jq -s '[.[].issues[]] as $issues | {version: "2.1.0", runs: [{
+            tool: {driver: {name: "SonarQube", rules: ([$issues[].rule] | unique | map({id: ., name: ., shortDescription: {text: .}}))}},
+            results: ($issues | map({
               ruleId: .rule,
-              level: .severity,
+              level: (.impacts[] | select(.softwareQuality == "SECURITY") | {MEDIUM: "warning", LOW: "note", INFO: "note"}[.severity] // "error"),
               message: {text: .message},
-              locations: [{physicalLocation: {artifactLocation: {uri: .path}, region: {startLine: .line}}}]
-            })
-          }]}' "${findings}" > "${SARIF_FILE}"
+              locations: [{physicalLocation: {artifactLocation: {uri: (.component | sub("^[^:]*:"; ""))}, region: {startLine: (.line // 1)}}}]
+            }))
+          }]}' "${RUNNER_TEMP}"/sonarqube-issues-*.json > "${SARIF_FILE}"
       - name: Report findings
         if: steps.config.outputs.local-server == 'true'
         uses: $/.github/actions/report-sast  # nosemgrep

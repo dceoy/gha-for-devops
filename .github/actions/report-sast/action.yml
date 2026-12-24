@@ -68,7 +68,7 @@ runs:
         jq -r '.runs[0] | "\(.tool.driver.name): \(.results | length) findings"' "${REPORT}"
         jq -r '.runs[0] | "### \(.tool.driver.name): \(.results | length) findings",
           if .results == [] then empty else "```text", (.results | sort_by({error: 0, warning: 1}[.level] // 2)[:200][]
-            | "\(.message.text | split(":")[0]) \(.ruleId) \(.locations[0].physicalLocation | "\(.artifactLocation.uri):\(.region.startLine // 1)")"
+            | "\(.locations[0].physicalLocation | "\(.artifactLocation.uri):\(.region.startLine // 1)") \(.ruleId) \(.message.text[:500])"
             | gsub("[[:cntrl:]`]"; " ")), "```" end' "${REPORT}" >> "${GITHUB_STEP_SUMMARY}"
         {
           echo "blocking=$(jq --argjson levels "${blocking_levels}" '[.runs[0].results[] | select(IN(.level; $levels[]))] | length' "${REPORT}")"
