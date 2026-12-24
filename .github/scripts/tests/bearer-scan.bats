@@ -72,6 +72,8 @@ JS
 scan
 --scanner
 sast
+--report
+security
 --quiet
 --disable-version-check
 --disable-default-rules
