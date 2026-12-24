@@ -39,10 +39,6 @@ on:
         type: string
         default: ubuntu-latest
         description: Runner label for SonarQube scan; must reach host-url and provide gpg and dirmngr, plus Docker for the temporary local server
-    outputs:
-      results:
-        description: SAST findings as JSON for the pull request comments of sast-scan.yml; empty when the scan did not complete
-        value: ${{ jobs.sonarqube-scan.outputs.results }}
     secrets:
       SONAR_TOKEN:
         required: false
@@ -59,9 +55,8 @@ jobs:
   sonarqube-scan:
     permissions:
       contents: read
+      security-events: write
     runs-on: ${{ inputs.runs-on }}
-    outputs:
-      results: ${{ steps.report.outputs.results }}
     env:
       SONARQUBE_IMAGE: sonarqube:26.12.0.136340-community@sha256:823d10b1fb7b1524c9abd339f13caefbe52a5d1e26f5b3d436099b0aa7e941dc
       LOCAL_PROJECT_KEY: local-scan
@@ -164,26 +159,13 @@ jobs:
             ${{ inputs.args }}
             ${{ steps.config.outputs.local-server == 'true' && format('-Dsonar.host.url={0} -Dsonar.projectKey={1}', steps.local-server.outputs.url, env.LOCAL_PROJECT_KEY) || '' }}
       # The built-in quality gate checks only new code, so it always passes on a server without earlier analyses.
-      - name: Report findings from the temporary local server
+      - name: Collect findings from the temporary local server
         if: steps.config.outputs.local-server == 'true'
-        id: report
         env:
           SONAR_TOKEN: ${{ steps.local-server.outputs.token }}
           SONAR_HOST_URL: ${{ steps.local-server.outputs.url }}
-          PACKAGE_PATH: ${{ inputs.package-path }}
-          FAIL_ON: ${{ inputs.fail-on }}
-          RESULTS: ${{ runner.temp }}/sonarqube.json
+          SARIF_FILE: ${{ runner.temp }}/sonarqube.sarif
         run: |
-          case "${FAIL_ON}" in
-            error) threshold=3 ;;
-            warning) threshold=2 ;;
-            info) threshold=1 ;;
-            none) threshold=4 ;;
-            *)
-              echo "::error::fail-on (sast-fail-on) must be error, warning, info, or none."
-              exit 1
-              ;;
-          esac
           api() {
             printf 'header = "Authorization: Bearer %s"' "${SONAR_TOKEN}" \
               | curl --silent --show-error --fail --noproxy '*' --config - "${SONAR_HOST_URL}/api/$1"
@@ -200,7 +182,6 @@ jobs:
             echo "::error::The temporary local SonarQube server could not process the analysis (${status})."
             exit 1
           fi
-          scan_dir="$(realpath --relative-to="${GITHUB_WORKSPACE}" "${PACKAGE_PATH}")"
           findings="${RUNNER_TEMP}/sonarqube-findings.jsonl"
           for quality in MAINTAINABILITY RELIABILITY SECURITY; do
             : > "${findings}"
@@ -209,13 +190,13 @@ jobs:
             for page in {1..20}; do
               response="$(api "issues/search?components=${LOCAL_PROJECT_KEY}&resolved=false&impactSoftwareQualities=${quality}&ps=500&p=${page}")"
               total="$(jq -r .paging.total <<< "${response}")"
-              jq -c --arg quality "${quality}" --arg dir "${scan_dir}" '
-                def severity: {BLOCKER: "ERROR", HIGH: "ERROR", MEDIUM: "WARNING", LOW: "INFO", INFO: "INFO"}[.] // "ERROR";
+              jq -c --arg quality "${quality}" '
+                def severity: {BLOCKER: "error", HIGH: "error", MEDIUM: "warning", LOW: "note", INFO: "note"}[.] // "error";
                 .issues[] | {
                   rule,
                   severity: (.impacts[] | select(.softwareQuality == $quality) | .severity | severity),
-                  path: ($dir + "/" + (.component | sub("^[^:]*:"; "")) | ltrimstr("./")),
-                  line: .line,
+                  path: (.component | sub("^[^:]*:"; "")),
+                  line: (.line // 1),
                   message
                 }' <<< "${response}" >> "${findings}"
               if ((page * 500 >= total)); then
@@ -224,31 +205,27 @@ jobs:
             done
             echo "::group::${quality}: ${total} findings"
             jq -r 'def clean: tostring | gsub("[[:cntrl:]]"; " ") | gsub("##\\["; "## [");
-              "\(.severity) \(.rule | clean) \(.path | clean):\(.line // 0) \(.message | clean)"' "${findings}"
+              "\(.severity) \(.rule | clean) \(.path | clean):\(.line) \(.message | clean)"' "${findings}"
             echo '::endgroup::'
           done
           # Only the security findings, collected last, are SAST results.
-          jq -s --arg commit "$(git rev-parse HEAD)" '{scanner: "SonarQube", commit: $commit, findings: .}' "${findings}" > "${RESULTS}"
-          # Job outputs reach the comment job as one environment variable, so keep them below 128 KiB.
-          results="$(jq -c '
-            def clip($n): tostring | if length > $n then .[:$n] + "..." else . end;
-            .findings |= (sort_by({ERROR: 0, WARNING: 1, INFO: 2}[.severity]) | map(.rule |= clip(200) | .path |= clip(500) | .message |= clip(500)))
-            | . as $all | first(range(200; -1; -10) as $n | $all | .truncated = (.findings | length > $n) | .findings |= .[:$n] | select(tojson | utf8bytelength < 100000))
-          ' "${RESULTS}")"
-          # A hash of the flagged line identifies a finding when its code moves.
-          codes="$(jq -r '.findings[] | [(.line // 0), .path] | @tsv' <<< "${results}" | while IFS=$'\t' read -r line path; do
-            { sed -n "${line}p" "${GITHUB_WORKSPACE}/${path}" 2> /dev/null || true; } | tr -d '[:space:]' | sha256sum | cut -c1-16
-          done | jq -Rnc '[inputs]')"
-          results="$(jq -c --argjson codes "${codes}" '.findings |= (to_entries | map(.value + {code: $codes[.key]}))' <<< "${results}")"
-          echo "results=${results}" >> "${GITHUB_OUTPUT}"
-          jq -r 'def n($s): [.findings[] | select(.severity == $s)] | length;
-            "\(.scanner): \(.findings | length) findings" + if .findings == [] then "" else " (ERROR \(n("ERROR")), WARNING \(n("WARNING")), INFO \(n("INFO")))" end
-          ' "${RESULTS}" | tee -a "${GITHUB_STEP_SUMMARY}"
-          blocking="$(jq --argjson threshold "${threshold}" '[.findings[] | select({ERROR: 3, WARNING: 2, INFO: 1}[.severity] >= $threshold)] | length' "${RESULTS}")"
-          if ((blocking > 0)); then
-            echo "::error::${blocking} findings reached the fail-on (sast-fail-on) severity '${FAIL_ON}'."
-            exit 1
-          fi
+          jq -s '{version: "2.1.0", runs: [{
+            tool: {driver: {name: "SonarQube", rules: (map(.rule) | unique | map({id: .}))}},
+            results: map({
+              ruleId: .rule,
+              level: .severity,
+              message: {text: .message},
+              locations: [{physicalLocation: {artifactLocation: {uri: .path}, region: {startLine: .line}}}]
+            })
+          }]}' "${findings}" > "${SARIF_FILE}"
+      - name: Report findings
+        if: steps.config.outputs.local-server == 'true'
+        uses: $/.github/actions/report-sast
+        with:
+          sarif-file: ${{ runner.temp }}/sonarqube.sarif
+          base-path: ${{ inputs.package-path }}
+          category: ${{ github.workflow }} / ${{ inputs.package-path }} / ${{ inputs.includes }}
+          fail-on: ${{ inputs.fail-on }}
       - name: Remove temporary local SonarQube server
         if: always() && steps.local-server.outputs.container != ''
         env:

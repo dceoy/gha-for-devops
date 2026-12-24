@@ -152,7 +152,7 @@ jobs:
   sast-scan:
     permissions:
       contents: read
-      pull-requests: write
+      security-events: write
     if: inputs.use-semgrep || inputs.use-opengrep || inputs.use-sonarqube
     uses: $/.github/workflows/sast-scan.yml
     with:
@@ -166,6 +166,7 @@ jobs:
       use-opengrep: ${{ inputs.use-opengrep }}
       use-sonarqube: ${{ inputs.use-sonarqube }}
       sonarqube-runs-on: ${{ inputs.sonarqube-runs-on }}
+      use-trivy-misconfig: false
       sast-fail-on: ${{ inputs.sast-fail-on }}
   html-lint-and-scan:
     permissions:

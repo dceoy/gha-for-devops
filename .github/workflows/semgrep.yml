@@ -18,11 +18,7 @@ on:
       file-names:
         type: string
         default: null
-        description: Newline-separated tracked file patterns (for Shell scans)
-      restrict-to-files:
-        type: boolean
-        default: false
-        description: Restrict Semgrep targets to git-tracked files matching file-names
+        description: Newline-separated git pathspecs; when set, only the matching tracked files are scanned instead of target
       exclude-cooldown-rules:
         type: boolean
         default: false
@@ -35,10 +31,6 @@ on:
         type: string
         default: ubuntu-slim
         description: Runner label for Semgrep scan
-    outputs:
-      results:
-        description: SAST findings as JSON for the pull request comments of sast-scan.yml; empty when the scan did not complete
-        value: ${{ jobs.semgrep-scan.outputs.results }}
 permissions: {}
 defaults:
   run:
@@ -48,9 +40,8 @@ jobs:
   semgrep-scan:
     permissions:
       contents: read
+      security-events: write
     runs-on: ${{ inputs.runs-on }}
-    outputs:
-      results: ${{ steps.evaluate.outputs.results }}
     env:
       UV_EXCLUDE_NEWER: 1 day
     steps:
@@ -65,14 +56,13 @@ jobs:
       - name: Run Semgrep SAST scan
         working-directory: ${{ inputs.working-directory }}
         env:
-          RAW_RESULTS: ${{ runner.temp }}/semgrep-raw.json
+          SARIF_FILE: ${{ runner.temp }}/semgrep.sarif
           SEMGREP_INCLUDES: ${{ inputs.includes }}
           SEMGREP_TARGET: ${{ inputs.target }}
           SEMGREP_FILE_NAMES: ${{ inputs.file-names }}
-          SEMGREP_RESTRICT_TO_FILES: ${{ inputs.restrict-to-files }}
           SEMGREP_EXCLUDE_COOLDOWN_RULES: ${{ inputs.exclude-cooldown-rules }}
         run: | # zizmor: ignore[adhoc-packages] runs Semgrep via uvx
-          args=(semgrep scan --config p/default --metrics off --json-output "${RAW_RESULTS}")
+          args=(semgrep scan --config p/default --metrics off --sarif-output "${SARIF_FILE}")
           if [[ "${SEMGREP_EXCLUDE_COOLDOWN_RULES}" == true ]]; then
             args+=(
               --exclude-rule package_managers.bun.bun-missing-minimum-release-age.bun-missing-minimum-release-age
@@ -91,85 +81,25 @@ jobs:
               args+=(--include "${pattern}")
             fi
           done <<< "${SEMGREP_INCLUDES}"
-          if [[ "${SEMGREP_RESTRICT_TO_FILES}" == true ]]; then
-            files=()
-            while IFS= read -r f; do
-              [[ -n "${f}" ]] && files+=("${f}")
-            done <<< "${SEMGREP_FILE_NAMES}"
+          targets=("${SEMGREP_TARGET}")
+          if [[ -n "${SEMGREP_FILE_NAMES}" ]]; then
+            mapfile -t files < <(grep . <<< "${SEMGREP_FILE_NAMES}")
             if (( ${#files[@]} == 0 )); then
-              echo "::error::file-names (semgrep-file-names) input produced no entries"
+              echo "::error::file-names (sast-file-names) input produced no entries"
               exit 1
             fi
-            targets=()
-            while IFS= read -r -d '' f; do
-              targets+=("${f}")
-            done < <(git ls-files -z -- "${files[@]}")
+            mapfile -d '' -t targets < <(git ls-files -z -- "${files[@]}")
             if (( ${#targets[@]} == 0 )); then
-              echo "No tracked files matched file-names (semgrep-file-names); skipping Semgrep."
-              echo '{"results":[]}' > "${RAW_RESULTS}"
+              echo "No tracked files matched file-names (sast-file-names); skipping Semgrep."
+              echo '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"Semgrep OSS"}},"results":[]}]}' > "${SARIF_FILE}"
               exit 0
             fi
-            uvx "${args[@]}" -- "${targets[@]}"
-          else
-            uvx "${args[@]}" -- "${SEMGREP_TARGET}"
           fi
-      - name: Evaluate findings
-        id: evaluate
-        working-directory: ${{ inputs.working-directory }}
-        env:
-          SCANNER: Semgrep
-          FAIL_ON: ${{ inputs.fail-on }}
-          RAW_RESULTS: ${{ runner.temp }}/semgrep-raw.json
-          RESULTS: ${{ runner.temp }}/semgrep.json
-        run: |
-          case "${FAIL_ON}" in
-            error) threshold=3 ;;
-            warning) threshold=2 ;;
-            info) threshold=1 ;;
-            none) threshold=4 ;;
-            *)
-              echo "::error::fail-on (sast-fail-on) must be error, warning, info, or none."
-              exit 1
-              ;;
-          esac
-          scan_dir="$(realpath --relative-to="${GITHUB_WORKSPACE}" .)"
-          # Messages can quote matched code, so replace those of secret-detection rules.
-          jq --arg scanner "${SCANNER}" --arg commit "$(git rev-parse HEAD)" --arg dir "${scan_dir}" --arg workspace "${GITHUB_WORKSPACE}/" '
-            def severity: ascii_upcase | {ERROR: "ERROR", CRITICAL: "ERROR", HIGH: "ERROR", WARNING: "WARNING", MEDIUM: "WARNING",
-              INFO: "INFO", LOW: "INFO", INVENTORY: "INFO", EXPERIMENT: "INFO"}[.] // "ERROR";
-            def normalize: reduce split("/")[] as $part ([];
-              if $part == "" or $part == "." then . elif $part == ".." then .[:-1] else . + [$part] end) | join("/");
-            def secret: (.check_id | test("secret|hard-?coded|credential|(api|private)[-_]?key"; "i"))
-              or ([.extra.metadata.cwe] | tostring | test("CWE-(259|321|798)\\b"));
-            if (.results | type) != "array" then error("Invalid results: missing results array") else {
-              scanner: $scanner,
-              commit: $commit,
-              findings: [.results[] | select(.extra.is_ignored != true) | {
-                rule: .check_id,
-                severity: (.extra.severity | severity),
-                path: (if .path | startswith("/") then .path | ltrimstr($workspace) else $dir + "/" + .path end | normalize),
-                line: .start.line,
-                message: (if secret then "Possible hard-coded secret. The value is omitted." else .extra.message end)
-              }]
-            } end
-          ' "${RAW_RESULTS}" > "${RESULTS}"
-          # Job outputs reach the comment job as one environment variable, so keep them below 128 KiB.
-          results="$(jq -c '
-            def clip($n): tostring | if length > $n then .[:$n] + "..." else . end;
-            .findings |= (sort_by({ERROR: 0, WARNING: 1, INFO: 2}[.severity]) | map(.rule |= clip(200) | .path |= clip(500) | .message |= clip(500)))
-            | . as $all | first(range(200; -1; -10) as $n | $all | .truncated = (.findings | length > $n) | .findings |= .[:$n] | select(tojson | utf8bytelength < 100000))
-          ' "${RESULTS}")"
-          # A hash of the flagged line identifies a finding when its code moves.
-          codes="$(jq -r '.findings[] | [(.line // 0), .path] | @tsv' <<< "${results}" | while IFS=$'\t' read -r line path; do
-            { sed -n "${line}p" "${GITHUB_WORKSPACE}/${path}" 2> /dev/null || true; } | tr -d '[:space:]' | sha256sum | cut -c1-16
-          done | jq -Rnc '[inputs]')"
-          results="$(jq -c --argjson codes "${codes}" '.findings |= (to_entries | map(.value + {code: $codes[.key]}))' <<< "${results}")"
-          echo "results=${results}" >> "${GITHUB_OUTPUT}"
-          jq -r 'def n($s): [.findings[] | select(.severity == $s)] | length;
-            "\(.scanner): \(.findings | length) findings" + if .findings == [] then "" else " (ERROR \(n("ERROR")), WARNING \(n("WARNING")), INFO \(n("INFO")))" end
-          ' "${RESULTS}" | tee -a "${GITHUB_STEP_SUMMARY}"
-          blocking="$(jq --argjson threshold "${threshold}" '[.findings[] | select({ERROR: 3, WARNING: 2, INFO: 1}[.severity] >= $threshold)] | length' "${RESULTS}")"
-          if ((blocking > 0)); then
-            echo "::error::${blocking} findings reached the fail-on (sast-fail-on) severity '${FAIL_ON}'."
-            exit 1
-          fi
+          uvx "${args[@]}" -- "${targets[@]}"
+      - name: Report findings
+        uses: $/.github/actions/report-sast
+        with:
+          sarif-file: ${{ runner.temp }}/semgrep.sarif
+          base-path: ${{ inputs.working-directory }}
+          category: ${{ github.workflow }} / ${{ inputs.working-directory }} / ${{ inputs.includes }} ${{ inputs.file-names }}
+          fail-on: ${{ inputs.fail-on }}

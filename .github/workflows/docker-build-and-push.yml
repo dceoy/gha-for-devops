@@ -126,7 +126,7 @@ on:
       trivy-scanners:
         required: false
         type: string
-        description: List of scanners to use
+        description: List of scanners to use on the image
         default: vuln,secret,misconfig
       trivy-severity:
         required: false
@@ -240,7 +240,7 @@ jobs:
   docker-lint-and-scan:
     permissions:
       contents: read
-      pull-requests: write
+      security-events: write
     if: >
       inputs.scan-before-build
     uses: $/.github/workflows/docker-lint-and-scan.yml
@@ -249,7 +249,6 @@ jobs:
       hadolint-failure-threshold: ${{ inputs.hadolint-failure-threshold }}
       hadolint-recursive: ${{ inputs.hadolint-recursive }}
       trivy-scan-ref: ${{ inputs.context }}
-      trivy-scanners: ${{ inputs.trivy-scanners }}
       trivy-severity: ${{ inputs.trivy-severity }}
       trivy-ignore-unfixed: ${{ inputs.trivy-ignore-unfixed }}
       trivy-exit-code: ${{ inputs.trivy-filesystem-exit-code }}

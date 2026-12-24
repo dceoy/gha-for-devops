@@ -87,7 +87,7 @@ jobs:
   sast-scan:
     permissions:
       contents: read
-      pull-requests: write
+      security-events: write
     if: inputs.use-semgrep || inputs.use-opengrep
     uses: $/.github/workflows/sast-scan.yml
     with:
@@ -99,6 +99,7 @@ jobs:
       semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
       use-opengrep: ${{ inputs.use-opengrep }}
       use-sonarqube: false
+      use-trivy-misconfig: false
       sast-fail-on: ${{ inputs.sast-fail-on }}
   go-package-lint-and-scan:
     permissions:

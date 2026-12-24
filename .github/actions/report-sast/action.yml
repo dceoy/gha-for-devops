@@ -1,0 +1,81 @@
+---
+name: Report SAST findings
+description: Send a SARIF file to GitHub code scanning, which comments on the changed lines of pull requests, and fail on the chosen severity
+inputs:
+  sarif-file:
+    description: SARIF file written by the scanner
+    required: true
+  base-path:
+    description: Directory that relative paths in the SARIF file start from
+    default: .
+  category:
+    description: Name that tells apart several scans by the same scanner in one commit
+    required: true
+  fail-on:
+    description: Minimum severity that fails the scan (error, warning, info, or none); lower severities are only reported
+    default: error
+runs:
+  using: composite
+  steps:
+    - name: Prepare findings
+      id: prepare
+      shell: bash -euo pipefail {0}
+      env:
+        SARIF_FILE: ${{ inputs.sarif-file }}
+        BASE_PATH: ${{ inputs.base-path }}
+        CATEGORY: ${{ inputs.category }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        REPORT: ${{ runner.temp }}/sast-report.sarif
+      run: |
+        case "${FAIL_ON}" in
+          error) blocking_levels='["error"]' ;;
+          warning) blocking_levels='["error","warning"]' ;;
+          info) blocking_levels='["error","warning","note"]' ;;
+          none) blocking_levels='[]' ;;
+          *)
+            echo "::error::fail-on (sast-fail-on) must be error, warning, info, or none."
+            exit 1
+            ;;
+        esac
+        base="$(realpath --relative-to="${GITHUB_WORKSPACE}" "${BASE_PATH}")"
+        # Messages and snippets can quote matched code, so drop snippets and replace the messages of secret-detection rules.
+        jq --arg base "${base}" '
+          if (.runs | type) != "array" or any(.runs[]; (.results | type) != "array") then error("Invalid SARIF: missing results") else . end
+          | .runs[] |= (
+            (.tool.driver.rules // [] | map({key: .id, value: .defaultConfiguration.level}) | from_entries) as $levels
+            | .results |= map(
+              select((.suppressions // []) == [])
+              | .level = (.level // $levels[.ruleId] // "warning" | if . == "none" then "note" else . end)
+              | if .ruleId | test("secret|hard-?coded|credential|(api|private)[-_]?key"; "i") then .message = {text: "Possible hard-coded secret. The value is omitted."} else . end
+              | .message.text = "\({error: "ERROR", warning: "WARNING", note: "INFO"}[.level]): \(.message.text)"
+              | del(.. | objects | .snippet, .contextRegion)
+              | .locations[]?.physicalLocation.artifactLocation |= (del(.uriBaseId)
+                | if $base == "." or (.uri | test("^(/|file:)")) then . else .uri = $base + "/" + (.uri | ltrimstr("./")) end)
+            ))
+        ' "${SARIF_FILE}" > "${REPORT}"
+        jq -r '.runs[] | "\(.tool.driver.name): \(.results | length) findings"' "${REPORT}"
+        jq -r '.runs[] | "### \(.tool.driver.name): \(.results | length) findings",
+          if .results == [] then empty else "```text", (.results | sort_by({error: 0, warning: 1}[.level] // 2)[:200][]
+            | "\(.message.text | split(":")[0]) \(.ruleId) \(.locations[0].physicalLocation | "\(.artifactLocation.uri):\(.region.startLine // 1)")"
+            | gsub("[[:cntrl:]`]"; " ")), "```" end' "${REPORT}" >> "${GITHUB_STEP_SUMMARY}"
+        {
+          echo "blocking=$(jq --argjson levels "${blocking_levels}" '[.runs[].results[] | select(IN(.level; $levels[]))] | length' "${REPORT}")"
+          echo "category=$(tr -s '[:space:]' ' ' <<< "${CATEGORY}")"
+          echo "report=${REPORT}"
+        } >> "${GITHUB_OUTPUT}"
+    # Private repositories without GitHub Code Security reject the upload; the job summary still lists the findings.
+    - name: Upload findings to GitHub code scanning
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
+      continue-on-error: true
+      with:
+        sarif_file: ${{ steps.prepare.outputs.report }}
+        category: ${{ steps.prepare.outputs.category }}
+    - name: Enforce the severity threshold
+      if: steps.prepare.outputs.blocking != '0'
+      shell: bash -euo pipefail {0}
+      env:
+        BLOCKING: ${{ steps.prepare.outputs.blocking }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        echo "::error::${BLOCKING} findings reached the fail-on (sast-fail-on) severity '${FAIL_ON}'."
+        exit 1

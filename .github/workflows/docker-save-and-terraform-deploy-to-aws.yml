@@ -253,7 +253,7 @@ jobs:
       contents: write
       packages: write
       id-token: write
-      pull-requests: write
+      security-events: write
     with:
       image-name-to-target-stage-json: ${{ inputs.docker-image-name-to-target-stage-json }}
       registry: ${{ inputs.docker-registry }}

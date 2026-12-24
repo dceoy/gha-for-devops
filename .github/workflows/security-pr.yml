@@ -22,6 +22,10 @@ on:
       use-opengrep:
         type: boolean
         default: false
+      use-trivy-misconfig:
+        type: boolean
+        default: true
+        description: Whether to scan infrastructure as code for misconfigurations with Trivy
       sast-fail-on:
         type: string
         default: error
@@ -59,8 +63,8 @@ jobs:
     needs: validate-event
     permissions:
       contents: read
-      pull-requests: write
-    if: inputs.use-semgrep || inputs.use-opengrep
+      security-events: write
+    if: inputs.use-semgrep || inputs.use-opengrep || inputs.use-trivy-misconfig
     uses: $/.github/workflows/sast-scan.yml
     with:
       package-path: ${{ inputs.package-path }}
@@ -68,6 +72,7 @@ jobs:
       semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
       use-opengrep: ${{ inputs.use-opengrep }}
       use-sonarqube: false
+      use-trivy-misconfig: ${{ inputs.use-trivy-misconfig }}
       sast-fail-on: ${{ inputs.sast-fail-on }}
   git-secret-scan:
     needs: validate-event

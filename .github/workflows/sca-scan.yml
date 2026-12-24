@@ -45,8 +45,8 @@ on:
         description: Artifact name for raw OWASP dep-scan evidence (may contain private paths)
       trivy-scanners:
         type: string
-        default: vuln,secret,misconfig
-        description: Trivy scanners to run; one Trivy run also covers secrets and misconfigurations
+        default: vuln,secret
+        description: Trivy scanners to run; sast-scan.yml covers misconfigurations
       trivy-severity:
         type: string
         default: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL

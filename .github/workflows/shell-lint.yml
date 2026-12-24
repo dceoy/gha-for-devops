@@ -74,19 +74,18 @@ jobs:
   sast-scan:
     permissions:
       contents: read
-      pull-requests: write
+      security-events: write
     if: inputs.use-semgrep || inputs.use-opengrep
     uses: $/.github/workflows/sast-scan.yml
     with:
       runs-on: ${{ inputs.security-runs-on }}
       package-path: ${{ inputs.search-path }}
-      includes: ${{ inputs.file-names }}
       use-semgrep: ${{ inputs.use-semgrep }}
       semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
-      semgrep-restrict-to-files: true
-      semgrep-file-names: ${{ inputs.file-names }}
+      sast-file-names: ${{ inputs.file-names }}
       use-opengrep: ${{ inputs.use-opengrep }}
       use-sonarqube: false
+      use-trivy-misconfig: false
       sast-fail-on: ${{ inputs.sast-fail-on }}
   shell-lint:
     permissions:
