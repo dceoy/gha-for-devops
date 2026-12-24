@@ -6,7 +6,7 @@ bats_require_minimum_version 1.5.0
 setup() {
   REPO_ROOT="$(git -C "$BATS_TEST_DIRNAME" rev-parse --show-toplevel)"
   TRIVY="$REPO_ROOT/.github/workflows/trivy.yml"
-  SOURCE="$REPO_ROOT/.github/workflows/source-security-scan.yml"
+  SCA="$REPO_ROOT/.github/workflows/sca-scan.yml"
   CONTAINER="$REPO_ROOT/.github/workflows/container-security.yml"
   PUBLISH_SCRIPT="$BATS_TEST_TMPDIR/publish.sh"
   yq -r '.jobs."trivy-submit".steps[] | select(.name == "Validate and publish dependency snapshot") | .run' "$TRIVY" > "$PUBLISH_SCRIPT"
@@ -40,31 +40,31 @@ use_conversion_config() {
   [ "$(yq -r '.jobs."trivy-scan".permissions.contents' "$TRIVY")" = read ]
   [ "$(yq -r '.jobs."trivy-submit".permissions.contents' "$TRIVY")" = null ]
   [ "$(yq -r '.jobs."trivy-scan".permissions.contents' "$TRIVY")" = read ]
-  [ "$(yq -r '.permissions | length' "$SOURCE")" = 0 ]
-  for job in osv-scanner-scan semgrep-scan trivy-scan syft-grype-scan owasp-dep-scan checkov-scan; do
-    [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].permissions.contents' "$SOURCE")" = read ]
+  [ "$(yq -r '.permissions | length' "$SCA")" = 0 ]
+  for job in osv-scanner-scan trivy-scan syft-grype-scan owasp-dep-scan; do
+    [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].permissions.contents' "$SCA")" = read ]
   done
-  [ "$(yq -r '.jobs."trivy-scan".permissions.contents' "$SOURCE")" = read ]
-  [ "$(yq -r '.on.workflow_call.inputs."submit-dependencies"' "$SOURCE")" = null ]
-  [ "$(yq -r '.on.workflow_call.inputs."snapshot-correlator"' "$SOURCE")" = null ]
-  [ "$(yq -r '.jobs."trivy-scan".with."submit-dependencies"' "$SOURCE")" = null ]
-  [ "$(yq -r '.jobs."trivy-scan".with."snapshot-correlator"' "$SOURCE")" = null ]
+  [ "$(yq -r '.jobs."trivy-scan".permissions.contents' "$SCA")" = read ]
+  [ "$(yq -r '.on.workflow_call.inputs."submit-dependencies"' "$SCA")" = null ]
+  [ "$(yq -r '.on.workflow_call.inputs."snapshot-correlator"' "$SCA")" = null ]
+  [ "$(yq -r '.jobs."trivy-scan".with."submit-dependencies"' "$SCA")" = null ]
+  [ "$(yq -r '.jobs."trivy-scan".with."snapshot-correlator"' "$SCA")" = null ]
   local docker_workflow="$REPO_ROOT/.github/workflows/docker-lint-and-scan.yml"
   [ "$(yq -r '.on.workflow_call.inputs."use-trivy".default' "$docker_workflow")" = true ]
-  [ "$(yq -r '.jobs."source-security-scan".with."use-trivy"' "$docker_workflow")" = '${{ inputs.use-trivy }}' ]
+  [ "$(yq -r '.jobs."sca-scan".with."use-trivy"' "$docker_workflow")" = '${{ inputs.use-trivy }}' ]
   for workflow in docker-lint-and-scan terraform-lint-and-scan; do
     file="$REPO_ROOT/.github/workflows/${workflow}.yml"
     [ "$(yq -r '.permissions | length' "$file")" = 0 ]
     [ "$(yq -r '.jobs.* | select(has("runs-on")).permissions.contents' "$file")" = read ]
-    [ "$(yq -r '.jobs.* | select(has("uses")).permissions.contents' "$file")" = read ]
+    [ "$(yq -r '.jobs.* | select(has("uses")).permissions.contents' "$file" | sort -u)" = read ]
     [ "$(yq -r '.on.workflow_call.inputs."submit-dependencies"' "$file")" = null ]
     [ "$(yq -r '.on.workflow_call.inputs."snapshot-correlator"' "$file")" = null ]
-    [ "$(yq -r '.jobs.* | select(has("uses")).with."submit-dependencies"' "$file")" = null ]
-    [ "$(yq -r '.jobs.* | select(has("uses")).with."snapshot-correlator"' "$file")" = null ]
+    [ "$(yq -r '.jobs.* | select(has("uses")).with."submit-dependencies"' "$file" | sort -u)" = null ]
+    [ "$(yq -r '.jobs.* | select(has("uses")).with."snapshot-correlator"' "$file" | sort -u)" = null ]
   done
   [ "$(yq -r '.permissions | length' "$CONTAINER")" = 0 ]
   [ "$(yq -r '.jobs."trivy-scan".permissions | keys | join(",")' "$CONTAINER")" = contents ]
-  [ "$(yq -r '.jobs."trivy-scan".uses' "$SOURCE")" = '$/.github/workflows/trivy.yml' ]
+  [ "$(yq -r '.jobs."trivy-scan".uses' "$SCA")" = '$/.github/workflows/trivy.yml' ]
   [ "$(yq -r '.jobs."trivy-scan".uses' "$CONTAINER")" = '$/.github/workflows/trivy.yml' ]
   [ ! -e "$REPO_ROOT/.github/workflows/dependency-submission.yml" ]
   local cond
@@ -162,7 +162,7 @@ JSON
 JSON
   yq -r '.jobs."trivy-scan".steps[] | select(.name == "Convert report from JSON") | .run' "$TRIVY" > "$BATS_TEST_TMPDIR/report.sh"
   yq -r '.jobs."trivy-scan".steps[] | select(.name == "Enforce findings policy") | .run' "$TRIVY" > "$BATS_TEST_TMPDIR/enforce.sh"
-  [ "$(yq -r '.on.workflow_call.inputs."trivy-report-artifact-name".default' "$SOURCE")" = null ]
+  [ "$(yq -r '.on.workflow_call.inputs."trivy-report-artifact-name".default' "$SCA")" = null ]
   [ "$(yq -r '.on.workflow_call.inputs."trivy-report-artifact-name".default' "$CONTAINER")" = null ]
   local format
   for format in table sarif; do
@@ -217,14 +217,6 @@ SH
   run ! grep -Fq SECRET_SENTINEL "$GITHUB_STEP_SUMMARY"
 }
 
-@test "Security wrappers keep Semgrep within the selected package" {
-  local wrapper
-  for wrapper in security-pr security-audit; do
-    # shellcheck disable=SC2016
-    [ "$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/source-security-scan.yml").with."semgrep-working-directory"' "${REPO_ROOT}/.github/workflows/${wrapper}.yml")" = '${{ inputs.package-path }}' ]
-  done
-}
-
 @test "Security PR history uses full mode for branch-creation pushes" {
   # shellcheck disable=SC2016
   [ "$(yq -r '.jobs."git-secret-scan".with."scan-mode"' "${REPO_ROOT}/.github/workflows/security-pr.yml")" = '${{ github.event_name == '\''push'\'' && github.event.created && '\''full'\'' || '\''range'\'' }}' ]
@@ -236,33 +228,41 @@ SH
 }
 
 @test "Security wrappers align source-scan inputs and fail fast on disallowed events" {
-  local wrapper file job expected_source_if
-  expected_source_if='inputs.use-osv-scanner || inputs.use-trivy || inputs.use-semgrep || inputs.use-opengrep'
+  local wrapper file job input
   for wrapper in security-pr security-audit; do
     file="${REPO_ROOT}/.github/workflows/${wrapper}.yml"
     [ "$(yq -r '.jobs."validate-event".permissions | length' "${file}")" = 0 ]
-    for input in use-osv-scanner use-trivy use-semgrep use-opengrep trivy-report-artifact-name; do
-      [ "$(INPUT="${input}" yq -r '.jobs."source-security-scan".with[strenv(INPUT)]' "${file}")" = "\${{ inputs.${input} }}" ]
+    for input in package-path use-osv-scanner use-trivy trivy-report-artifact-name; do
+      [ "$(INPUT="${input}" yq -r '.jobs."sca-scan".with[strenv(INPUT)]' "${file}")" = "\${{ inputs.${input} }}" ]
     done
-    # shellcheck disable=SC2016
-    [ "$(yq -r '.jobs."source-security-scan".with."opengrep-working-directory"' "${file}")" = '${{ inputs.package-path }}' ]
-    [ "$(yq -r '.jobs."source-security-scan".needs' "${file}")" = validate-event ]
-    [ "$(yq -r '.jobs."source-security-scan".if' "${file}")" = "${expected_source_if}" ]
+    [ "$(yq -r '.jobs."sca-scan".needs' "${file}")" = validate-event ]
+    [ "$(yq -r '.jobs."sca-scan".if' "${file}")" = 'inputs.use-osv-scanner || inputs.use-trivy' ]
+    [ "$(yq -r '.on.workflow_call.inputs."use-semgrep".default' "${file}")" = true ]
     [ "$(yq -r '.on.workflow_call.inputs."use-opengrep".default' "${file}")" = false ]
   done
 
   local pr_file="${REPO_ROOT}/.github/workflows/security-pr.yml"
   [ "$(yq -r '.jobs."validate-event".steps[0].if' "${pr_file}")" = "github.event_name == 'pull_request_target'" ]
   [ "$(yq -r '.jobs."git-secret-scan".needs' "${pr_file}")" = validate-event ]
+  [ "$(yq -r '.jobs."sast-scan".needs' "${pr_file}")" = validate-event ]
+  [ "$(yq -r '.jobs."sast-scan".if' "${pr_file}")" = 'inputs.use-semgrep || inputs.use-opengrep' ]
+  for input in package-path use-semgrep use-opengrep sast-fail-on; do
+    [ "$(INPUT="${input}" yq -r '.jobs."sast-scan".with[strenv(INPUT)]' "${pr_file}")" = "\${{ inputs.${input} }}" ]
+  done
   [ "$(yq -r '.jobs."git-secret-scan".if' "${pr_file}")" = "inputs.use-git-history && (github.event_name == 'pull_request' || github.event_name == 'push')" ]
 
   local audit_file="${REPO_ROOT}/.github/workflows/security-audit.yml"
   [ "$(yq -r '.jobs."validate-event".steps[0].if' "${audit_file}")" = "github.event_name == 'pull_request' || github.event_name == 'pull_request_target'" ]
-  for job in source-security-scan git-secret-scan github-codeql-analysis joern-scan scorecard-assessment; do
+  for job in sca-scan semgrep-scan opengrep-scan git-secret-scan github-codeql-analysis joern-scan scorecard-assessment; do
     [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].needs' "${audit_file}")" = validate-event ]
   done
   for input in use-osv-scanner use-trivy use-semgrep; do
     [ "$(INPUT="${input}" yq -r '.on.workflow_call.inputs[strenv(INPUT)].default' "${audit_file}")" = true ]
+  done
+  for job in semgrep opengrep; do
+    [ "$(JOB="${job}-scan" yq -r '.jobs[strenv(JOB)].if' "${audit_file}")" = "inputs.use-${job}" ]
+    [ "$(JOB="${job}-scan" yq -r '.jobs[strenv(JOB)].with."working-directory"' "${audit_file}")" = "\${{ inputs.package-path }}" ]
+    [ "$(JOB="${job}-scan" yq -r '.jobs[strenv(JOB)].with."fail-on"' "${audit_file}")" = "\${{ inputs.sast-fail-on }}" ]
   done
   [ "$(yq -r '.jobs."git-secret-scan".if' "${audit_file}")" = 'inputs.use-git-history' ]
   [ "$(yq -r '.jobs."github-codeql-analysis".if' "${audit_file}")" = 'inputs.use-codeql' ]

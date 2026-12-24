@@ -64,11 +64,11 @@ step_output() {
   run ! grep -Eq '^\s*uses: .*@(v[0-9]|main|master)' "${WORKFLOW}"
 }
 
-@test "Source security scan stays limited to OSV-Scanner, Trivy, and Semgrep" {
-  local src="${REPO_ROOT}/.github/workflows/source-security-scan.yml"
+@test "SCA scan stays read-only and limited to dependency, Trivy, and Grype scanners" {
+  local src="${REPO_ROOT}/.github/workflows/sca-scan.yml"
   run ! grep -Eqi 'trufflehog|scorecard|zaproxy|zap-|cosign' "${src}"
   [ "$(yq -r '.permissions | length' "${src}")" = 0 ]
-  for job in osv-scanner-scan semgrep-scan trivy-scan syft-grype-scan owasp-dep-scan checkov-scan; do
+  for job in osv-scanner-scan trivy-scan syft-grype-scan owasp-dep-scan; do
     [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].permissions.contents' "${src}")" = read ]
   done
 }

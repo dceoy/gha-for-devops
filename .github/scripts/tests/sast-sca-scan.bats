@@ -4,7 +4,8 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   REPO_ROOT="$(git -C "${BATS_TEST_DIRNAME}" rev-parse --show-toplevel)"
-  WORKFLOW="${REPO_ROOT}/.github/workflows/source-security-scan.yml"
+  SAST_WORKFLOW="${REPO_ROOT}/.github/workflows/sast-scan.yml"
+  SCA_WORKFLOW="${REPO_ROOT}/.github/workflows/sca-scan.yml"
   OSV_WORKFLOW="${REPO_ROOT}/.github/workflows/osv-scanner.yml"
   SEMGREP_WORKFLOW="${REPO_ROOT}/.github/workflows/semgrep.yml"
   OWASP_WORKFLOW="${REPO_ROOT}/.github/workflows/owasp-dep-scan.yml"
@@ -108,31 +109,30 @@ assert.ok(!matches.some(m => m.groups.depName === 'jdx/mise'), 'jdx/mise');
 JS
 }
 
-@test "Source scanner delegates OSV-Scanner, Semgrep, Trivy, Syft/Grype, and OWASP dep-scan to reusable workflows" {
-  [ "$(yq -r '.on.workflow_call.inputs."runs-on".default' "$WORKFLOW")" = ubuntu-slim ]
-  [ "$(yq -r '.jobs."osv-scanner-scan".uses' "$WORKFLOW")" = '$/.github/workflows/osv-scanner.yml' ]
-  [ "$(yq -r '.jobs."osv-scanner-scan".if' "$WORKFLOW")" = inputs.use-osv-scanner ]
-  [ "$(yq -r '.jobs."osv-scanner-scan".with."runs-on"' "$WORKFLOW")" = "\${{ inputs.runs-on }}" ]
-  [ "$(yq -r '.jobs."semgrep-scan".uses' "$WORKFLOW")" = '$/.github/workflows/semgrep.yml' ]
-  [ "$(yq -r '.jobs."semgrep-scan".if' "$WORKFLOW")" = inputs.use-semgrep ]
-  [ "$(yq -r '.jobs."semgrep-scan".with."runs-on"' "$WORKFLOW")" = "\${{ inputs.runs-on }}" ]
-  [ "$(yq -r '.jobs."trivy-scan".uses' "$WORKFLOW")" = '$/.github/workflows/trivy.yml' ]
-  [ "$(yq -r '.jobs."trivy-scan".with."scan-type"' "$WORKFLOW")" = filesystem ]
-  [ "$(yq -r '.jobs."trivy-scan".with."report-format"' "$WORKFLOW")" = sarif ]
-  [ "$(yq -r '.jobs."owasp-dep-scan".uses' "$WORKFLOW")" = '$/.github/workflows/owasp-dep-scan.yml' ]
-  [ "$(yq -r '.jobs."owasp-dep-scan".if' "$WORKFLOW")" = inputs.use-owasp-dep-scan ]
-  [ "$(yq -r '.jobs."owasp-dep-scan".with."package-path"' "$WORKFLOW")" = "\${{ inputs.package-path }}" ]
-  [ "$(yq -r '.jobs."owasp-dep-scan".with."report-artifact-name"' "$WORKFLOW")" = "\${{ inputs.owasp-dep-scan-report-artifact-name }}" ]
-  [ "$(yq -r '.on.workflow_call.inputs."use-osv-scanner".default' "$WORKFLOW")" = true ]
-  [ "$(yq -r '.on.workflow_call.inputs."use-trivy".default' "$WORKFLOW")" = true ]
-  [ "$(yq -r '.on.workflow_call.inputs."trivy-exit-code".default' "$WORKFLOW")" = 1 ]
-  [ "$(yq -r '.on.workflow_call.inputs."use-semgrep".default' "$WORKFLOW")" = true ]
-  [ "$(yq -r '.on.workflow_call.inputs."use-owasp-dep-scan".default' "$WORKFLOW")" = false ]
+@test "SAST and SCA scanners delegate OSV-Scanner, Semgrep, Trivy, Syft/Grype, and OWASP dep-scan to reusable workflows" {
+  [ "$(yq -r '.on.workflow_call.inputs."runs-on".default' "$SCA_WORKFLOW")" = ubuntu-slim ]
+  [ "$(yq -r '.jobs."osv-scanner-scan".uses' "$SCA_WORKFLOW")" = '$/.github/workflows/osv-scanner.yml' ]
+  [ "$(yq -r '.jobs."osv-scanner-scan".if' "$SCA_WORKFLOW")" = inputs.use-osv-scanner ]
+  [ "$(yq -r '.jobs."osv-scanner-scan".with."runs-on"' "$SCA_WORKFLOW")" = "\${{ inputs.runs-on }}" ]
+  [ "$(yq -r '.jobs."semgrep-scan".uses' "$SAST_WORKFLOW")" = '$/.github/workflows/semgrep.yml' ]
+  [ "$(yq -r '.jobs."semgrep-scan".if' "$SAST_WORKFLOW")" = inputs.use-semgrep ]
+  [ "$(yq -r '.jobs."semgrep-scan".with."runs-on"' "$SAST_WORKFLOW")" = "\${{ inputs.runs-on }}" ]
+  [ "$(yq -r '.jobs."trivy-scan".uses' "$SCA_WORKFLOW")" = '$/.github/workflows/trivy.yml' ]
+  [ "$(yq -r '.jobs."trivy-scan".with."scan-type"' "$SCA_WORKFLOW")" = filesystem ]
+  [ "$(yq -r '.jobs."trivy-scan".with."report-format"' "$SCA_WORKFLOW")" = sarif ]
+  [ "$(yq -r '.jobs."owasp-dep-scan".uses' "$SCA_WORKFLOW")" = '$/.github/workflows/owasp-dep-scan.yml' ]
+  [ "$(yq -r '.jobs."owasp-dep-scan".if' "$SCA_WORKFLOW")" = inputs.use-owasp-dep-scan ]
+  [ "$(yq -r '.jobs."owasp-dep-scan".with."package-path"' "$SCA_WORKFLOW")" = "\${{ inputs.package-path }}" ]
+  [ "$(yq -r '.jobs."owasp-dep-scan".with."report-artifact-name"' "$SCA_WORKFLOW")" = "\${{ inputs.owasp-dep-scan-report-artifact-name }}" ]
+  [ "$(yq -r '.on.workflow_call.inputs."use-osv-scanner".default' "$SCA_WORKFLOW")" = true ]
+  [ "$(yq -r '.on.workflow_call.inputs."use-trivy".default' "$SCA_WORKFLOW")" = true ]
+  [ "$(yq -r '.on.workflow_call.inputs."trivy-exit-code".default' "$SCA_WORKFLOW")" = 1 ]
+  [ "$(yq -r '.on.workflow_call.inputs."use-owasp-dep-scan".default' "$SCA_WORKFLOW")" = false ]
   run ! test -e "${REPO_ROOT}/.github/workflows/dep-scan.yml"
   [ -f "${OWASP_WORKFLOW}" ]
   local osv_input osv_expr semgrep_input semgrep_expr
   for osv_input in package-path requirements-txt runs-on; do
-    osv_expr="$(yq -r ".jobs.\"osv-scanner-scan\".with.\"${osv_input}\"" "$WORKFLOW")"
+    osv_expr="$(yq -r ".jobs.\"osv-scanner-scan\".with.\"${osv_input}\"" "$SCA_WORKFLOW")"
     case "${osv_input}" in
       runs-on) [ "${osv_expr}" = "\${{ inputs.runs-on }}" ] ;;
       *) [ "${osv_expr}" = "\${{ inputs.${osv_input} }}" ] ;;
@@ -143,9 +143,9 @@ JS
       runs-on) semgrep_expr="\${{ inputs.runs-on }}" ;;
       *) semgrep_expr="\${{ inputs.semgrep-${semgrep_input} }}" ;;
     esac
-    [ "$(yq -r ".jobs.\"semgrep-scan\".with.\"${semgrep_input}\"" "$WORKFLOW")" = "${semgrep_expr}" ]
+    [ "$(yq -r ".jobs.\"semgrep-scan\".with.\"${semgrep_input}\"" "$SAST_WORKFLOW")" = "${semgrep_expr}" ]
   done
-  [ "$(yq -r '.jobs."semgrep-scan".with."working-directory"' "$WORKFLOW")" = "\${{ inputs.semgrep-working-directory }}" ]
+  [ "$(yq -r '.jobs."semgrep-scan".with."working-directory"' "$SAST_WORKFLOW")" = "\${{ inputs.semgrep-working-directory }}" ]
   grep -Fq 'file-names (semgrep-file-names) input produced no entries' "${SEMGREP_WORKFLOW}"
   grep -Fq 'No tracked files matched file-names (semgrep-file-names); skipping Semgrep.' "${SEMGREP_WORKFLOW}"
   [ "$(yq -r '.jobs."owasp-dep-scan".permissions.contents' "${OWASP_WORKFLOW}")" = read ]
@@ -161,55 +161,73 @@ JS
   scan_index="$(yq -r '.jobs."osv-scanner-scan".steps | to_entries[] | select(.value.id == "osv") | .key' "${OSV_WORKFLOW}")"
   [ "${setup_index}" -lt "${scan_index}" ]
   run ! grep -Fq 'OSV_IMAGE:' "${OSV_WORKFLOW}"
-  run ! grep -Fq 'aquasecurity/trivy-action@' "$WORKFLOW"
-  grep -Fq 'steps.semgrep.outcome' "${SEMGREP_WORKFLOW}"
+  run ! grep -Fq 'aquasecurity/trivy-action@' "$SCA_WORKFLOW"
+  run ! grep -Fq 'continue-on-error' "${SEMGREP_WORKFLOW}"
 }
 
-@test "Source scanner enables Opengrep and SonarQube by default and forwards every input and secret" {
-  local job input caller_input expected callee
-  for job in opengrep sonarqube; do
+@test "SAST workflow enables every scanner by default and forwards every input and secret" {
+  local job input caller_input callee
+  for job in semgrep opengrep sonarqube; do
     callee="${REPO_ROOT}/.github/workflows/${job}.yml"
-    [ "$(yq -r ".on.workflow_call.inputs.\"use-${job}\".default" "$WORKFLOW")" = true ]
-    [ "$(yq -r ".jobs.\"${job}-scan\".if" "$WORKFLOW")" = "inputs.use-${job}" ]
-    [ "$(yq -r ".jobs.\"${job}-scan\".uses" "$WORKFLOW")" = "\$/.github/workflows/${job}.yml" ]
-    [ "$(yq -o=json -I=0 ".jobs.\"${job}-scan\".permissions" "$WORKFLOW")" = '{"contents":"read"}' ]
+    [ "$(yq -r ".on.workflow_call.inputs.\"use-${job}\".default" "${SAST_WORKFLOW}")" = true ]
+    [ "$(yq -r ".jobs.\"${job}-scan\".if" "${SAST_WORKFLOW}")" = "inputs.use-${job}" ]
+    [ "$(yq -r ".jobs.\"${job}-scan\".uses" "${SAST_WORKFLOW}")" = "\$/.github/workflows/${job}.yml" ]
+    [ "$(yq -o=json -I=0 ".jobs.\"${job}-scan\".permissions" "${SAST_WORKFLOW}")" = '{"contents":"read"}' ]
+    [ "$(yq -r '.on.workflow_call.outputs.results.value' "${callee}")" = "\${{ jobs.${job}-scan.outputs.results }}" ]
     while IFS= read -r input; do
       case "${job}/${input}" in
-        opengrep/runs-on | sonarqube/package-path) caller_input="${input}" ;;
+        */target) continue ;;
+        semgrep/runs-on | opengrep/runs-on | */package-path | */includes) caller_input="${input}" ;;
+        */working-directory) caller_input=package-path ;;
+        */fail-on) caller_input=sast-fail-on ;;
         *) caller_input="${job}-${input}" ;;
       esac
-      expected="\${{ inputs.${caller_input} }}"
-      [ "$(yq -r ".jobs.\"${job}-scan\".with.\"${input}\"" "$WORKFLOW")" = "${expected}" ]
-      [ "$(yq -r ".on.workflow_call.inputs.\"${caller_input}\".default" "$WORKFLOW")" = "$(yq -r ".on.workflow_call.inputs.\"${input}\".default" "${callee}")" ]
+      [ "$(yq -r ".jobs.\"${job}-scan\".with.\"${input}\"" "${SAST_WORKFLOW}")" = "\${{ inputs.${caller_input} }}" ]
+      [ "$(yq -r ".on.workflow_call.inputs.\"${caller_input}\".default" "${SAST_WORKFLOW}")" = "$(yq -r ".on.workflow_call.inputs.\"${input}\".default" "${callee}")" ]
     done < <(yq -r '.on.workflow_call.inputs | keys | .[]' "${callee}")
   done
   for input in SONAR_TOKEN SONAR_ROOT_CERT; do
-    [ "$(yq -r ".on.workflow_call.secrets.${input}.required" "$WORKFLOW")" = false ]
     [ "$(yq -r ".on.workflow_call.secrets.${input}.required" "${callee}")" = false ]
-    [ "$(yq -r ".jobs.\"sonarqube-scan\".secrets.${input}" "$WORKFLOW")" = "\${{ secrets.${input} }}" ]
+    [ "$(yq -r ".on.workflow_call.secrets.${input}.required" "${SAST_WORKFLOW}")" = false ]
+    [ "$(yq -r ".jobs.\"sonarqube-scan\".secrets.${input}" "${SAST_WORKFLOW}")" = "\${{ secrets.${input} }}" ]
   done
 }
 
-@test "Language lint workflows keep every SAST scanner opt-in and mirror the Semgrep scope" {
-  local file job tool key condition count=0
-  job='.jobs."source-security-scan"'
+@test "Language lint workflows run the SAST scanners that support their files and expose no input for the others" {
+  local file name tool supported count=0
   for file in "${REPO_ROOT}"/.github/workflows/{*-lint-and-scan,shell-lint}.yml; do
     count=$((count + 1))
-    condition="$(yq -r "${job}.if" "${file}")"
+    name="${file##*/}"
+    [ "$(yq -r '.jobs."sast-scan".uses' "${file}")" = '$/.github/workflows/sast-scan.yml' ]
+    [ "$(yq -o=json -I=0 '.jobs."sast-scan".permissions' "${file}")" = '{"contents":"read","pull-requests":"write"}' ]
+    [ "$(yq -r '.jobs."sast-scan".with."sast-fail-on"' "${file}")" = "\${{ inputs.sast-fail-on }}" ]
+    [ "$(yq -r '.on.workflow_call.inputs."sast-fail-on".default' "${file}")" = error ]
     for tool in semgrep opengrep sonarqube; do
-      [ "$(yq -r ".on.workflow_call.inputs.\"use-${tool}\".default" "${file}")" = false ]
-      [ "$(yq -r "${job}.with.\"use-${tool}\"" "${file}")" = "\${{ inputs.use-${tool} }}" ]
-      [[ "${condition}" == null || "${condition}" == *"inputs.use-${tool}"* ]]
+      supported=true
+      # SonarQube Community Build has no shell or GitHub Actions analyzer and no Go security rules.
+      if [[ "${tool}/${name}" =~ ^sonarqube/(shell-lint|github-actions-lint-and-scan|go-package-lint-and-scan)\.yml$ ]]; then
+        supported=false
+      fi
+      [ "$(yq -r ".on.workflow_call.inputs | has(\"use-${tool}\")" "${file}")" = "${supported}" ]
+      if [[ "${supported}" == true ]]; then
+        [ "$(yq -r ".on.workflow_call.inputs.\"use-${tool}\".default" "${file}")" = true ]
+        [ "$(yq -r ".jobs.\"sast-scan\".with.\"use-${tool}\"" "${file}")" = "\${{ inputs.use-${tool} }}" ]
+        [[ "$(yq -r '.jobs."sast-scan".if' "${file}")" == *"inputs.use-${tool}"* ]]
+      else
+        [ "$(yq -r ".jobs.\"sast-scan\".with.\"use-${tool}\"" "${file}")" = false ]
+      fi
     done
-    for key in working-directory target includes; do
-      [ "$(yq -r "${job}.with.\"opengrep-${key}\"" "${file}")" = "$(yq -r "${job}.with.\"semgrep-${key}\"" "${file}")" ]
-    done
-    [ "$(yq -r "${job}.with.\"package-path\"" "${file}")" != null ]
+    if [[ "$(yq -r '.on.workflow_call.inputs | has("use-trivy")' "${file}")" == true ]]; then
+      [ "$(yq -r '.jobs."sca-scan".uses' "${file}")" = '$/.github/workflows/sca-scan.yml' ]
+      [ "$(yq -r '.jobs."sca-scan".with."use-trivy"' "${file}")" = '${{ inputs.use-trivy }}' ]
+    fi
+    if [[ "$(yq -r '.on.workflow_call.inputs | has("use-checkov")' "${file}")" == true ]]; then
+      [ "$(yq -r '.jobs."checkov-scan".if' "${file}")" = inputs.use-checkov ]
+      [ "$(yq -r '.jobs."checkov-scan".uses' "${file}")" = '$/.github/workflows/checkov.yml' ]
+    fi
   done
   [ "${count}" -eq 8 ]
-  for file in "${REPO_ROOT}"/.github/workflows/security-{pr,audit}.yml; do
-    [ "$(yq -r "${job}.with.\"use-sonarqube\"" "${file}")" = false ]
-  done
+  [ "$(for file in "${REPO_ROOT}"/.github/workflows/{*-lint-and-scan,shell-lint,security-pr}.yml; do yq -r '.jobs."sast-scan".with."comment-scope"' "${file}"; done | sort -u | wc -l)" -eq 9 ]
 }
 
 @test "OWASP dep-scan trusted-event guard accepts only branches, schedules, and dispatches" {
@@ -287,7 +305,7 @@ JS
   [ "$(evaluate_verify workflow_dispatch refs/heads/feature-x branch main)" = true ]
 }
 
-@test "Package lint workflows delegate optional scans to the shared workflow" {
+@test "Package lint workflows delegate optional scans to the shared SCA workflow" {
   for name in go python typescript html; do
     case "${name}" in
       go) file=go-package-lint-and-scan.yml ;;
@@ -298,7 +316,7 @@ JS
     path="${REPO_ROOT}/.github/workflows/${file}"
     [ "$(yq -r '.on.workflow_call.inputs."use-osv-scanner".default' "${path}")" = false ]
     [ "$(yq -r '.on.workflow_call.inputs."use-trivy".default' "${path}")" = true ]
-    [ "$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/source-security-scan.yml") | .uses' "${path}")" = '$/.github/workflows/source-security-scan.yml' ]
+    [ "$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/sca-scan.yml") | .uses' "${path}")" = '$/.github/workflows/sca-scan.yml' ]
     ! grep -Fq 'OSV_SCANNER_VERSION' "${path}"
     ! grep -Fq 'aquasecurity/trivy-action@' "${path}"
   done

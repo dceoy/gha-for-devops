@@ -7,6 +7,10 @@ on:
         type: string
         default: .
         description: Analysis base directory, containing sonar-project.properties if used
+      includes:
+        type: string
+        default: null
+        description: Newline-separated file name patterns to scan (e.g. *.py); empty scans every supported file
       host-url:
         type: string
         default: null
@@ -26,11 +30,19 @@ on:
       wait-for-quality-gate:
         type: boolean
         default: true
-        description: Whether to wait for the quality gate and fail the scan when it fails; on the temporary local server, whether security findings fail the scan
+        description: Whether to wait for the quality gate and fail the scan when it fails; ignored on the temporary local server
+      fail-on:
+        type: string
+        default: error
+        description: Minimum severity that fails the scan (error, warning, info, or none) on the temporary local server; lower severities are only reported
       runs-on:
         type: string
         default: ubuntu-latest
         description: Runner label for SonarQube scan; must reach host-url and provide gpg and dirmngr, plus Docker for the temporary local server
+    outputs:
+      results:
+        description: SAST findings as JSON for the pull request comments of sast-scan.yml; empty when the scan did not complete
+        value: ${{ jobs.sonarqube-scan.outputs.results }}
     secrets:
       SONAR_TOKEN:
         required: false
@@ -48,6 +60,8 @@ jobs:
     permissions:
       contents: read
     runs-on: ${{ inputs.runs-on }}
+    outputs:
+      results: ${{ steps.report.outputs.results }}
     env:
       SONARQUBE_IMAGE: sonarqube:26.12.0.136340-community@sha256:823d10b1fb7b1524c9abd339f13caefbe52a5d1e26f5b3d436099b0aa7e941dc
       LOCAL_PROJECT_KEY: local-scan
@@ -59,6 +73,7 @@ jobs:
           SONAR_HOST_URL: ${{ inputs.host-url }}
           SONAR_ORGANIZATION: ${{ inputs.organization }}
           SONAR_PROJECT_KEY: ${{ inputs.project-key }}
+          INCLUDES: ${{ inputs.includes }}
         run: |
           local_server=false
           if [[ -z "${SONAR_TOKEN}" ]]; then
@@ -81,7 +96,21 @@ jobs:
             echo "::error::project-key (sonarqube-project-key) contains unsupported characters."
             exit 1
           fi
-          echo "local-server=${local_server}" >> "${GITHUB_OUTPUT}"
+          inclusions=
+          while IFS= read -r pattern; do
+            if [[ -z "${pattern}" ]]; then
+              continue
+            fi
+            if [[ ! "${pattern}" =~ ^[[:alnum:]_.*?/-]+$ ]]; then
+              echo "::error::includes contains unsupported characters."
+              exit 1
+            fi
+            inclusions+="${inclusions:+,}**/${pattern}"
+          done <<< "${INCLUDES}"
+          {
+            echo "local-server=${local_server}"
+            echo "inclusions=${inclusions:+-Dsonar.inclusions=${inclusions}}"
+          } >> "${GITHUB_OUTPUT}"
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -131,16 +160,30 @@ jobs:
             -Dsonar.qualitygate.wait=${{ inputs.wait-for-quality-gate && steps.config.outputs.local-server != 'true' }}
             ${{ inputs.organization && format('-Dsonar.organization={0}', inputs.organization) }}
             ${{ inputs.project-key && format('-Dsonar.projectKey={0}', inputs.project-key) }}
+            ${{ steps.config.outputs.inclusions }}
             ${{ inputs.args }}
             ${{ steps.config.outputs.local-server == 'true' && format('-Dsonar.host.url={0} -Dsonar.projectKey={1}', steps.local-server.outputs.url, env.LOCAL_PROJECT_KEY) || '' }}
       # The built-in quality gate checks only new code, so it always passes on a server without earlier analyses.
       - name: Report findings from the temporary local server
         if: steps.config.outputs.local-server == 'true'
+        id: report
         env:
           SONAR_TOKEN: ${{ steps.local-server.outputs.token }}
           SONAR_HOST_URL: ${{ steps.local-server.outputs.url }}
-          FAIL_ON_SECURITY_FINDINGS: ${{ inputs.wait-for-quality-gate }}
+          PACKAGE_PATH: ${{ inputs.package-path }}
+          FAIL_ON: ${{ inputs.fail-on }}
+          RESULTS: ${{ runner.temp }}/sonarqube.json
         run: |
+          case "${FAIL_ON}" in
+            error) threshold=3 ;;
+            warning) threshold=2 ;;
+            info) threshold=1 ;;
+            none) threshold=4 ;;
+            *)
+              echo "::error::fail-on (sast-fail-on) must be error, warning, info, or none."
+              exit 1
+              ;;
+          esac
           api() {
             printf 'header = "Authorization: Bearer %s"' "${SONAR_TOKEN}" \
               | curl --silent --show-error --fail --noproxy '*' --config - "${SONAR_HOST_URL}/api/$1"
@@ -157,51 +200,50 @@ jobs:
             echo "::error::The temporary local SonarQube server could not process the analysis (${status})."
             exit 1
           fi
-          echo "SonarQube Community Build findings (temporary local server)" >> "${GITHUB_STEP_SUMMARY}"
+          scan_dir="$(realpath --relative-to="${GITHUB_WORKSPACE}" "${PACKAGE_PATH}")"
           findings="${RUNNER_TEMP}/sonarqube-findings.jsonl"
-          for quality in SECURITY RELIABILITY MAINTAINABILITY; do
+          for quality in MAINTAINABILITY RELIABILITY SECURITY; do
             : > "${findings}"
             total=0
             # The API returns at most 10,000 findings per query.
             for page in {1..20}; do
               response="$(api "issues/search?components=${LOCAL_PROJECT_KEY}&resolved=false&impactSoftwareQualities=${quality}&ps=500&p=${page}")"
               total="$(jq -r .paging.total <<< "${response}")"
-              jq -c --arg quality "${quality}" '
-                def clean: tostring | gsub("[[:cntrl:]]"; " ") | gsub("##\\["; "## [");
+              jq -c --arg quality "${quality}" --arg dir "${scan_dir}" '
+                def severity: {BLOCKER: "ERROR", HIGH: "ERROR", MEDIUM: "WARNING", LOW: "INFO", INFO: "INFO"}[.] // "ERROR";
                 .issues[] | {
-                  severity: (.impacts[] | select(.softwareQuality == $quality) | .severity),
-                  rule: (.rule | clean),
-                  location: ((.component | sub("^[^:]*:"; "")) + ":" + (.line // 0 | tostring) | clean),
-                  message: (.message | clean)
+                  rule,
+                  severity: (.impacts[] | select(.softwareQuality == $quality) | .severity | severity),
+                  path: ($dir + "/" + (.component | sub("^[^:]*:"; "")) | ltrimstr("./")),
+                  line: .line,
+                  message
                 }' <<< "${response}" >> "${findings}"
               if ((page * 500 >= total)); then
                 break
               fi
             done
             echo "::group::${quality}: ${total} findings"
-            jq -r '"\(.severity) \(.rule) \(.location) \(.message)"' "${findings}"
+            jq -r 'def clean: tostring | gsub("[[:cntrl:]]"; " ") | gsub("##\\["; "## [");
+              "\(.severity) \(.rule | clean) \(.path | clean):\(.line // 0) \(.message | clean)"' "${findings}"
             echo '::endgroup::'
-            echo "- ${quality}: ${total}" >> "${GITHUB_STEP_SUMMARY}"
-            if [[ "${quality}" == SECURITY ]]; then
-              security_total="${total}"
-              cp -- "${findings}" "${findings}.security"
-            fi
           done
-          if ((security_total == 0)); then
-            exit 0
-          fi
-          jq -rs '
-            def cell($limit): .[:$limit] | @html;
-            "\nShowing up to 100 security findings. The job log lists every finding.",
-            "<table><tr><th>Severity</th><th>Rule</th><th>Location</th><th>Message</th></tr>",
-            (.[:100][] | "<tr><td>\(.severity)</td><td>\(.rule | cell(256))</td><td>\(.location | cell(512))</td><td>\(.message | cell(512))</td></tr>"),
-            "</table>"
-          ' "${findings}.security" >> "${GITHUB_STEP_SUMMARY}"
-          if [[ "${FAIL_ON_SECURITY_FINDINGS}" == true ]]; then
-            echo "::error::SonarQube reported ${security_total} security findings. See the job log and summary."
+          # Only the security findings, collected last, are SAST results.
+          jq -s --arg commit "$(git rev-parse HEAD)" '{scanner: "SonarQube", commit: $commit, findings: .}' "${findings}" > "${RESULTS}"
+          # Job outputs reach the comment job as one environment variable, so keep them below 128 KiB.
+          results="$(jq -c '
+            def clip($n): tostring | if length > $n then .[:$n] + "..." else . end;
+            .findings |= (sort_by({ERROR: 0, WARNING: 1, INFO: 2}[.severity]) | map(.rule |= clip(200) | .path |= clip(500) | .message |= clip(500)))
+            | . as $all | first(range(200; -1; -10) as $n | $all | .truncated = (.findings | length > $n) | .findings |= .[:$n] | select(tojson | utf8bytelength < 100000))
+          ' "${RESULTS}")"
+          echo "results=${results}" >> "${GITHUB_OUTPUT}"
+          jq -r 'def n($s): [.findings[] | select(.severity == $s)] | length;
+            "\(.scanner): \(.findings | length) findings" + if .findings == [] then "" else " (ERROR \(n("ERROR")), WARNING \(n("WARNING")), INFO \(n("INFO")))" end
+          ' "${RESULTS}" | tee -a "${GITHUB_STEP_SUMMARY}"
+          blocking="$(jq --argjson threshold "${threshold}" '[.findings[] | select({ERROR: 3, WARNING: 2, INFO: 1}[.severity] >= $threshold)] | length' "${RESULTS}")"
+          if ((blocking > 0)); then
+            echo "::error::${blocking} findings reached the fail-on (sast-fail-on) severity '${FAIL_ON}'."
             exit 1
           fi
-          echo "::warning::SonarQube reported ${security_total} security findings. See the job log and summary."
       - name: Remove temporary local SonarQube server
         if: always() && steps.local-server.outputs.container != ''
         env:

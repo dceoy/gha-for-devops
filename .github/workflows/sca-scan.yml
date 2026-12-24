@@ -1,0 +1,127 @@
+---
+name: SCA scan
+on:
+  workflow_call:
+    inputs:
+      package-path:
+        type: string
+        default: .
+        description: Directory to scan
+      requirements-txt:
+        type: string
+        default: null
+        description: Optional Python requirements file relative to package-path
+      use-osv-scanner:
+        type: boolean
+        default: true
+        description: Whether to scan dependency lockfiles with OSV-Scanner
+      use-trivy:
+        type: boolean
+        default: true
+        description: Whether to scan the filesystem with Trivy
+      use-syft-grype:
+        type: boolean
+        default: false
+        description: Whether to enable optional Syft SBOM generation and Grype scanning
+      grype-fail-on:
+        type: string
+        default: high
+        description: Minimum vulnerability severity that fails the scan; empty disables the severity threshold
+      grype-only-fixed:
+        type: boolean
+        default: true
+        description: Whether to report only vulnerabilities with an available fix
+      sbom-artifact-name:
+        type: string
+        default: null
+        description: Optional artifact name prefix for Syft SBOMs and Grype JSON; empty disables report upload
+      use-owasp-dep-scan:
+        type: boolean
+        default: false
+        description: Whether to run optional OWASP dep-scan depth scan on trusted events
+      owasp-dep-scan-report-artifact-name:
+        type: string
+        default: dep-scan-report
+        description: Artifact name for raw OWASP dep-scan evidence (may contain private paths)
+      trivy-scanners:
+        type: string
+        default: vuln,secret,misconfig
+        description: Trivy scanners to run; one Trivy run also covers secrets and misconfigurations
+      trivy-severity:
+        type: string
+        default: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+        description: Trivy severity levels to report
+      trivy-ignore-unfixed:
+        type: boolean
+        default: true
+        description: Whether to ignore unpatched vulnerabilities in Trivy
+      trivy-timeout:
+        type: string
+        default: 5m0s
+        description: Trivy scan timeout
+      trivy-config:
+        type: string
+        default: null
+      trivy-exit-code:
+        type: number
+        default: 1
+      trivy-report-artifact-name:
+        type: string
+        default: null
+        description: Artifact name for Trivy SARIF output; empty disables upload
+      runs-on:
+        type: string
+        default: ubuntu-slim
+        description: Runner label for Docker-free OSV-Scanner, Trivy, and Syft/Grype scans
+permissions: {}
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+    working-directory: .
+jobs:
+  osv-scanner-scan:
+    if: inputs.use-osv-scanner
+    permissions:
+      contents: read
+    uses: $/.github/workflows/osv-scanner.yml
+    with:
+      package-path: ${{ inputs.package-path }}
+      requirements-txt: ${{ inputs.requirements-txt }}
+      runs-on: ${{ inputs.runs-on }}
+  trivy-scan:
+    if: inputs.use-trivy
+    permissions:
+      contents: read
+    uses: $/.github/workflows/trivy.yml
+    with:
+      scan-type: filesystem
+      scan-ref: ${{ inputs.package-path }}
+      trivy-scanners: ${{ inputs.trivy-scanners }}
+      trivy-severity: ${{ inputs.trivy-severity }}
+      trivy-ignore-unfixed: ${{ inputs.trivy-ignore-unfixed }}
+      trivy-config: ${{ inputs.trivy-config }}
+      trivy-timeout: ${{ inputs.trivy-timeout }}
+      trivy-exit-code: ${{ inputs.trivy-exit-code }}
+      report-format: sarif
+      trivy-report-artifact-name: ${{ inputs.trivy-report-artifact-name }}
+      runs-on: ${{ inputs.runs-on }}
+  syft-grype-scan:
+    if: inputs.use-syft-grype
+    permissions:
+      contents: read
+    uses: $/.github/workflows/syft-grype-scan.yml
+    with:
+      scan-type: filesystem
+      scan-ref: ${{ inputs.package-path }}
+      grype-fail-on: ${{ inputs.grype-fail-on }}
+      grype-only-fixed: ${{ inputs.grype-only-fixed }}
+      sbom-artifact-name: ${{ inputs.sbom-artifact-name }}
+      runs-on: ${{ inputs.runs-on }}
+  owasp-dep-scan:
+    if: inputs.use-owasp-dep-scan
+    permissions:
+      contents: read
+    uses: $/.github/workflows/owasp-dep-scan.yml
+    with:
+      package-path: ${{ inputs.package-path }}
+      report-artifact-name: ${{ inputs.owasp-dep-scan-report-artifact-name }}

@@ -22,7 +22,7 @@ exit "${OPENGREP_EXIT_CODE:-0}"
 SH
   chmod +x "${BATS_TEST_TMPDIR}/bin/opengrep"
   extract_step "Run Opengrep SAST scan"
-  run env "PATH=${BATS_TEST_TMPDIR}/bin:${PATH}" OPENGREP_CONFIG=p/default \
+  run env "PATH=${BATS_TEST_TMPDIR}/bin:${PATH}" RAW_RESULTS=raw.json OPENGREP_CONFIG=p/default \
     OPENGREP_TARGET=. OPENGREP_INCLUDES= OPENGREP_EXCLUDE_RULES= "$@" \
     bash -euo pipefail "${BATS_TEST_TMPDIR}/step.sh"
 }
@@ -69,7 +69,8 @@ SH
   [ "${status}" -eq 0 ]
   diff "${CALL_LOG}" - << 'ARGS'
 scan
---error
+--json-output
+raw.json
 --config
 p/default
 --config
@@ -85,7 +86,7 @@ src dir
 ARGS
 }
 
-@test "Opengrep preserves finding and execution failure exit codes" {
+@test "Opengrep preserves execution failure exit codes" {
   local code
   for code in 0 1 2 7; do
     run_scan "OPENGREP_EXIT_CODE=${code}"

@@ -4,7 +4,7 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   REPO_ROOT="$(git -C "${BATS_TEST_DIRNAME}" rev-parse --show-toplevel)"
-  SCAN_WORKFLOW="${REPO_ROOT}/.github/workflows/source-security-scan.yml"
+  SCAN_WORKFLOW="${REPO_ROOT}/.github/workflows/sast-scan.yml"
   SEMGREP_WORKFLOW="${REPO_ROOT}/.github/workflows/semgrep.yml"
   WORKFLOWS=(
     python-package-lint-and-scan.yml
@@ -40,21 +40,22 @@ run_semgrep_step() {
   local script="${BATS_TEST_TMPDIR}/semgrep-step.sh"
   yq -r '.jobs."semgrep-scan".steps[] | select(.name == "Run Semgrep SAST scan") | .run' "${SEMGREP_WORKFLOW}" > "${script}"
   # shellcheck disable=SC2016
+  export RAW_RESULTS="${BATS_TEST_TMPDIR}/semgrep-raw.json"
   run env "SEMGREP_INCLUDES=*.sh" "SEMGREP_TARGET=." "SEMGREP_FILE_NAMES=" \
     "SEMGREP_RESTRICT_TO_FILES=false" "SEMGREP_EXCLUDE_COOLDOWN_RULES=false" "$@" \
     bash -c 'cd "$1" && exec bash -euo pipefail "$2"' _ "${directory}" "${script}"
 }
 
-@test "All eight linters delegate Semgrep to the shared source security workflow" {
+@test "All eight linters delegate Semgrep to the shared SAST workflow" {
   for workflow in "${WORKFLOWS[@]}"; do
     local path="${REPO_ROOT}/.github/workflows/${workflow}"
-    [ "$(yq -r '.on.workflow_call.inputs."use-semgrep".default' "${path}")" = false ]
-    [ "$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/source-security-scan.yml").uses' "${path}")" = '$/.github/workflows/source-security-scan.yml' ]
+    [ "$(yq -r '.on.workflow_call.inputs."use-semgrep".default' "${path}")" = true ]
+    [ "$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/sast-scan.yml").uses' "${path}")" = '$/.github/workflows/sast-scan.yml' ]
     [ "$(yq -r '.on.workflow_call.inputs."security-runs-on".default' "${path}")" = ubuntu-slim ]
     # shellcheck disable=SC2016
-    [ "$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/source-security-scan.yml").with."runs-on"' "${path}")" = '${{ inputs.security-runs-on }}' ]
+    [ "$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/sast-scan.yml").with."runs-on"' "${path}")" = '${{ inputs.security-runs-on }}' ]
     # shellcheck disable=SC2016
-    [ "$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/source-security-scan.yml").with."use-semgrep"' "${path}")" = '${{ inputs.use-semgrep }}' ]
+    [ "$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/sast-scan.yml").with."use-semgrep"' "${path}")" = '${{ inputs.use-semgrep }}' ]
     run ! grep -Fq 'uvx semgrep scan' "${path}"
   done
 }
@@ -63,14 +64,18 @@ run_semgrep_step() {
   local workflow path includes
   for workflow in "${WORKFLOWS[@]}"; do
     path="${REPO_ROOT}/.github/workflows/${workflow}"
-    includes="$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/source-security-scan.yml").with."semgrep-includes"' "${path}")"
+    includes="$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/sast-scan.yml").with.includes' "${path}")"
     [ -n "${includes}" ]
     case "${workflow}" in
       python*) [[ "${includes}" == *'*.py'* ]] ;;
       go-*) [[ "${includes}" == *'*.go'* ]] ;;
       typescript*) [[ "${includes}" == *'*.ts'* && "${includes}" == *'*.cjs'* ]] ;;
       html*) [[ "${includes}" == *'*.html'* && "${includes}" == *'*.htm'* ]] ;;
-      shell*) [[ "${includes}" == *'*.sh'* && "${includes}" == *'*.bats'* ]] ;;
+      shell*)
+        [ "${includes}" = '${{ inputs.file-names }}' ]
+        includes="$(yq -r '.on.workflow_call.inputs."file-names".default' "${path}")"
+        [[ "${includes}" == *'*.sh'* && "${includes}" == *'*.bats'* ]]
+        ;;
       terraform*) [[ "${includes}" == *'*.tf'* && "${includes}" == *'*.hcl'* ]] ;;
       docker*) [[ "${includes}" == *'Dockerfile*'* && "${includes}" == *'*.dockerfile'* ]] ;;
       github-actions*) [[ "${includes}" == *'*.yml'* && "${includes}" == *'*.yaml'* ]] ;;
@@ -78,19 +83,19 @@ run_semgrep_step() {
   done
 }
 
-@test "Shared Semgrep execution enforces findings and respects include patterns" {
+@test "Shared Semgrep execution fails on scanner errors and respects include patterns" {
   prepare_consumer
   run_semgrep_step "${CONSUMER}" "SEMGREP_INCLUDES=*.sh"$'\n'"*.bats"
   [ "${status}" -eq 0 ]
   mapfile -d '' -t args < "${SEMGREP_ARGS}"
   [ "${args[0]}" = semgrep ]
   [ "${args[1]}" = scan ]
-  [[ " ${args[*]} " == *' --config p/default --metrics off --error '* ]]
+  [[ " ${args[*]} " == *' --config p/default --metrics off --json-output '* ]]
   [[ " ${args[*]} " == *' --include *.sh --include *.bats '* ]]
   [ "${args[-2]}" = -- ]
   [ "${args[-1]}" = . ]
-  run_semgrep_step "${CONSUMER}" SEMGREP_EXIT_CODE=1
-  [ "${status}" -eq 1 ]
+  run_semgrep_step "${CONSUMER}" SEMGREP_EXIT_CODE=2
+  [ "${status}" -eq 2 ]
 }
 
 @test "Semgrep cooldown exclusions require explicit opt-in" {
@@ -121,10 +126,10 @@ run_semgrep_step() {
   [ "$(yq -r '.on.workflow_call.inputs."exclude-cooldown-rules".default' "${SEMGREP_WORKFLOW}")" = false ]
   [ "$(yq -r '.on.workflow_call.inputs."semgrep-exclude-cooldown-rules".default' "${SCAN_WORKFLOW}")" = false ]
   [ "$(yq -r '.jobs."semgrep-scan".with."exclude-cooldown-rules"' "${SCAN_WORKFLOW}")" = "${forwarded}" ]
-  for workflow in "${WORKFLOWS[@]}" security-pr.yml security-audit.yml; do
+  for workflow in "${WORKFLOWS[@]}" security-pr.yml; do
     local path="${REPO_ROOT}/.github/workflows/${workflow}"
     [ "$(yq -r '.on.workflow_call.inputs."semgrep-exclude-cooldown-rules".default' "${path}")" = false ]
-    [ "$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/source-security-scan.yml").with."semgrep-exclude-cooldown-rules"' "${path}")" = "${forwarded}" ]
+    [ "$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/sast-scan.yml").with."semgrep-exclude-cooldown-rules"' "${path}")" = "${forwarded}" ]
   done
 }
 
@@ -158,6 +163,7 @@ run_semgrep_step() {
     "SEMGREP_RESTRICT_TO_FILES=true" "SEMGREP_FILE_NAMES=missing.sh"
   [ "${status}" -eq 0 ]
   [ ! -e "${SEMGREP_ARGS}" ]
+  jq -e '.results == []' "${RAW_RESULTS}"
   run_semgrep_step "${CONSUMER}" \
     "SEMGREP_RESTRICT_TO_FILES=true" "SEMGREP_FILE_NAMES="
   [ "${status}" -eq 1 ]

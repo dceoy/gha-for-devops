@@ -12,7 +12,7 @@ setup() {
 run_validation() {
   export GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output"
   : > "${GITHUB_OUTPUT}"
-  run env SONAR_TOKEN=dummy SONAR_HOST_URL= SONAR_ORGANIZATION= SONAR_PROJECT_KEY= \
+  run env SONAR_TOKEN=dummy SONAR_HOST_URL= SONAR_ORGANIZATION= SONAR_PROJECT_KEY= INCLUDES= \
     "$@" bash -euo pipefail "${SCRIPT}"
 }
 
@@ -51,7 +51,16 @@ run_validation() {
 SONAR_HOST_URL=sonarqube.example.com|host-url (sonarqube-host-url)
 SONAR_ORGANIZATION=org -Dsonar.host.url=https://example.com|organization (sonarqube-organization)
 SONAR_PROJECT_KEY=key -Dsonar.host.url=https://example.com|project-key (sonarqube-project-key)
+INCLUDES=*.py -Dsonar.host.url=https://example.com|includes contains
 CASES
+}
+
+@test "SonarQube limits the scan to the included file name patterns" {
+  run_validation
+  grep -Fxq 'inclusions=' "${GITHUB_OUTPUT}"
+  run_validation "INCLUDES=Dockerfile*"$'\n\n'"*.dockerfile"
+  [ "${status}" -eq 0 ]
+  grep -Fxq 'inclusions=-Dsonar.inclusions=**/Dockerfile*,**/*.dockerfile' "${GITHUB_OUTPUT}"
 }
 
 @test "SonarQube validates configuration before checkout and pins the official action" {
@@ -101,30 +110,40 @@ SH
   yq -r '.jobs."sonarqube-scan".steps[] | select(.name == "Report findings from the temporary local server") | .run' "${WORKFLOW}" > "${script}"
   export GITHUB_STEP_SUMMARY="${BATS_TEST_TMPDIR}/summary"
   : > "${GITHUB_STEP_SUMMARY}"
+  cd "${REPO_ROOT}" || return
   run env "PATH=${BATS_TEST_TMPDIR}/bin:${PATH}" "RUNNER_TEMP=${BATS_TEST_TMPDIR}" SONAR_TOKEN=dummy \
-    SONAR_HOST_URL=http://127.0.0.1:9000 LOCAL_PROJECT_KEY=local-scan FAIL_ON_SECURITY_FINDINGS=true \
+    SONAR_HOST_URL=http://127.0.0.1:9000 LOCAL_PROJECT_KEY=local-scan FAIL_ON=error \
+    "GITHUB_WORKSPACE=${REPO_ROOT}" PACKAGE_PATH=.github "RESULTS=${BATS_TEST_TMPDIR}/results.json" "GITHUB_OUTPUT=${BATS_TEST_TMPDIR}/output" \
     "SECURITY_RESPONSE=${BATS_TEST_TMPDIR}/security.json" "$@" bash -euo pipefail "${script}"
 }
 
-@test "Local server security findings are listed and fail the scan unless disabled" {
+@test "Local server fails on high-severity security findings only, unless fail-on changes" {
   cat > "${BATS_TEST_TMPDIR}/security.json" << 'JSON'
-{"paging":{"total":1},"issues":[{"component":"local-scan:src/<b>.py","line":3,"rule":"python:S1","message":"bad\n::error::injected ##[error]x","impacts":[{"softwareQuality":"SECURITY","severity":"HIGH"}]}]}
+{"paging":{"total":2},"issues":[
+  {"component":"local-scan:src/<b>.py","line":3,"rule":"python:S1","message":"bad\n::error::injected ##[error]x","impacts":[{"softwareQuality":"SECURITY","severity":"BLOCKER"}]},
+  {"component":"local-scan:a.py","rule":"python:S2","message":"meh","impacts":[{"softwareQuality":"RELIABILITY","severity":"HIGH"},{"softwareQuality":"SECURITY","severity":"MEDIUM"}]}]}
 JSON
   run_report
   [ "${status}" -eq 1 ]
-  [[ "${output}" == *'HIGH python:S1 src/<b>.py:3 bad ::error::injected ## [error]x'* ]]
-  [[ "${output}" == *'::error::SonarQube reported 1 security findings.'* ]]
-  grep -Fxq -- '- SECURITY: 1' "${GITHUB_STEP_SUMMARY}"
-  grep -Fq '<td>src/&lt;b&gt;.py:3</td>' "${GITHUB_STEP_SUMMARY}"
-  run_report FAIL_ON_SECURITY_FINDINGS=false
+  [[ "${output}" == *'ERROR python:S1 .github/src/<b>.py:3 bad ::error::injected ## [error]x'* ]]
+  [[ "${output}" == *'WARNING python:S2 .github/a.py:0 meh'* ]]
+  [[ "${output}" == *"::error::1 findings reached the fail-on (sast-fail-on) severity 'error'."* ]]
+  grep -Fxq 'SonarQube: 2 findings (ERROR 1, WARNING 1, INFO 0)' "${GITHUB_STEP_SUMMARY}"
+  jq -e '.scanner == "SonarQube" and (.commit | length == 40) and .findings[1].line == null' "${BATS_TEST_TMPDIR}/results.json"
+  run_report FAIL_ON=warning
+  [[ "${output}" == *'::error::2 findings reached'* ]]
+  run_report FAIL_ON=none
   [ "${status}" -eq 0 ]
-  [[ "${output}" == *'::warning::SonarQube reported 1 security findings.'* ]]
+  run_report FAIL_ON=high
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *'::error::fail-on (sast-fail-on) must be'* ]]
 }
 
 @test "Local server scans pass without security findings and fail on a failed analysis" {
   echo '{"paging":{"total":0},"issues":[]}' > "${BATS_TEST_TMPDIR}/security.json"
   run_report
   [ "${status}" -eq 0 ]
+  grep -Fxq 'SonarQube: 0 findings' "${GITHUB_STEP_SUMMARY}"
   run_report CE_STATUS=FAILED
   [ "${status}" -eq 1 ]
   [[ "${output}" == *'could not process the analysis (FAILED)'* ]]

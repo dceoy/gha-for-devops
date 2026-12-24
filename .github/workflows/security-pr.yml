@@ -22,6 +22,10 @@ on:
       use-opengrep:
         type: boolean
         default: false
+      sast-fail-on:
+        type: string
+        default: error
+        description: Minimum SAST severity that fails the scan (error, warning, info, or none); lower severities are only reported
       use-git-history:
         type: boolean
         default: true
@@ -40,23 +44,32 @@ jobs:
         run: |
           echo "::error::pull_request_target is not supported; call security-pr.yml from pull_request."
           exit 1
-  source-security-scan:
+  sca-scan:
     needs: validate-event
     permissions:
       contents: read
-    if: inputs.use-osv-scanner || inputs.use-trivy || inputs.use-semgrep || inputs.use-opengrep
-    uses: $/.github/workflows/source-security-scan.yml
+    if: inputs.use-osv-scanner || inputs.use-trivy
+    uses: $/.github/workflows/sca-scan.yml
     with:
       package-path: ${{ inputs.package-path }}
-      semgrep-working-directory: ${{ inputs.package-path }}
-      opengrep-working-directory: ${{ inputs.package-path }}
       use-osv-scanner: ${{ inputs.use-osv-scanner }}
       use-trivy: ${{ inputs.use-trivy }}
+      trivy-report-artifact-name: ${{ inputs.trivy-report-artifact-name }}
+  sast-scan:
+    needs: validate-event
+    permissions:
+      contents: read
+      pull-requests: write
+    if: inputs.use-semgrep || inputs.use-opengrep
+    uses: $/.github/workflows/sast-scan.yml
+    with:
+      package-path: ${{ inputs.package-path }}
+      comment-scope: security-pr
       use-semgrep: ${{ inputs.use-semgrep }}
       semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
       use-opengrep: ${{ inputs.use-opengrep }}
       use-sonarqube: false
-      trivy-report-artifact-name: ${{ inputs.trivy-report-artifact-name }}
+      sast-fail-on: ${{ inputs.sast-fail-on }}
   git-secret-scan:
     needs: validate-event
     permissions:

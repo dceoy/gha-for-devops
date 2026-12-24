@@ -23,12 +23,12 @@ setup() {
 }
 
 @test "Existing security and Docker workflows keep Grype optional" {
-  for name in source-security-scan container-security docker-lint-and-scan docker-build-and-push docker-buildx-bake docker-build-with-multi-targets docker-pull-from-aws docker-save-and-terraform-deploy-to-aws; do
+  for name in sca-scan container-security docker-lint-and-scan docker-build-and-push docker-buildx-bake docker-build-with-multi-targets docker-pull-from-aws docker-save-and-terraform-deploy-to-aws; do
     workflow="$REPO_ROOT/.github/workflows/$name.yml"
     [ "$(yq -r '.on.workflow_call.inputs."use-syft-grype".default' "$workflow")" = false ]
     [ "$(yq -r '.on.workflow_call.inputs."grype-only-fixed".default' "$workflow")" = true ]
   done
-  [ "$(yq -r '.jobs."syft-grype-scan".uses' "$REPO_ROOT/.github/workflows/source-security-scan.yml")" = '$/.github/workflows/syft-grype-scan.yml' ]
+  [ "$(yq -r '.jobs."syft-grype-scan".uses' "$REPO_ROOT/.github/workflows/sca-scan.yml")" = '$/.github/workflows/syft-grype-scan.yml' ]
   [ "$(yq -r '.jobs."syft-grype-scan".uses' "$REPO_ROOT/.github/workflows/container-security.yml")" = '$/.github/workflows/syft-grype-scan.yml' ]
 }
 

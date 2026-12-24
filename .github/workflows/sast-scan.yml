@@ -1,0 +1,296 @@
+---
+name: SAST scan
+on:
+  workflow_call:
+    inputs:
+      package-path:
+        type: string
+        default: .
+        description: Directory to scan
+      includes:
+        type: string
+        default: null
+        description: Newline-separated file name patterns to scan (e.g. *.py); empty scans every supported file
+      use-semgrep:
+        type: boolean
+        default: true
+        description: Whether to run Semgrep OSS SAST
+      semgrep-exclude-cooldown-rules:
+        type: boolean
+        default: false
+        description: Exclude Semgrep p/default dependency cooldown and minimum release age rules
+      semgrep-file-names:
+        type: string
+        default: null
+        description: Newline-separated tracked file patterns (for Shell scans)
+      semgrep-restrict-to-files:
+        type: boolean
+        default: false
+        description: Restrict Semgrep targets to git-tracked files matching semgrep-file-names
+      use-opengrep:
+        type: boolean
+        default: true
+        description: Whether to run Opengrep SAST
+      opengrep-config:
+        type: string
+        default: p/default
+        description: Newline-separated Opengrep rule sources (registry entry, file, directory, URL, or git+URL)
+      opengrep-exclude-rules:
+        type: string
+        default: null
+        description: Newline-separated Opengrep rule IDs to skip
+      use-sonarqube:
+        type: boolean
+        default: true
+        description: Whether to run SonarQube analysis; without the SONAR_TOKEN secret it uses a temporary local server
+      sonarqube-host-url:
+        type: string
+        default: null
+        description: SonarQube Server URL, or a SonarQube Cloud URL (https://sonarcloud.io or https://sonarqube.us); empty means https://sonarcloud.io with SONAR_TOKEN, or a temporary local server without it
+      sonarqube-organization:
+        type: string
+        default: null
+        description: SonarQube Cloud organization key; empty defers to sonar-project.properties
+      sonarqube-project-key:
+        type: string
+        default: null
+        description: SonarQube project key; empty defers to sonar-project.properties
+      sonarqube-args:
+        type: string
+        default: null
+        description: Additional SonarScanner CLI arguments
+      sonarqube-wait-for-quality-gate:
+        type: boolean
+        default: true
+        description: Whether to wait for the SonarQube quality gate and fail the scan when it fails; ignored on the temporary local server
+      sonarqube-runs-on:
+        type: string
+        default: ubuntu-latest
+        description: Runner label for SonarQube scan; must reach sonarqube-host-url and provide gpg and dirmngr, plus Docker for the temporary local server
+      sast-fail-on:
+        type: string
+        default: error
+        description: Minimum SAST severity that fails the scan (error, warning, info, or none); lower severities are only reported
+      comment-scope:
+        type: string
+        default: sast
+        description: Name that keeps the pull request comments of several calls in one workflow apart
+      runs-on:
+        type: string
+        default: ubuntu-slim
+        description: Runner label for the Semgrep, Opengrep, and comment jobs
+    secrets:
+      SONAR_TOKEN:
+        required: false
+        description: SonarQube authentication token; without it, sonarqube-host-url and sonarqube-organization must be empty and SonarQube uses a temporary local server
+      SONAR_ROOT_CERT:
+        required: false
+        description: Additional PEM certificate for a SonarQube Server with a private CA
+permissions: {}
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+    working-directory: .
+jobs:
+  semgrep-scan:
+    if: inputs.use-semgrep
+    permissions:
+      contents: read
+    uses: $/.github/workflows/semgrep.yml
+    with:
+      working-directory: ${{ inputs.package-path }}
+      includes: ${{ inputs.includes }}
+      file-names: ${{ inputs.semgrep-file-names }}
+      restrict-to-files: ${{ inputs.semgrep-restrict-to-files }}
+      exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
+      fail-on: ${{ inputs.sast-fail-on }}
+      runs-on: ${{ inputs.runs-on }}
+  opengrep-scan:
+    if: inputs.use-opengrep
+    permissions:
+      contents: read
+    uses: $/.github/workflows/opengrep.yml
+    with:
+      config: ${{ inputs.opengrep-config }}
+      working-directory: ${{ inputs.package-path }}
+      includes: ${{ inputs.includes }}
+      exclude-rules: ${{ inputs.opengrep-exclude-rules }}
+      fail-on: ${{ inputs.sast-fail-on }}
+      runs-on: ${{ inputs.runs-on }}
+  sonarqube-scan:
+    if: inputs.use-sonarqube
+    permissions:
+      contents: read
+    uses: $/.github/workflows/sonarqube.yml
+    with:
+      package-path: ${{ inputs.package-path }}
+      includes: ${{ inputs.includes }}
+      host-url: ${{ inputs.sonarqube-host-url }}
+      organization: ${{ inputs.sonarqube-organization }}
+      project-key: ${{ inputs.sonarqube-project-key }}
+      args: ${{ inputs.sonarqube-args }}
+      wait-for-quality-gate: ${{ inputs.sonarqube-wait-for-quality-gate }}
+      fail-on: ${{ inputs.sast-fail-on }}
+      runs-on: ${{ inputs.sonarqube-runs-on }}
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_ROOT_CERT: ${{ secrets.SONAR_ROOT_CERT }}
+  pr-comment:
+    # Fork pull requests get a read-only token.
+    if: >-
+      !cancelled()
+      && github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    needs:
+      - semgrep-scan
+      - opengrep-scan
+      - sonarqube-scan
+    permissions:
+      contents: read
+      pull-requests: write
+    runs-on: ${{ inputs.runs-on }}
+    concurrency:
+      # Calls take turns, so one never repeats a comment that another just posted.
+      group: sast-pr-comment-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - name: Collect pull request state
+        id: collect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SEMGREP_RESULTS: ${{ needs.semgrep-scan.outputs.results }}
+          OPENGREP_RESULTS: ${{ needs.opengrep-scan.outputs.results }}
+          SONARQUBE_RESULTS: ${{ needs.sonarqube-scan.outputs.results }}
+        run: |
+          WORK_DIR="${RUNNER_TEMP}/sast-pr-comment"
+          mkdir -p "${WORK_DIR}"
+          printf '%s\n' "${SEMGREP_RESULTS}" "${OPENGREP_RESULTS}" "${SONARQUBE_RESULTS}" | jq -s . > "${WORK_DIR}/scans.json"
+          if jq -e '. == []' "${WORK_DIR}/scans.json" > /dev/null; then
+            echo "::notice::No scan completed with results, so no pull request comment was changed."
+            exit 0
+          fi
+          pull="repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}"
+          if [[ "$(gh api "${pull}" --jq .head.sha)" != "${HEAD_SHA}" ]]; then
+            echo "::notice::The pull request has a newer commit, whose own run updates the comments."
+            exit 0
+          fi
+          # The scans run on the merge commit. Lines shift in files that the base branch also changed.
+          merge_sha="$(jq -r '.[0].commit' "${WORK_DIR}/scans.json")"
+          gh api "repos/${GITHUB_REPOSITORY}/compare/${HEAD_SHA}...${merge_sha}" --jq '[.files[]?.filename]' > "${WORK_DIR}/shifted.json"
+          gh api --paginate "${pull}/files?per_page=100" | jq -s 'add // []' > "${WORK_DIR}/files.json"
+          gh api --paginate "${pull}/comments?per_page=100" | jq -s 'add // []' > "${WORK_DIR}/review-comments.json"
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments?per_page=100" | jq -s 'add // []' > "${WORK_DIR}/issue-comments.json"
+          echo 'ready=true' >> "${GITHUB_OUTPUT}"
+      - name: Plan comment changes
+        if: steps.collect.outputs.ready == 'true'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MAX_INLINE: 20
+          SCOPE: ${{ github.workflow }}/${{ inputs.comment-scope }}/${{ inputs.package-path }}
+        run: |
+          WORK_DIR="${RUNNER_TEMP}/sast-pr-comment"
+          jq -n --arg head "${HEAD_SHA}" --arg scope "${SCOPE}" --argjson max "${MAX_INLINE}" \
+            --slurpfile scans "${WORK_DIR}/scans.json" --slurpfile files "${WORK_DIR}/files.json" \
+            --slurpfile shifted "${WORK_DIR}/shifted.json" --slurpfile reviews "${WORK_DIR}/review-comments.json" \
+            --slurpfile issues "${WORK_DIR}/issue-comments.json" '
+            def rank: {ERROR: 0, WARNING: 1, INFO: 2}[.severity];
+            def clip($n): tostring | gsub("[[:cntrl:]]+"; " ") | if length > $n then .[:$n] + "..." else . end;
+            # Entities inside <code> render as plain text: no markup, mentions, references, or links.
+            def code: explode | map(if (. >= 48 and . <= 57) or (. >= 65 and . <= 90) or (. >= 97 and . <= 122) or . == 32 or . > 127
+              then [.] | implode else "&#\(.);" end) | "<code>" + add + "</code>";
+            # Escaping <, >, and -- keeps the JSON valid and the HTML comment closed only by its own end.
+            def marker($name): "<!-- \($name) " + (tojson | gsub("<"; "\\u003c") | gsub(">"; "\\u003e") | gsub("--"; "-\\u002d")) + " -->";
+            def parse($name): (.body // "") | (capture("<!-- \($name) (?<json>\\{[^<>]*\\}) -->") | .json | fromjson?) // empty;
+            def bot: .user.login == "github-actions[bot]";
+            def key: [.rule, .path, .line] | tojson;
+            def inline_body($status): (. + {status: $status, scope: $scope}) as $data
+              | (if $status == "resolved" then "**Resolved:** the latest scan no longer reports this finding.\n\n" else "" end)
+              + "**SAST \(.severity)** (\(.scanners | join(", ")))\n\n\(.message | code)\n\nRule: \(.rule | code)\n\n"
+              + ($data | marker("sast-finding"));
+            # Lines that GitHub accepts comments on: the added and context lines of each diff hunk.
+            def commentable: reduce (.patch // "" | split("\n")[]) as $line ({n: 0, lines: {}};
+              if $line | startswith("@@") then .n = ($line | capture("\\+(?<n>[0-9]+)").n | tonumber)
+              elif $line | startswith("+") or startswith(" ") then .lines[.n | tostring] = true | .n += 1
+              else . end) | .lines;
+            def summary_body($all): . as $rows
+              | "### SAST findings outside the inline comments\n\nScan: \($scope | code)\n\n"
+              + if $all == 0 then "None in the latest scan.\n\n" else
+                "These findings are not on lines of this diff or exceed the inline comment limit. Showing \($rows | length) of \($all).\n\n"
+                + "| Severity | Location | Rule | Message | Scanner |\n| --- | --- | --- | --- | --- |\n"
+                + ($rows | map("| \(.severity) | \("\(.path):\(.line // 0)" | code) | \(.rule | code) | \(.message | code) | \(.scanners | join(", ")) |\n") | add) + "\n" end
+              + ({scope: $scope, total: $all, findings: $rows} | marker("sast-summary"));
+
+            ($scans[0] | map(.scanner) | unique) as $ran
+            | ($scans[0] | map(select(.truncated) | .scanner)) as $truncated
+            | ($shifted[0] | map({(.): true}) | add // {}) as $shifted_paths
+            | ($files[0] | map(select($shifted_paths[.filename] | not) | {(.filename): commentable}) | add // {}) as $diff
+            | [$scans[0][] | .scanner as $scanner | .findings[] | {
+                rule: (.rule | clip(200)), severity, path: (.path | clip(500)), line, message: (.message | clip(500)), scanner: $scanner}]
+            # Semgrep and Opengrep share rules, so merge equal findings.
+            | group_by(key) | map((min_by(rank) | del(.scanner)) + {scanners: (map(.scanner) | unique)}) | sort_by(rank, .path, .line)
+            | map(. + {in_diff: (.line != null and ($diff[.path][.line | tostring] // false))}) as $findings
+            | [$reviews[0][] | select(bot) | . as $comment | parse("sast-finding") | {
+                id: $comment.id, body: $comment.body, data: ., key: ({rule, path: $comment.path, line: $comment.line} | key)}] as $comments
+            | ($comments | map(select(.data.scope == $scope))) as $existing
+            | ($existing | INDEX(.key)) as $by_key
+            # Another call already comments on these findings.
+            | ($comments | map(select(.data.scope != $scope and .data.status == "open") | .key)) as $elsewhere
+            | ($findings | map(select(.in_diff and $by_key[key] != null))) as $known
+            | ($findings | map(select(.in_diff and $by_key[key] == null and (key | IN($elsewhere[]) | not)))) as $new
+            | ([$max - ($known | length), 0] | max) as $slots
+            | ($known | map(key)) as $known_keys
+            | ($issues[0] | map(select(bot) | . as $comment | parse("sast-summary") | select(.scope == $scope) | {id: $comment.id, body: $comment.body, data: .}) | first) as $summary
+            | (($findings | map(select(.in_diff | not))) + $new[$slots:] | map(del(.in_diff))
+                # Keep the earlier rows of scanners that uploaded no results this time.
+                + [$summary.data.findings[]? | select((.scanners - $ran) == .scanners)] | sort_by(rank, .path, .line)) as $outside
+            | (first(range(50; -1; -5) as $n | $outside[:$n] | summary_body($outside | length) | select(length < 60000))) as $summary_text
+            | {
+                review: (if $new[:$slots] == [] then null else {
+                  commit_id: $head, event: "COMMENT",
+                  body: "SAST (\($scope | code)) reported \($new[:$slots] | length) new findings on lines of this diff.",
+                  comments: ($new[:$slots] | map({path, line, side: "RIGHT", body: (del(.in_diff) | inline_body("open"))}))} end),
+                updates: ([$known[] | . as $finding | $by_key[key] | {id, old: .body, body: ($finding | del(.in_diff) | inline_body("open"))}]
+                  + [$existing[] | select(.data.status == "open" and (.key | IN($known_keys[]) | not) and ((.data.scanners - ($ran - $truncated)) == []))
+                    | {id, old: .body, body: (.data | inline_body("resolved"))}]
+                  | map(select((.old | gsub("\r"; "")) != .body) | del(.old))),
+                summary: (if ($outside == [] and $summary == null) or $summary.body == $summary_text then null
+                  else {id: $summary.id, body: $summary_text} end),
+                counts: {inline: ($known + $new[:$slots] | length), outside: ($outside | length)}
+              }
+          ' > "${WORK_DIR}/plan.json"
+          jq -r '"SAST pull request comments: \(.counts.inline) inline, \(.counts.outside) in the summary comment"' "${WORK_DIR}/plan.json" | tee -a "${GITHUB_STEP_SUMMARY}"
+      - name: Apply comment changes
+        if: steps.collect.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          plan="${RUNNER_TEMP}/sast-pr-comment/plan.json"
+          send() {
+            local message
+            if ! message="$(gh api --silent --method "$1" "repos/${GITHUB_REPOSITORY}/$2" --input - 2>&1)"; then
+              if [[ "${message}" == *'HTTP 403'* ]]; then
+                echo "::warning::The token cannot write pull request comments, so the SAST findings are only in the job logs."
+                exit 0
+              fi
+              echo "${message}"
+              exit 1
+            fi
+          }
+          while IFS= read -r update; do
+            send PATCH "pulls/comments/$(jq -r .id <<< "${update}")" <<< "$(jq '{body}' <<< "${update}")"
+          done < <(jq -c '.updates[]' "${plan}")
+          if jq -e '.review != null' "${plan}" > /dev/null; then
+            send POST "pulls/${PR_NUMBER}/reviews" <<< "$(jq .review "${plan}")"
+          fi
+          if jq -e '.summary != null' "${plan}" > /dev/null; then
+            summary_id="$(jq -r '.summary.id // empty' "${plan}")"
+            if [[ -n "${summary_id}" ]]; then
+              send PATCH "issues/comments/${summary_id}" <<< "$(jq '.summary | {body}' "${plan}")"
+            else
+              send POST "issues/${PR_NUMBER}/comments" <<< "$(jq '.summary | {body}' "${plan}")"
+            fi
+          fi
