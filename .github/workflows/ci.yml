@@ -45,6 +45,7 @@ jobs:
     uses: $/.github/workflows/shell-lint.yml
     with:
       use-shfmt: true
+      use-semgrep: true
   markdown-lint:
     if: >
       github.event_name == 'push'
@@ -120,6 +121,7 @@ jobs:
     with:
       search-path: .github/workflows
       zizmor-search-path: .github
+      use-semgrep: true
       go-version: stable
       python-version: 3
   github-codeql-analysis:

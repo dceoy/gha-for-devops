@@ -190,13 +190,13 @@ JS
   done
 }
 
-@test "Language lint workflows keep Opengrep and SonarQube opt-in and mirror the Semgrep scope" {
+@test "Language lint workflows keep every SAST scanner opt-in and mirror the Semgrep scope" {
   local file job tool key condition count=0
   job='.jobs."source-security-scan"'
   for file in "${REPO_ROOT}"/.github/workflows/{*-lint-and-scan,shell-lint}.yml; do
     count=$((count + 1))
     condition="$(yq -r "${job}.if" "${file}")"
-    for tool in opengrep sonarqube; do
+    for tool in semgrep opengrep sonarqube; do
       [ "$(yq -r ".on.workflow_call.inputs.\"use-${tool}\".default" "${file}")" = false ]
       [ "$(yq -r "${job}.with.\"use-${tool}\"" "${file}")" = "\${{ inputs.use-${tool} }}" ]
       [[ "${condition}" == null || "${condition}" == *"inputs.use-${tool}"* ]]
