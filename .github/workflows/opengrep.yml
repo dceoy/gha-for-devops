@@ -112,7 +112,7 @@ jobs:
             mapfile -d '' -t targets < <(git ls-files -z -- "${files[@]}")
             if (( ${#targets[@]} == 0 )); then
               echo "No tracked files matched file-names (sast-file-names); skipping Opengrep."
-              echo '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"Opengrep OSS"}},"results":[]}]}' > "${SARIF_FILE}"
+              echo '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"opengrep"}},"results":[]}]}' > "${SARIF_FILE}"
               exit 0
             fi
           fi

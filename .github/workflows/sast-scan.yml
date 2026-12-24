@@ -158,12 +158,16 @@ jobs:
         env:
           TRIVY_DISABLE_TELEMETRY: 'true'
           TRIVY_SKIP_VERSION_CHECK: 'true'
+          # A repository's trivy.yaml must not hide findings or stop the job before the report.
+          TRIVY_EXIT_CODE: '0'
+          TRIVY_SEVERITY: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
           TRIVY_MISCONFIG_SCANNERS: ${{ inputs.trivy-misconfig-scanners || 'azure-arm,cloudformation,dockerfile,helm,kubernetes,terraform,terraformplan-json,terraformplan-snapshot,ansible' }}
         with:
           scan-type: config
           scan-ref: ${{ inputs.package-path }}
           trivy-config: ${{ inputs.trivy-misconfig-config }}
           format: sarif
+          limit-severities-for-sarif: true  # keeps TRIVY_SEVERITY, which the action drops otherwise
           output: ${{ runner.temp }}/trivy.sarif
       - name: Report findings
         uses: $/.github/actions/report-sast  # nosemgrep

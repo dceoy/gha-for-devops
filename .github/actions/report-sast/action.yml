@@ -66,8 +66,8 @@ runs:
         ' "${REPORT}" > "${REPORT}.tmp"
         mv "${REPORT}.tmp" "${REPORT}"
         jq -r '.runs[0] | "\(.tool.driver.name): \(.results | length) findings"' "${REPORT}"
-        jq -r '.runs[0] | "### \(.tool.driver.name): \(.results | length) findings",
-          if .results == [] then empty else "```text", (.results | sort_by({error: 0, warning: 1}[.level] // 2)[:200][]
+        jq -r '.runs[0] | "### \(.tool.driver.name): \(.results | length) findings\(if (.results | length) > 1000 then " (first 1000)" else "" end)",
+          if .results == [] then empty else "```text", (.results | sort_by({error: 0, warning: 1}[.level] // 2)[:1000][]
             | "\(.locations[0].physicalLocation | "\(.artifactLocation.uri):\(.region.startLine // 1)") \(.ruleId) \(.message.text[:500])"
             | gsub("[[:cntrl:]`]"; " ")), "```" end' "${REPORT}" >> "${GITHUB_STEP_SUMMARY}"
         {
@@ -75,7 +75,7 @@ runs:
           echo "category=$(tr -s '[:space:]' ' ' <<< "${CATEGORY}")"
           echo "report=${REPORT}"
         } >> "${GITHUB_OUTPUT}"
-    # Private repositories without GitHub Code Security reject the upload; the job summary still lists the findings.
+    # The upload needs a public repository. Elsewhere it may be rejected, and the job summary still lists the findings.
     - name: Upload findings to GitHub code scanning
       uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
       continue-on-error: true

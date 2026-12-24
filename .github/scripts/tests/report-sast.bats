@@ -82,6 +82,16 @@ write_sarif() {
   [ "$(yq -r '.runs.steps[] | select(.name == "Enforce the severity threshold") | .if' "${ACTION}")" = "steps.prepare.outputs.blocking != '0'" ]
 }
 
+@test "The job summary says when it lists only the most severe findings" {
+  jq -n '{runs: [{tool: {driver: {name: "Scanner"}}, results: [range(1002) | {ruleId: "r\(.)", level: (if . == 1001 then "error" else "note" end), message: {text: "m"}, locations: [{physicalLocation: {artifactLocation: {uri: "none.py"}}}]}]}]}' > "${SARIF}"
+  run_prepare
+  [ "${status}" -eq 0 ]
+  [ "$(sed -n 1p "${GITHUB_STEP_SUMMARY}")" = '### Scanner: 1002 findings (first 1000)' ]
+  [ "$(sed -n 3p "${GITHUB_STEP_SUMMARY}")" = 'none.py:1 r1001 ERROR: m' ]
+  [ "$(wc -l < "${GITHUB_STEP_SUMMARY}")" -eq 1003 ]
+  grep -Fxq 'blocking=1' "${GITHUB_OUTPUT}"
+}
+
 @test "SAST reports zero findings and rejects missing or malformed scanner output" {
   echo '{"runs":[{"tool":{"driver":{"name":"Scanner"}},"results":[]}]}' > "${SARIF}"
   run_prepare "CATEGORY=CI / . / *.py"$'\n'"*.pyi"$'\n'

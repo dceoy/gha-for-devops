@@ -231,6 +231,9 @@ JS
   [ "$(yq -r '.jobs."trivy-misconfig-scan".if' "${SAST_WORKFLOW}")" = inputs.use-trivy-misconfig ]
   [ "$(yq -r "${step} | .with.\"scan-type\"" "${SAST_WORKFLOW}")" = config ]
   [ "$(yq -r "${step} | .with.format" "${SAST_WORKFLOW}")" = sarif ]
+  [ "$(yq -r "${step} | .with.\"limit-severities-for-sarif\"" "${SAST_WORKFLOW}")" = true ]
+  [ "$(yq -r "${step} | .env.TRIVY_SEVERITY" "${SAST_WORKFLOW}")" = UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL ]
+  [ "$(yq -r "${step} | .env.TRIVY_EXIT_CODE" "${SAST_WORKFLOW}")" = 0 ]
   [[ "$(yq -r "${step} | .env.TRIVY_MISCONFIG_SCANNERS" "${SAST_WORKFLOW}")" == *'inputs.trivy-misconfig-scanners ||'* ]]
   [ "$(yq -r '.on.workflow_call.inputs."trivy-scanners".default' "${SCA_WORKFLOW}")" = vuln,secret ]
   for entry in docker-lint-and-scan:dockerfile terraform-lint-and-scan:terraform aws-cloudformation-lint:cloudformation ansible-lint:ansible; do
