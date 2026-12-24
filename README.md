@@ -45,7 +45,6 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | [docker-pull-from-aws.yml](.github/workflows/docker-pull-from-aws.yml)                                           | Docker image pull from AWS                           |
 | [docker-save-and-terraform-deploy-to-aws.yml](.github/workflows/docker-save-and-terraform-deploy-to-aws.yml)     | Docker image save and Terraform deployment to AWS    |
 | [gcloud-infra-manager-deployments.yml](.github/workflows/gcloud-infra-manager-deployments.yml)                   | Google Cloud Infrastructure Manager deployment       |
-| [gh-secure.yml](.github/workflows/gh-secure.yml)                                                                 | GitHub repository security status check              |
 | [github-action-release-pins.yml](.github/workflows/github-action-release-pins.yml)                               | GitHub Actions release pin updates                   |
 | [github-actions-lint-and-scan.yml](.github/workflows/github-actions-lint-and-scan.yml)                           | GitHub Actions lint and security scan                |
 | [github-codeql-analysis.yml](.github/workflows/github-codeql-analysis.yml)                                       | GitHub CodeQL analysis                               |
@@ -58,7 +57,6 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | [go-package-test.yml](.github/workflows/go-package-test.yml)                                                     | Go package tests                                     |
 | [html-lint-and-scan.yml](.github/workflows/html-lint-and-scan.yml)                                               | HTML/CSS lint and security scan                      |
 | [hugo-deploy-to-gh-pages.yml](.github/workflows/hugo-deploy-to-gh-pages.yml)                                     | Hugo site build and GitHub Pages deployment          |
-| [joern.yml](.github/workflows/joern.yml)                                                                         | Joern scan                                           |
 | [json-lint.yml](.github/workflows/json-lint.yml)                                                                 | JSON lint                                            |
 | [json-schema-validation.yml](.github/workflows/json-schema-validation.yml)                                       | JSON Schema validation                               |
 | [markdown-format-and-pr.yml](.github/workflows/markdown-format-and-pr.yml)                                       | Markdown formatting and pull request creation        |
@@ -104,15 +102,12 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | Use case                       | Workflow                 | Checks                                                                                |
 | ------------------------------ | ------------------------ | ------------------------------------------------------------------------------------- |
 | Pull requests                  | `security-pr.yml`        | OSV-Scanner, Trivy, Semgrep, TruffleHog commit range                                  |
-| Scheduled/manual audits        | `security-audit.yml`     | Source scan, Git history, CodeQL, Scorecard; optional Joern                           |
+| Scheduled/manual audits        | `security-audit.yml`     | Source scan, Git history, CodeQL, Scorecard                                           |
 | Container releases             | `container-security.yml` | Trivy, optional Syft + Grype / OSV-Scanner / OWASP dep-scan, then Cosign verification |
 | Trusted source depth scan      | `owasp-dep-scan.yml`     | OWASP dep-scan reachability and VDR/CSAF (opt-in)                                     |
 | Authorized staging/API testing | `owasp-zap.yml`          | OWASP ZAP                                                                             |
-| Repository security baseline   | `gh-secure.yml`          | `gh secure` features + default `GITHUB_TOKEN` permissions                             |
 
-PR checks need `contents: read`. Audits reject PR events and fail fast; set `codeql-languages` and grant `contents: read`, `actions: read`, and `security-events: write` for the default jobs. Enable Joern with `use-joern: true`.
-
-`gh-secure.yml` runs GitHub Security Lab's pinned `gh secure status` to report repository security settings and the repository's default `GITHUB_TOKEN` workflow permissions (read-only; the run fails unless `default_workflow_permissions` is `read` and `can_approve_pull_request_reviews` is `false`). Inputs are optional (`repository`, `runs-on`); `secrets.GH_TOKEN` with repository administration read access is required, because `GITHUB_TOKEN` cannot read the administration endpoints and the run fails without it. It can also be run manually (`workflow_dispatch`) with the same inputs; `repository` defaults to `null`, so manual runs target the executing repository unless `repository` is set.
+PR checks need `contents: read`. Audits reject PR events and fail fast; set `codeql-languages` and grant `contents: read`, `actions: read`, and `security-events: write` for the default jobs.
 
 Container verification needs digest-pinned `image-refs-json` and either `certificate-identity` or `certificate-identity-regexp`. For scans without signature verification, set `verify-signatures: false`. Images signed by `docker-build-and-push.yml` match the `certificate-identity-regexp` `^https://github\.com/dceoy/gha-for-devops/\.github/workflows/docker-build-and-push\.yml@(refs/.+|[0-9a-f]{40})$`. Use ZAP only for explicitly authorized non-production targets.
 

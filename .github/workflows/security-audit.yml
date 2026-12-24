@@ -43,10 +43,6 @@ on:
       use-codeql:
         type: boolean
         default: true
-      use-joern:
-        type: boolean
-        default: false
-        description: Opt in to the resource-intensive Joern scan
       use-scorecard:
         type: boolean
         default: true
@@ -112,14 +108,6 @@ jobs:
     uses: $/.github/workflows/github-codeql-analysis.yml
     with:
       language: ${{ inputs.codeql-languages }}
-  joern:
-    needs: validate-event
-    permissions:
-      contents: read
-    if: inputs.use-joern
-    uses: $/.github/workflows/joern.yml
-    with:
-      scan-path: ${{ inputs.package-path }}
   scorecard:
     needs: validate-event
     if: inputs.use-scorecard
