@@ -230,39 +230,3 @@ jobs:
             git --no-pager diff -- README.md README.md.tmpl
             exit 1
           fi
-  tmp-sast:
-    if: github.event_name == 'pull_request'
-    permissions:
-      contents: read
-      pull-requests: write
-    uses: $/.github/workflows/sast-scan.yml
-    with:
-      package-path: tmp-e2e
-  tmp-python:
-    if: github.event_name == 'pull_request'
-    permissions:
-      contents: read
-      pull-requests: write
-    uses: $/.github/workflows/python-package-lint-and-scan.yml
-    with:
-      package-path: tmp-e2e
-      use-trivy: false
-  tmp-html:
-    if: github.event_name == 'pull_request'
-    permissions:
-      contents: read
-      pull-requests: write
-    uses: $/.github/workflows/html-lint-and-scan.yml
-    with:
-      package-path: tmp-e2e
-      use-trivy: false
-  tmp-docker:
-    if: github.event_name == 'pull_request'
-    permissions:
-      contents: read
-      pull-requests: write
-    uses: $/.github/workflows/docker-lint-and-scan.yml
-    with:
-      trivy-scan-ref: tmp-e2e
-      use-trivy: false
-      use-checkov: false

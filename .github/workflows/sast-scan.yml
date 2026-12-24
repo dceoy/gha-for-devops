@@ -244,7 +244,7 @@ jobs:
             | ($known | map(key)) as $known_keys
             | ($issues[0] | map(select(bot) | . as $comment | parse("sast-summary") | select(.scope == $scope) | {id: $comment.id, body: $comment.body, data: .}) | first) as $summary
             | (($findings | map(select(.in_diff | not))) + $new[$slots:] | map(del(.in_diff))
-                # Keep the earlier rows of scanners that uploaded no results this time.
+                # Keep the earlier rows of scanners that produced no results this time.
                 + [$summary.data.findings[]? | select((.scanners - $ran) == .scanners)] | sort_by(rank, .path, .line)) as $outside
             | (first(range(50; -1; -5) as $n | $outside[:$n] | summary_body($outside | length) | select(length < 60000))) as $summary_text
             | {
