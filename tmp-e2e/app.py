@@ -1,3 +1,5 @@
+"""Shifted."""
+
 import hashlib
 import random
 import sqlite3
@@ -18,10 +20,6 @@ def run(cmd):
 
 def fetch(url):
     return requests.get(url, verify=False)
-
-
-def digest(password):
-    return hashlib.md5(password.encode()).hexdigest()
 
 
 def token():
