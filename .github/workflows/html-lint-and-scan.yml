@@ -164,6 +164,7 @@ jobs:
       use-semgrep: ${{ inputs.use-semgrep }}
       semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
       use-opengrep: ${{ inputs.use-opengrep }}
+      use-bearer: false
       use-sonarqube: ${{ inputs.use-sonarqube }}
       sonarqube-runs-on: ${{ inputs.sonarqube-runs-on }}
       use-trivy-misconfig: false

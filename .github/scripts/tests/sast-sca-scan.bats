@@ -159,7 +159,7 @@ JS
 
 @test "SAST workflow enables every scanner by default and forwards every input and secret" {
   local job input caller_input callee
-  for job in semgrep opengrep sonarqube; do
+  for job in semgrep opengrep bearer sonarqube; do
     callee="${REPO_ROOT}/.github/workflows/${job}.yml"
     [ "$(yq -r ".on.workflow_call.inputs.\"use-${job}\".default" "${SAST_WORKFLOW}")" = true ]
     [ "$(yq -r ".jobs.\"${job}-scan\".if" "${SAST_WORKFLOW}")" = "inputs.use-${job}" ]
@@ -168,7 +168,7 @@ JS
     while IFS= read -r input; do
       case "${job}/${input}" in
         */target) continue ;;
-        semgrep/runs-on | opengrep/runs-on | */package-path | */includes) caller_input="${input}" ;;
+        semgrep/runs-on | opengrep/runs-on | bearer/runs-on | */package-path | */includes) caller_input="${input}" ;;
         */working-directory) caller_input=package-path ;;
         */fail-on) caller_input=sast-fail-on ;;
         */file-names) caller_input=sast-file-names ;;
@@ -186,7 +186,7 @@ JS
 }
 
 @test "Language lint workflows run the SAST scanners that support their files and expose no input for the others" {
-  local file name tool supported count=0
+  local file name tool supported language count=0
   for file in "${REPO_ROOT}"/.github/workflows/{*-lint-and-scan,shell-lint}.yml; do
     count=$((count + 1))
     name="${file##*/}"
@@ -194,11 +194,20 @@ JS
     [ "$(yq -o=json -I=0 '.jobs."sast-scan".permissions' "${file}")" = '{"contents":"read","security-events":"write"}' ]
     [ "$(yq -r '.jobs."sast-scan".with."sast-fail-on"' "${file}")" = "\${{ inputs.sast-fail-on }}" ]
     [ "$(yq -r '.on.workflow_call.inputs."sast-fail-on".default' "${file}")" = error ]
-    for tool in semgrep opengrep sonarqube trivy-misconfig; do
+    for tool in semgrep opengrep bearer sonarqube trivy-misconfig; do
       supported=true
       # SonarQube Community Build has no shell or GitHub Actions analyzer and no Go security rules.
       if [[ "${tool}/${name}" =~ ^sonarqube/(shell-lint|github-actions-lint-and-scan|go-package-lint-and-scan)\.yml$ ]]; then
         supported=false
+      fi
+      if [[ "${tool}" == bearer ]]; then
+        language="$(yq -r '.jobs."sast-scan".with."bearer-languages"' "${file}")"
+        case "${name}" in
+          python-*) [ "${language}" = python ] ;;
+          typescript-*) [ "${language}" = javascript ] ;;
+          go-*) [ "${language}" = go ] ;;
+          *) supported=false ;;
+        esac
       fi
       if [[ "${tool}" == trivy-misconfig && ! "${name}" =~ ^(docker|terraform)- ]]; then
         supported=false
@@ -245,7 +254,7 @@ JS
     [[ "$(yq -r '.on.workflow_call.inputs."trivy-scanners".default' "${file}")" != *misconfig* ]]
   done
   for file in aws-cloudformation-lint ansible-lint; do
-    [ "$(yq -r '.jobs."sast-scan".with | [."use-semgrep", ."use-opengrep", ."use-sonarqube"] | any' "${REPO_ROOT}/.github/workflows/${file}.yml")" = false ]
+    [ "$(yq -r '.jobs."sast-scan".with | [."use-semgrep", ."use-opengrep", ."use-bearer", ."use-sonarqube"] | any' "${REPO_ROOT}/.github/workflows/${file}.yml")" = false ]
   done
   for file in docker-build-and-push docker-buildx-bake docker-build-with-multi-targets docker-save-and-terraform-deploy-to-aws; do
     [ "$(yq -r '.on.workflow_call.inputs."sast-fail-on".default' "${REPO_ROOT}/.github/workflows/${file}.yml")" = error ]

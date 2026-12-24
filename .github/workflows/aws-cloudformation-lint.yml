@@ -164,6 +164,7 @@ jobs:
       package-path: ${{ inputs.search-path }}
       use-semgrep: false
       use-opengrep: false
+      use-bearer: false
       use-sonarqube: false
       trivy-misconfig-scanners: cloudformation
       sast-fail-on: ${{ inputs.sast-fail-on }}
