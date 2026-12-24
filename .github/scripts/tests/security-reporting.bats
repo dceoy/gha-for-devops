@@ -239,10 +239,11 @@ SH
     [ "$(yq -r '.jobs."sca-scan".if' "${file}")" = 'inputs.use-osv-scanner || inputs.use-trivy' ]
     [ "$(yq -r '.on.workflow_call.inputs."use-semgrep".default' "${file}")" = true ]
     [ "$(yq -r '.on.workflow_call.inputs."use-opengrep".default' "${file}")" = false ]
+    [ "$(yq -r '.on.workflow_call.inputs."use-bearer".default' "${file}")" = false ]
     [ "$(yq -r '.on.workflow_call.inputs."use-trivy-misconfig".default' "${file}")" = true ]
     [ "$(yq -r '.jobs."sast-scan".needs' "${file}")" = validate-event ]
-    [ "$(yq -r '.jobs."sast-scan".if' "${file}")" = 'inputs.use-semgrep || inputs.use-opengrep || inputs.use-trivy-misconfig' ]
-    for input in package-path use-semgrep use-opengrep use-trivy-misconfig sast-fail-on; do
+    [ "$(yq -r '.jobs."sast-scan".if' "${file}")" = 'inputs.use-semgrep || inputs.use-opengrep || inputs.use-bearer || inputs.use-trivy-misconfig' ]
+    for input in package-path use-semgrep use-opengrep use-bearer use-trivy-misconfig sast-fail-on; do
       [ "$(INPUT="${input}" yq -r '.jobs."sast-scan".with[strenv(INPUT)]' "${file}")" = "\${{ inputs.${input} }}" ]
     done
   done

@@ -10,7 +10,7 @@ on:
       includes:
         type: string
         default: null
-        description: Newline-separated file name patterns to scan (e.g. *.py); empty scans every supported file
+        description: Newline-separated file name patterns to scan (e.g. *.py); empty scans every supported file; Bearer uses bearer-languages instead
       sast-file-names:
         type: string
         default: null
@@ -35,6 +35,14 @@ on:
         type: string
         default: null
         description: Newline-separated Opengrep rule IDs to skip
+      use-bearer:
+        type: boolean
+        default: true
+        description: Whether to run Bearer SAST
+      bearer-languages:
+        type: string
+        default: null
+        description: Comma-separated languages for Bearer to scan (go, java, javascript, php, python, or ruby); javascript includes TypeScript, and empty scans every supported language
       use-sonarqube:
         type: boolean
         default: true
@@ -82,7 +90,7 @@ on:
       runs-on:
         type: string
         default: ubuntu-slim
-        description: Runner label for the Semgrep, Opengrep, and Trivy jobs
+        description: Runner label for the Semgrep, Opengrep, Bearer, and Trivy jobs
     secrets:
       SONAR_TOKEN:
         required: false
@@ -121,6 +129,17 @@ jobs:
       includes: ${{ inputs.includes }}
       file-names: ${{ inputs.sast-file-names }}
       exclude-rules: ${{ inputs.opengrep-exclude-rules }}
+      fail-on: ${{ inputs.sast-fail-on }}
+      runs-on: ${{ inputs.runs-on }}
+  bearer-scan:
+    if: inputs.use-bearer
+    permissions:
+      contents: read
+      security-events: write
+    uses: $/.github/workflows/bearer.yml
+    with:
+      working-directory: ${{ inputs.package-path }}
+      languages: ${{ inputs.bearer-languages }}
       fail-on: ${{ inputs.sast-fail-on }}
       runs-on: ${{ inputs.runs-on }}
   sonarqube-scan:

@@ -22,6 +22,9 @@ on:
       use-opengrep:
         type: boolean
         default: false
+      use-bearer:
+        type: boolean
+        default: false
       use-trivy-misconfig:
         type: boolean
         default: true
@@ -80,13 +83,14 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    if: inputs.use-semgrep || inputs.use-opengrep || inputs.use-trivy-misconfig
+    if: inputs.use-semgrep || inputs.use-opengrep || inputs.use-bearer || inputs.use-trivy-misconfig
     uses: $/.github/workflows/sast-scan.yml
     with:
       package-path: ${{ inputs.package-path }}
       use-semgrep: ${{ inputs.use-semgrep }}
       semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
       use-opengrep: ${{ inputs.use-opengrep }}
+      use-bearer: ${{ inputs.use-bearer }}
       use-sonarqube: false
       use-trivy-misconfig: ${{ inputs.use-trivy-misconfig }}
       sast-fail-on: ${{ inputs.sast-fail-on }}
