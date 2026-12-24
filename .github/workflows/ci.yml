@@ -228,3 +228,23 @@ jobs:
             git --no-pager diff -- README.md README.md.tmpl
             exit 1
           fi
+  tmp-sonarqube-e2e:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/source-security-scan.yml
+    with:
+      use-osv-scanner: false
+      use-trivy: false
+      sonarqube-wait-for-quality-gate: false
+  tmp-sonarqube-e2e-expected-failure:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/source-security-scan.yml
+    with:
+      package-path: tmp-sonarqube-e2e
+      use-osv-scanner: false
+      use-trivy: false
+      use-semgrep: false
+      use-opengrep: false
