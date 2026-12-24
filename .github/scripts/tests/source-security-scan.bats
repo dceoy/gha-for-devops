@@ -126,7 +126,7 @@ JS
   [ "$(yq -r '.on.workflow_call.inputs."use-osv-scanner".default' "$WORKFLOW")" = true ]
   [ "$(yq -r '.on.workflow_call.inputs."use-trivy".default' "$WORKFLOW")" = true ]
   [ "$(yq -r '.on.workflow_call.inputs."trivy-exit-code".default' "$WORKFLOW")" = 1 ]
-  [ "$(yq -r '.on.workflow_call.inputs."use-semgrep".default' "$WORKFLOW")" = false ]
+  [ "$(yq -r '.on.workflow_call.inputs."use-semgrep".default' "$WORKFLOW")" = true ]
   [ "$(yq -r '.on.workflow_call.inputs."use-owasp-dep-scan".default' "$WORKFLOW")" = false ]
   run ! test -e "${REPO_ROOT}/.github/workflows/dep-scan.yml"
   [ -f "${OWASP_WORKFLOW}" ]
@@ -165,11 +165,11 @@ JS
   grep -Fq 'steps.semgrep.outcome' "${SEMGREP_WORKFLOW}"
 }
 
-@test "Source scanner keeps Opengrep and SonarQube opt-in and forwards every input and secret" {
+@test "Source scanner enables Opengrep and SonarQube by default and forwards every input and secret" {
   local job input caller_input expected callee
   for job in opengrep sonarqube; do
     callee="${REPO_ROOT}/.github/workflows/${job}.yml"
-    [ "$(yq -r ".on.workflow_call.inputs.\"use-${job}\".default" "$WORKFLOW")" = false ]
+    [ "$(yq -r ".on.workflow_call.inputs.\"use-${job}\".default" "$WORKFLOW")" = true ]
     [ "$(yq -r ".jobs.\"${job}-scan\".if" "$WORKFLOW")" = "inputs.use-${job}" ]
     [ "$(yq -r ".jobs.\"${job}-scan\".uses" "$WORKFLOW")" = "\$/.github/workflows/${job}.yml" ]
     [ "$(yq -o=json -I=0 ".jobs.\"${job}-scan\".permissions" "$WORKFLOW")" = '{"contents":"read"}' ]
@@ -187,6 +187,28 @@ JS
     [ "$(yq -r ".on.workflow_call.secrets.${input}.required" "$WORKFLOW")" = false ]
     [ "$(yq -r ".on.workflow_call.secrets.${input}.required" "${callee}")" = false ]
     [ "$(yq -r ".jobs.\"sonarqube-scan\".secrets.${input}" "$WORKFLOW")" = "\${{ secrets.${input} }}" ]
+  done
+}
+
+@test "Language lint workflows keep Opengrep and SonarQube opt-in and mirror the Semgrep scope" {
+  local file job tool key condition count=0
+  job='.jobs."source-security-scan"'
+  for file in "${REPO_ROOT}"/.github/workflows/{*-lint-and-scan,shell-lint}.yml; do
+    count=$((count + 1))
+    condition="$(yq -r "${job}.if" "${file}")"
+    for tool in opengrep sonarqube; do
+      [ "$(yq -r ".on.workflow_call.inputs.\"use-${tool}\".default" "${file}")" = false ]
+      [ "$(yq -r "${job}.with.\"use-${tool}\"" "${file}")" = "\${{ inputs.use-${tool} }}" ]
+      [[ "${condition}" == null || "${condition}" == *"inputs.use-${tool}"* ]]
+    done
+    for key in working-directory target includes; do
+      [ "$(yq -r "${job}.with.\"opengrep-${key}\"" "${file}")" = "$(yq -r "${job}.with.\"semgrep-${key}\"" "${file}")" ]
+    done
+    [ "$(yq -r "${job}.with.\"package-path\"" "${file}")" != null ]
+  done
+  [ "${count}" -eq 8 ]
+  for file in "${REPO_ROOT}"/.github/workflows/security-{pr,audit}.yml; do
+    [ "$(yq -r "${job}.with.\"use-sonarqube\"" "${file}")" = false ]
   done
 }
 

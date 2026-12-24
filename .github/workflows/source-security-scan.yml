@@ -61,7 +61,7 @@ on:
         description: Trivy scan timeout
       use-semgrep:
         type: boolean
-        default: false
+        default: true
         description: Whether to run Semgrep OSS SAST
       semgrep-exclude-cooldown-rules:
         type: boolean
@@ -89,7 +89,7 @@ on:
         description: Restrict Semgrep targets to git-tracked files matching semgrep-file-names
       use-opengrep:
         type: boolean
-        default: false
+        default: true
         description: Whether to run Opengrep SAST
       opengrep-config:
         type: string
@@ -113,12 +113,12 @@ on:
         description: Newline-separated Opengrep rule IDs to skip
       use-sonarqube:
         type: boolean
-        default: false
-        description: Whether to run SonarQube analysis (requires the SONAR_TOKEN secret)
+        default: true
+        description: Whether to run SonarQube analysis; without the SONAR_TOKEN secret it uses a temporary local server
       sonarqube-host-url:
         type: string
-        default: https://sonarcloud.io
-        description: SonarQube Server URL, or a SonarQube Cloud URL (https://sonarcloud.io or https://sonarqube.us)
+        default: null
+        description: SonarQube Server URL, or a SonarQube Cloud URL (https://sonarcloud.io or https://sonarqube.us); empty means https://sonarcloud.io with SONAR_TOKEN, or a temporary local server without it
       sonarqube-organization:
         type: string
         default: null
@@ -134,11 +134,11 @@ on:
       sonarqube-wait-for-quality-gate:
         type: boolean
         default: true
-        description: Whether to wait for the SonarQube quality gate and fail the scan when it fails
+        description: Whether to wait for the SonarQube quality gate and fail the scan when it fails; on the temporary local server, whether security findings fail the scan
       sonarqube-runs-on:
         type: string
         default: ubuntu-latest
-        description: Runner label for SonarQube scan; must reach sonarqube-host-url and provide gpg and dirmngr
+        description: Runner label for SonarQube scan; must reach sonarqube-host-url and provide gpg and dirmngr, plus Docker for the temporary local server
       trivy-config:
         type: string
         default: null
@@ -185,7 +185,7 @@ on:
         required: false
       SONAR_TOKEN:
         required: false
-        description: SonarQube authentication token; required when use-sonarqube is true
+        description: SonarQube authentication token; without it, sonarqube-host-url and sonarqube-organization must be empty and SonarQube uses a temporary local server
       SONAR_ROOT_CERT:
         required: false
         description: Additional PEM certificate for a SonarQube Server with a private CA

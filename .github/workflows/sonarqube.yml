@@ -9,8 +9,8 @@ on:
         description: Analysis base directory, containing sonar-project.properties if used
       host-url:
         type: string
-        default: https://sonarcloud.io
-        description: SonarQube Server URL, or a SonarQube Cloud URL (https://sonarcloud.io or https://sonarqube.us)
+        default: null
+        description: SonarQube Server URL, or a SonarQube Cloud URL (https://sonarcloud.io or https://sonarqube.us); empty means https://sonarcloud.io with SONAR_TOKEN, or a temporary local server without it
       organization:
         type: string
         default: null
@@ -26,15 +26,15 @@ on:
       wait-for-quality-gate:
         type: boolean
         default: true
-        description: Whether to wait for the quality gate and fail the scan when it fails
+        description: Whether to wait for the quality gate and fail the scan when it fails; on the temporary local server, whether security findings fail the scan
       runs-on:
         type: string
         default: ubuntu-latest
-        description: Runner label for SonarQube scan; must reach host-url and provide gpg and dirmngr
+        description: Runner label for SonarQube scan; must reach host-url and provide gpg and dirmngr, plus Docker for the temporary local server
     secrets:
       SONAR_TOKEN:
         required: false
-        description: SonarQube authentication token; the scan fails without it
+        description: SonarQube authentication token; without it, host-url and organization must be empty and the scan uses a temporary local server
       SONAR_ROOT_CERT:
         required: false
         description: Additional PEM certificate for a SonarQube Server with a private CA
@@ -48,19 +48,28 @@ jobs:
     permissions:
       contents: read
     runs-on: ${{ inputs.runs-on }}
+    env:
+      SONARQUBE_IMAGE: sonarqube:26.12.0.136340-community@sha256:823d10b1fb7b1524c9abd339f13caefbe52a5d1e26f5b3d436099b0aa7e941dc
+      LOCAL_PROJECT_KEY: local-scan
     steps:
       - name: Validate SonarQube configuration
+        id: config
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
           SONAR_HOST_URL: ${{ inputs.host-url }}
           SONAR_ORGANIZATION: ${{ inputs.organization }}
           SONAR_PROJECT_KEY: ${{ inputs.project-key }}
         run: |
+          local_server=false
           if [[ -z "${SONAR_TOKEN}" ]]; then
-            echo "::error::secrets.SONAR_TOKEN is required for SonarQube scan. Fork and Dependabot pull requests do not receive repository Actions secrets."
-            exit 1
+            if [[ -n "${SONAR_HOST_URL}" || -n "${SONAR_ORGANIZATION}" ]]; then
+              echo "::error::secrets.SONAR_TOKEN is required when host-url (sonarqube-host-url) or organization (sonarqube-organization) is set. Fork and Dependabot pull requests do not receive repository Actions secrets."
+              exit 1
+            fi
+            echo "::notice::secrets.SONAR_TOKEN is not set; scanning with a temporary local SonarQube Community Build server."
+            local_server=true
           fi
-          if [[ ! "${SONAR_HOST_URL}" =~ ^https?://[^[:space:]]+$ ]]; then
+          if [[ -n "${SONAR_HOST_URL}" && ! "${SONAR_HOST_URL}" =~ ^https?://[^[:space:]]+$ ]]; then
             echo "::error::host-url (sonarqube-host-url) must be an http(s) URL."
             exit 1
           fi
@@ -72,21 +81,129 @@ jobs:
             echo "::error::project-key (sonarqube-project-key) contains unsupported characters."
             exit 1
           fi
+          echo "local-server=${local_server}" >> "${GITHUB_OUTPUT}"
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Start temporary local SonarQube server
+        if: steps.config.outputs.local-server == 'true'
+        id: local-server
+        run: |
+          if ! docker info > /dev/null 2>&1; then
+            echo "::error::Scanning without secrets.SONAR_TOKEN requires a runner (sonarqube-runs-on) with Docker."
+            exit 1
+          fi
+          container="$(docker run --detach --publish 127.0.0.1::9000 \
+            --env SONAR_ES_BOOTSTRAP_CHECKS_DISABLE=true --env SONAR_TELEMETRY_ENABLE=false "${SONARQUBE_IMAGE}")"
+          echo "container=${container}" >> "${GITHUB_OUTPUT}"
+          url="http://$(docker port "${container}" 9000/tcp)"
+          deadline=$((SECONDS + 300))
+          until [[ "$(curl --silent --max-time 10 --noproxy '*' "${url}/api/system/status" | jq -r .status 2> /dev/null)" == UP ]]; do
+            if ((SECONDS >= deadline)) || [[ "$(docker inspect --format '{{.State.Running}}' "${container}")" != true ]]; then
+              docker logs --tail 50 "${container}"
+              echo "::error::The temporary local SonarQube server did not start."
+              exit 1
+            fi
+            sleep 2
+          done
+          password="Aa1!$(openssl rand -hex 16)"
+          echo "::add-mask::${password}"
+          printf '%s' "${password}" | curl --silent --show-error --fail --noproxy '*' --user admin:admin \
+            --data login=admin --data previousPassword=admin --data-urlencode password@- "${url}/api/users/change_password"
+          token="$(printf 'user = "admin:%s"' "${password}" | curl --silent --show-error --fail --noproxy '*' --config - \
+            --data name=scan "${url}/api/user_tokens/generate" | jq -er .token)"
+          echo "::add-mask::${token}"
+          {
+            echo "url=${url}"
+            echo "token=${token}"
+          } >> "${GITHUB_OUTPUT}"
       - name: Run SonarQube scan
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079  # v9.0.0
         env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
+          SONAR_TOKEN: ${{ steps.local-server.outputs.token || secrets.SONAR_TOKEN }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
           SONAR_ROOT_CERT: ${{ secrets.SONAR_ROOT_CERT }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
-          SONAR_HOST_URL: ${{ inputs.host-url }}
+          SONAR_HOST_URL: ${{ steps.local-server.outputs.url || inputs.host-url || 'https://sonarcloud.io' }}
         with:
           projectBaseDir: ${{ inputs.package-path }}
           args: >-
-            -Dsonar.qualitygate.wait=${{ inputs.wait-for-quality-gate }}
+            -Dsonar.qualitygate.wait=${{ inputs.wait-for-quality-gate && steps.config.outputs.local-server != 'true' }}
             ${{ inputs.organization && format('-Dsonar.organization={0}', inputs.organization) }}
             ${{ inputs.project-key && format('-Dsonar.projectKey={0}', inputs.project-key) }}
             ${{ inputs.args }}
+            ${{ steps.config.outputs.local-server == 'true' && format('-Dsonar.host.url={0} -Dsonar.projectKey={1}', steps.local-server.outputs.url, env.LOCAL_PROJECT_KEY) || '' }}
+      # The built-in quality gate checks only new code, so it always passes on a server without earlier analyses.
+      - name: Report findings from the temporary local server
+        if: steps.config.outputs.local-server == 'true'
+        env:
+          SONAR_TOKEN: ${{ steps.local-server.outputs.token }}
+          SONAR_HOST_URL: ${{ steps.local-server.outputs.url }}
+          FAIL_ON_SECURITY_FINDINGS: ${{ inputs.wait-for-quality-gate }}
+        run: |
+          api() {
+            printf 'header = "Authorization: Bearer %s"' "${SONAR_TOKEN}" \
+              | curl --silent --show-error --fail --noproxy '*' --config - "${SONAR_HOST_URL}/api/$1"
+          }
+          deadline=$((SECONDS + 300))
+          until status="$(api "ce/component?component=${LOCAL_PROJECT_KEY}" | jq -r 'if .queue == [] then .current.status // "" else "" end')" && [[ -n "${status}" ]]; do
+            if ((SECONDS >= deadline)); then
+              echo "::error::The temporary local SonarQube server did not finish processing the analysis."
+              exit 1
+            fi
+            sleep 2
+          done
+          if [[ "${status}" != SUCCESS ]]; then
+            echo "::error::The temporary local SonarQube server could not process the analysis (${status})."
+            exit 1
+          fi
+          echo "SonarQube Community Build findings (temporary local server)" >> "${GITHUB_STEP_SUMMARY}"
+          findings="${RUNNER_TEMP}/sonarqube-findings.jsonl"
+          for quality in SECURITY RELIABILITY MAINTAINABILITY; do
+            : > "${findings}"
+            total=0
+            # The API returns at most 10,000 findings per query.
+            for page in {1..20}; do
+              response="$(api "issues/search?components=${LOCAL_PROJECT_KEY}&resolved=false&impactSoftwareQualities=${quality}&ps=500&p=${page}")"
+              total="$(jq -r .paging.total <<< "${response}")"
+              jq -c --arg quality "${quality}" '
+                def clean: tostring | gsub("[[:cntrl:]]"; " ") | gsub("##\\["; "## [");
+                .issues[] | {
+                  severity: (.impacts[] | select(.softwareQuality == $quality) | .severity),
+                  rule: (.rule | clean),
+                  location: ((.component | sub("^[^:]*:"; "")) + ":" + (.line // 0 | tostring) | clean),
+                  message: (.message | clean)
+                }' <<< "${response}" >> "${findings}"
+              if ((page * 500 >= total)); then
+                break
+              fi
+            done
+            echo "::group::${quality}: ${total} findings"
+            jq -r '"\(.severity) \(.rule) \(.location) \(.message)"' "${findings}"
+            echo '::endgroup::'
+            echo "- ${quality}: ${total}" >> "${GITHUB_STEP_SUMMARY}"
+            if [[ "${quality}" == SECURITY ]]; then
+              security_total="${total}"
+              cp -- "${findings}" "${findings}.security"
+            fi
+          done
+          if ((security_total == 0)); then
+            exit 0
+          fi
+          jq -rs '
+            def cell($limit): .[:$limit] | @html;
+            "\nShowing up to 100 security findings. The job log lists every finding.",
+            "<table><tr><th>Severity</th><th>Rule</th><th>Location</th><th>Message</th></tr>",
+            (.[:100][] | "<tr><td>\(.severity)</td><td>\(.rule | cell(256))</td><td>\(.location | cell(512))</td><td>\(.message | cell(512))</td></tr>"),
+            "</table>"
+          ' "${findings}.security" >> "${GITHUB_STEP_SUMMARY}"
+          if [[ "${FAIL_ON_SECURITY_FINDINGS}" == true ]]; then
+            echo "::error::SonarQube reported ${security_total} security findings. See the job log and summary."
+            exit 1
+          fi
+          echo "::warning::SonarQube reported ${security_total} security findings. See the job log and summary."
+      - name: Remove temporary local SonarQube server
+        if: always() && steps.local-server.outputs.container != ''
+        env:
+          CONTAINER: ${{ steps.local-server.outputs.container }}
+        run: docker rm --force --volumes "${CONTAINER}"

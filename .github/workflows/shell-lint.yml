@@ -45,6 +45,16 @@ on:
         type: boolean
         description: Whether to run Semgrep OSS SAST scan using p/default rules
         default: true
+      use-opengrep:
+        required: false
+        type: boolean
+        description: Whether to run Opengrep SAST
+        default: false
+      use-sonarqube:
+        required: false
+        type: boolean
+        description: Whether to run SonarQube SAST on a temporary local server; requires Docker on ubuntu-latest
+        default: false
       runs-on:
         required: false
         type: string
@@ -64,18 +74,26 @@ jobs:
   source-security-scan:
     permissions:
       contents: read
-    if: inputs.use-semgrep
+    if: inputs.use-semgrep || inputs.use-opengrep || inputs.use-sonarqube
     uses: $/.github/workflows/source-security-scan.yml
     with:
       runs-on: ${{ inputs.security-runs-on }}
       use-osv-scanner: false
       use-trivy: false
       use-semgrep: ${{ inputs.use-semgrep }}
+      use-opengrep: ${{ inputs.use-opengrep }}
+      use-sonarqube: ${{ inputs.use-sonarqube }}
       semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
+      package-path: ${{ inputs.search-path }}
       semgrep-working-directory: ${{ inputs.search-path }}
+      opengrep-working-directory: ${{ inputs.search-path }}
       semgrep-restrict-to-files: true
       semgrep-file-names: ${{ inputs.file-names }}
       semgrep-includes: |
+        *.sh
+        *.bash
+        *.bats
+      opengrep-includes: |
         *.sh
         *.bash
         *.bats
