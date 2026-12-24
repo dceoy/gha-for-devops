@@ -89,6 +89,7 @@ jobs:
               exit 1
             fi
             mapfile -d '' -t targets < <(git ls-files -z -- "${files[@]}")
+            wait "$!"  # Fail when git fails, which is not the same as an empty match.
             if (( ${#targets[@]} == 0 )); then
               echo "No tracked files matched file-names (sast-file-names); skipping Semgrep."
               echo '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"Semgrep OSS"}},"results":[]}]}' > "${SARIF_FILE}"

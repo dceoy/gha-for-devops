@@ -190,6 +190,10 @@ jobs:
               break
             fi
           done
+          if ! jq -es '([.[].issues[]] | length) >= .[0].paging.total' "${RUNNER_TEMP}"/sonarqube-issues-*.json > /dev/null; then
+            echo "::error::SonarQube returned only part of its findings. Narrow the scan with package-path or includes."
+            exit 1
+          fi
           jq -s '[.[].issues[]] as $issues | {version: "2.1.0", runs: [{
             tool: {driver: {name: "SonarQube", rules: ([$issues[].rule] | unique | map({id: ., name: ., shortDescription: {text: .}}))}},
             results: ($issues | map({

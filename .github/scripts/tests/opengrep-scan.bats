@@ -119,4 +119,9 @@ ARGS
   run_scan "OPENGREP_FILE_NAMES="$'\n'
   [ "${status}" -eq 1 ]
   [ ! -e "${CALL_LOG}" ]
+  rm opengrep.sarif
+  run_scan "OPENGREP_FILE_NAMES=:(glob,literal)*.sh"
+  [ "${status}" -eq 128 ]
+  [ ! -e "${CALL_LOG}" ]
+  [ ! -e opengrep.sarif ]
 }

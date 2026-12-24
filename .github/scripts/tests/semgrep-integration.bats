@@ -168,6 +168,12 @@ run_semgrep_step() {
     "SEMGREP_FILE_NAMES="$'\n'
   [ "${status}" -eq 1 ]
   [ ! -e "${SEMGREP_ARGS}" ]
+  rm "${SARIF_FILE}"
+  run_semgrep_step "${CONSUMER}" \
+    "SEMGREP_FILE_NAMES=:(glob,literal)*.sh"
+  [ "${status}" -eq 128 ]
+  [ ! -e "${SEMGREP_ARGS}" ]
+  [ ! -e "${SARIF_FILE}" ]
 }
 
 @test "Shared Semgrep uses uvx with one-day cooldown and setup-uv caching" {

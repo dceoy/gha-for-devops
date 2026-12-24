@@ -133,3 +133,17 @@ JSON
   [ "${status}" -eq 1 ]
   [[ "${output}" == *'could not process the analysis (FAILED)'* ]]
 }
+
+@test "Local server scans fail when SonarQube returns only part of the findings" {
+  jq -n '{paging: {total: 10001}, issues: [range(500) | {component: "local-scan:a.py", line: 1, rule: "python:S1", message: "m", impacts: [{softwareQuality: "SECURITY", severity: "LOW"}]}]}' \
+    > "${BATS_TEST_TMPDIR}/security.json"
+  run_collect
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *'returned only part of its findings'* ]]
+  [ ! -e "${BATS_TEST_TMPDIR}/sonarqube.sarif" ]
+  jq '.paging.total = 10000' "${BATS_TEST_TMPDIR}/security.json" > "${BATS_TEST_TMPDIR}/full.json"
+  mv "${BATS_TEST_TMPDIR}/full.json" "${BATS_TEST_TMPDIR}/security.json"
+  run_collect
+  [ "${status}" -eq 0 ]
+  jq -e '.runs[0].results | length == 10000' "${BATS_TEST_TMPDIR}/sonarqube.sarif"
+}
