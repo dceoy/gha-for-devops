@@ -209,7 +209,6 @@ jobs:
       includes: |
         *.yml
         *.yaml
-      comment-scope: github-actions
       use-semgrep: ${{ inputs.use-semgrep }}
       semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
       use-opengrep: ${{ inputs.use-opengrep }}

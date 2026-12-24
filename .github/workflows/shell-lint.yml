@@ -81,7 +81,6 @@ jobs:
       runs-on: ${{ inputs.security-runs-on }}
       package-path: ${{ inputs.search-path }}
       includes: ${{ inputs.file-names }}
-      comment-scope: shell
       use-semgrep: ${{ inputs.use-semgrep }}
       semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
       semgrep-restrict-to-files: true

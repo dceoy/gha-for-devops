@@ -41,7 +41,7 @@ write_results() {
     ["a.sql", "WARNING", ".github/src/a.py", 4], ["b.info", "INFO", "top.py", 5], ["c.leak", "WARNING", ".github/c.py", 6]]' "${BATS_TEST_TMPDIR}/results.json"
   run ! grep -Fq hunter2 "${BATS_TEST_TMPDIR}/results.json"
   grep -Fxq 'Semgrep: 3 findings (ERROR 0, WARNING 2, INFO 1)' "${GITHUB_STEP_SUMMARY}"
-  sed -n 's/^results=//p' "${GITHUB_OUTPUT}" | jq -e '.scanner == "Semgrep" and .truncated == false and [.findings[].severity] == ["WARNING", "WARNING", "INFO"]'
+  sed -n 's/^results=//p' "${GITHUB_OUTPUT}" | jq -e '.scanner == "Semgrep" and .truncated == false and [.findings[].severity] == ["WARNING", "WARNING", "INFO"] and (.findings | all(.code | length == 16))'
 }
 
 @test "SAST fails only on findings at or above fail-on" {
@@ -84,4 +84,19 @@ write_results() {
   [ "${status}" -eq 1 ]
   [ "$(wc -c < "${GITHUB_OUTPUT}")" -lt 120000 ]
   sed -n 's/^results=//p' "${GITHUB_OUTPUT}" | jq -e '.truncated and .findings[0].rule == "r499"'
+}
+
+@test "SAST findings carry a hash of the flagged line without its whitespace" {
+  mkdir -p "${BATS_TEST_TMPDIR}/repo"
+  cd "${BATS_TEST_TMPDIR}/repo" || return
+  git init -q .
+  git -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m one
+  printf 'first\n  run( cmd )\nrun(cmd)\nother\n' > "a b.py"
+  jq -n '{results: [range(2; 5) | {check_id: "r", path: "a b.py", start: {line: .}, extra: {severity: "INFO", message: "m"}}]}' > "${BATS_TEST_TMPDIR}/raw.json"
+  evaluate_script semgrep > "${BATS_TEST_TMPDIR}/evaluate.sh"
+  : > "${BATS_TEST_TMPDIR}/output"
+  run env SCANNER=Semgrep FAIL_ON=error "GITHUB_WORKSPACE=${PWD}" "RAW_RESULTS=${BATS_TEST_TMPDIR}/raw.json" "RESULTS=${BATS_TEST_TMPDIR}/results.json" \
+    "GITHUB_STEP_SUMMARY=${BATS_TEST_TMPDIR}/summary" "GITHUB_OUTPUT=${BATS_TEST_TMPDIR}/output" bash -euo pipefail "${BATS_TEST_TMPDIR}/evaluate.sh"
+  [ "${status}" -eq 0 ]
+  sed -n 's/^results=//p' "${BATS_TEST_TMPDIR}/output" | jq -e '.findings | .[0].code == .[1].code and .[1].code != .[2].code'
 }

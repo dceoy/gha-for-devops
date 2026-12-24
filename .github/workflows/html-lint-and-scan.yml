@@ -161,7 +161,6 @@ jobs:
       includes: |
         *.html
         *.htm
-      comment-scope: html
       use-semgrep: ${{ inputs.use-semgrep }}
       semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
       use-opengrep: ${{ inputs.use-opengrep }}

@@ -64,7 +64,6 @@ jobs:
     uses: $/.github/workflows/sast-scan.yml
     with:
       package-path: ${{ inputs.package-path }}
-      comment-scope: security-pr
       use-semgrep: ${{ inputs.use-semgrep }}
       semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
       use-opengrep: ${{ inputs.use-opengrep }}

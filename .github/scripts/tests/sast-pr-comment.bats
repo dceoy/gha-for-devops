@@ -20,7 +20,7 @@ setup() {
 step() {
   STEP_NAME="$1" yq -r '.jobs."pr-comment".steps[] | select(.name == strenv(STEP_NAME)) | .run' "${WORKFLOW}" > "${BATS_TEST_TMPDIR}/step.sh"
   shift
-  run env MAX_INLINE=20 "SCOPE=${SCOPE:-CI/python/.}" "PATH=${BATS_TEST_TMPDIR}/bin:${PATH}" "$@" bash -euo pipefail "${BATS_TEST_TMPDIR}/step.sh"
+  run env MAX_INLINE=20 GITHUB_WORKFLOW=CI PACKAGE_PATH=. "INCLUDES=${INCLUDES:-*.py}" "PATH=${BATS_TEST_TMPDIR}/bin:${PATH}" "$@" bash -euo pipefail "${BATS_TEST_TMPDIR}/step.sh"
 }
 
 plan() {
@@ -28,9 +28,9 @@ plan() {
   [ "${status}" -eq 0 ]
 }
 
-# finding RULE LINE [SEVERITY] [MESSAGE] [PATH]
+# finding RULE LINE [SEVERITY] [MESSAGE] [PATH] [CODE]
 finding() {
-  jq -nc '{rule: $ARGS.positional[0], line: ($ARGS.positional[1] | tonumber), severity: ($ARGS.positional[2] // "ERROR"),
+  jq -nc '{code: ($ARGS.positional[5] // "c\($ARGS.positional[1])"), rule: $ARGS.positional[0], line: ($ARGS.positional[1] | tonumber), severity: ($ARGS.positional[2] // "ERROR"),
     message: ($ARGS.positional[3] // "msg"), path: ($ARGS.positional[4] // "app.py")}' --args "$@"
 }
 
@@ -73,7 +73,7 @@ data() {
   plan
   jq -e '.review.commit_id == "head" and .review.event == "COMMENT" and ([.review.comments[] | [.path, .line, .side]] == [["app.py", 2, "RIGHT"], ["app.py", 12, "RIGHT"]])' "${WORK}/plan.json"
   [ "$(data .summary.body | jq -c '[.total, [.findings[] | .rule]]')" = '[2,["r3","r4"]]' ]
-  [ "$(data '.review.comments[0].body' | jq -c .)" = '{"rule":"r1","severity":"ERROR","path":"app.py","line":2,"message":"msg","scanners":["Semgrep"],"status":"open","scope":"CI/python/."}' ]
+  [ "$(data '.review.comments[0].body' | jq -c .)" = '{"rule":"r1","severity":"ERROR","path":"app.py","line":2,"code":"c2","message":"msg","scanners":["Semgrep"],"occurrence":0,"status":"open","scope":"CI: . (*.py)"}' ]
 }
 
 @test "No findings change nothing on the pull request" {
@@ -119,6 +119,34 @@ data() {
   jq -e '.updates == [] and .summary == null' "${WORK}/plan.json"
 }
 
+@test "A commented finding is not posted again when GitHub marks its comment outdated or its code moves" {
+  scans "$(scan Semgrep "$(finding r1 2 ERROR msg app.py same)" "$(finding r1 3 ERROR msg app.py same)")"
+  plan
+  jq -e '.review.comments | length == 2' "${WORK}/plan.json"
+  publish
+  jq 'map(.line = null)' "${WORK}/review-comments.json" > "${WORK}/new.json"
+  mv "${WORK}/new.json" "${WORK}/review-comments.json"
+  plan
+  jq -e '.review == null and .updates == [] and .summary == null' "${WORK}/plan.json"
+  # Moved to lines outside the diff: only the stored line numbers change.
+  scans "$(scan Semgrep "$(finding r1 40 ERROR msg app.py same)" "$(finding r1 50 ERROR msg app.py same)")"
+  plan
+  jq -e '.review == null and .summary == null and [.updates[].id] == [1, 2] and all(.updates[]; .body | startswith("**SAST ERROR**"))' "${WORK}/plan.json"
+  # Changed code is a new finding.
+  scans "$(scan Semgrep "$(finding r1 2 ERROR msg app.py changed)")"
+  plan
+  jq -e '(.review.comments | length == 1) and all(.updates[]; .body | startswith("**Resolved:**"))' "${WORK}/plan.json"
+}
+
+@test "A commented finding stays open when the base branch also changes its file" {
+  scans "$(scan Semgrep "$(finding r1 2)")"
+  plan
+  publish
+  echo '["app.py"]' > "${WORK}/shifted.json"
+  plan
+  jq -e '.review == null and .updates == [] and .summary == null' "${WORK}/plan.json"
+}
+
 @test "Truncated results never mark a comment as resolved" {
   scans "$(scan Semgrep "$(finding r1 2)")"
   plan
@@ -132,10 +160,10 @@ data() {
   scans "$(scan Semgrep "$(finding r1 2)" "$(finding r3 5)")"
   plan
   publish
-  SCOPE=CI/shell/. plan
+  INCLUDES='*.sh' plan
   jq -e '.review == null and .updates == [] and .summary.id == null and (.summary.body | contains("r3"))' "${WORK}/plan.json"
   scans "$(scan Semgrep)"
-  SCOPE=CI/shell/. plan
+  INCLUDES='*.sh' plan
   jq -e '.review == null and .updates == [] and .summary == null' "${WORK}/plan.json"
 }
 
@@ -184,7 +212,7 @@ data() {
 @test "The summary comment stays below the GitHub size limit" {
   local long
   long="$(printf '<%.0s' {1..600})"
-  scans "$(jq -nc --arg long "${long}" '{scanner: "Semgrep", commit: "merge", findings: [range(400) | {rule: "r\(.)", severity: "ERROR", path: ($long + "/\(.)"), line: 1, message: $long}]}')"
+  scans "$(jq -nc --arg long "${long}" '{scanner: "Semgrep", commit: "merge", findings: [range(400) | {code: "c", rule: "r\(.)", severity: "ERROR", path: ($long + "/\(.)"), line: 1, message: $long}]}')"
   plan
   jq -e '.summary.body | length < 60000 and contains(" of 400.")' "${WORK}/plan.json"
 }

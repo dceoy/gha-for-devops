@@ -71,10 +71,6 @@ on:
         type: string
         default: error
         description: Minimum SAST severity that fails the scan (error, warning, info, or none); lower severities are only reported
-      comment-scope:
-        type: string
-        default: sast
-        description: Name that keeps the pull request comments of several calls in one workflow apart
       runs-on:
         type: string
         default: ubuntu-slim
@@ -189,10 +185,14 @@ jobs:
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           MAX_INLINE: 20
-          SCOPE: ${{ github.workflow }}/${{ inputs.comment-scope }}/${{ inputs.package-path }}
+          PACKAGE_PATH: ${{ inputs.package-path }}
+          INCLUDES: ${{ inputs.includes }}
         run: |
           WORK_DIR="${RUNNER_TEMP}/sast-pr-comment"
-          jq -n --arg head "${HEAD_SHA}" --arg scope "${SCOPE}" --argjson max "${MAX_INLINE}" \
+          # The scope keeps the comments of several calls apart, such as one call per language.
+          includes="$(tr -s '[:space:]' ' ' <<< "${INCLUDES:-all files}")"
+          scope="${GITHUB_WORKFLOW}: ${PACKAGE_PATH} (${includes% })"
+          jq -n --arg head "${HEAD_SHA}" --arg scope "${scope}" --argjson max "${MAX_INLINE}" \
             --slurpfile scans "${WORK_DIR}/scans.json" --slurpfile files "${WORK_DIR}/files.json" \
             --slurpfile shifted "${WORK_DIR}/shifted.json" --slurpfile reviews "${WORK_DIR}/review-comments.json" \
             --slurpfile issues "${WORK_DIR}/issue-comments.json" '
@@ -205,7 +205,7 @@ jobs:
             def marker($name): "<!-- \($name) " + (tojson | gsub("<"; "\\u003c") | gsub(">"; "\\u003e") | gsub("--"; "-\\u002d")) + " -->";
             def parse($name): (.body // "") | (capture("<!-- \($name) (?<json>\\{[^<>]*\\}) -->") | .json | fromjson?) // empty;
             def bot: .user.login == "github-actions[bot]";
-            def key: [.rule, .path, .line] | tojson;
+            def key: [.rule, .path, .code, .occurrence] | tojson;
             def inline_body($status): (. + {status: $status, scope: $scope}) as $data
               | (if $status == "resolved" then "**Resolved:** the latest scan no longer reports this finding.\n\n" else "" end)
               + "**SAST \(.severity)** (\(.scanners | join(", ")))\n\n\(.message | code)\n\nRule: \(.rule | code)\n\n"
@@ -228,22 +228,25 @@ jobs:
             | ($shifted[0] | map({(.): true}) | add // {}) as $shifted_paths
             | ($files[0] | map(select($shifted_paths[.filename] | not) | {(.filename): commentable}) | add // {}) as $diff
             | [$scans[0][] | .scanner as $scanner | .findings[] | {
-                rule: (.rule | clip(200)), severity, path: (.path | clip(500)), line, message: (.message | clip(500)), scanner: $scanner}]
+                rule: (.rule | clip(200)), severity, path: (.path | clip(500)), line, code, message: (.message | clip(500)), scanner: $scanner}]
             # Semgrep and Opengrep share rules, so merge equal findings.
-            | group_by(key) | map((min_by(rank) | del(.scanner)) + {scanners: (map(.scanner) | unique)}) | sort_by(rank, .path, .line)
-            | map(. + {in_diff: (.line != null and ($diff[.path][.line | tostring] // false))}) as $findings
-            | [$reviews[0][] | select(bot) | . as $comment | parse("sast-finding") | {
-                id: $comment.id, body: $comment.body, data: ., key: ({rule, path: $comment.path, line: $comment.line} | key)}] as $comments
+            | group_by([.rule, .path, .line]) | map((min_by(rank) | del(.scanner)) + {scanners: (map(.scanner) | unique)})
+            # Number the findings on equal lines of one file.
+            | group_by([.rule, .path, .code]) | map(sort_by(.line) | to_entries | map(.value + {occurrence: .key})) | add // []
+            | sort_by(rank, .path, .line) as $findings
+            | [$reviews[0][] | select(bot) | . as $comment | parse("sast-finding") | {id: $comment.id, body: $comment.body, data: ., key: key}] as $comments
             | ($comments | map(select(.data.scope == $scope))) as $existing
             | ($existing | INDEX(.key)) as $by_key
             # Another call already comments on these findings.
             | ($comments | map(select(.data.scope != $scope and .data.status == "open") | .key)) as $elsewhere
-            | ($findings | map(select(.in_diff and $by_key[key] != null))) as $known
-            | ($findings | map(select(.in_diff and $by_key[key] == null and (key | IN($elsewhere[]) | not)))) as $new
+            # A finding that has a comment keeps it, also when its thread is resolved or its line has left the diff.
+            | ($findings | map(select($by_key[key] != null))) as $known
+            | ($findings | map(select($by_key[key] == null and (key | IN($elsewhere[]) | not)))) as $unknown
+            | ($unknown | map(select(.line != null and ($diff[.path][.line | tostring] // false)))) as $new
             | ([$max - ($known | length), 0] | max) as $slots
             | ($known | map(key)) as $known_keys
             | ($issues[0] | map(select(bot) | . as $comment | parse("sast-summary") | select(.scope == $scope) | {id: $comment.id, body: $comment.body, data: .}) | first) as $summary
-            | (($findings | map(select(.in_diff | not))) + $new[$slots:] | map(del(.in_diff))
+            | (($unknown - $new) + $new[$slots:]
                 # Keep the earlier rows of scanners that produced no results this time.
                 + [$summary.data.findings[]? | select((.scanners - $ran) == .scanners)] | sort_by(rank, .path, .line)) as $outside
             | (first(range(50; -1; -5) as $n | $outside[:$n] | summary_body($outside | length) | select(length < 60000))) as $summary_text
@@ -251,8 +254,8 @@ jobs:
                 review: (if $new[:$slots] == [] then null else {
                   commit_id: $head, event: "COMMENT",
                   body: "SAST (\($scope | code)) reported \($new[:$slots] | length) new findings on lines of this diff.",
-                  comments: ($new[:$slots] | map({path, line, side: "RIGHT", body: (del(.in_diff) | inline_body("open"))}))} end),
-                updates: ([$known[] | . as $finding | $by_key[key] | {id, old: .body, body: ($finding | del(.in_diff) | inline_body("open"))}]
+                  comments: ($new[:$slots] | map({path, line, side: "RIGHT", body: inline_body("open")}))} end),
+                updates: ([$known[] | . as $finding | $by_key[key] | {id, old: .body, body: ($finding | inline_body("open"))}]
                   + [$existing[] | select(.data.status == "open" and (.key | IN($known_keys[]) | not) and ((.data.scanners - ($ran - $truncated)) == []))
                     | {id, old: .body, body: (.data | inline_body("resolved"))}]
                   | map(select((.old | gsub("\r"; "")) != .body) | del(.old))),

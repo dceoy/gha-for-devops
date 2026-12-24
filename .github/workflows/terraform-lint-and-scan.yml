@@ -196,7 +196,6 @@ jobs:
       includes: |
         *.tf
         *.hcl
-      comment-scope: terraform
       use-semgrep: ${{ inputs.use-semgrep }}
       semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
       use-opengrep: ${{ inputs.use-opengrep }}

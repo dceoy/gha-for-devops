@@ -157,7 +157,6 @@ jobs:
         *.jsx
         *.mjs
         *.cjs
-      comment-scope: typescript
       use-semgrep: ${{ inputs.use-semgrep }}
       semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
       use-opengrep: ${{ inputs.use-opengrep }}

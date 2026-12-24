@@ -229,6 +229,7 @@ jobs:
   docker-lint-and-scan:
     permissions:
       contents: read
+      pull-requests: write
     if: inputs.scan-before-build
     uses: $/.github/workflows/docker-lint-and-scan.yml
     with:
@@ -255,6 +256,7 @@ jobs:
       contents: write
       packages: write
       id-token: write
+      pull-requests: write
     strategy:
       fail-fast: false
       matrix:

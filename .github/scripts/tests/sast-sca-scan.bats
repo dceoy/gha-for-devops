@@ -219,7 +219,25 @@ JS
     fi
   done
   [ "${count}" -eq 8 ]
-  [ "$(for file in "${REPO_ROOT}"/.github/workflows/{*-lint-and-scan,shell-lint,security-pr}.yml; do yq -r '.jobs."sast-scan".with."comment-scope"' "${file}"; done | sort -u | wc -l)" -eq 9 ]
+}
+
+@test "Every job that calls a workflow of this repository grants the permissions its jobs declare" {
+  local file
+  for file in "${REPO_ROOT}"/.github/workflows/*.yml; do
+    yq -o=json '.' "${file}" | jq -c --arg name "${file##*/}" '{($name): .}'
+  done | jq -s -r '
+    def level: {none: 0, read: 1, write: 2}[. // "none"];
+    add as $workflows
+    | [$workflows | to_entries[] | .key as $caller | .value.permissions as $default | .value.jobs | to_entries[]
+        | .key as $job | (.value.permissions // $default // {}) as $granted
+        | (.value.uses // "" | capture("^\\$/\\.github/workflows/(?<name>.+)$").name) as $callee
+        | $workflows[$callee] | .permissions as $callee_default | .jobs | to_entries[]
+        | .key as $nested | (.value.permissions // $callee_default // {}) | to_entries[]
+        | select((.value | level) > ($granted[.key] | level))
+        | "\($caller) job \($job) lacks \(.key): \(.value) for \($callee) job \($nested)"]
+    | unique[]' > "${BATS_TEST_TMPDIR}/missing"
+  cat "${BATS_TEST_TMPDIR}/missing"
+  [ ! -s "${BATS_TEST_TMPDIR}/missing" ]
 }
 
 @test "OWASP dep-scan trusted-event guard accepts only branches, schedules, and dispatches" {

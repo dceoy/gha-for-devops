@@ -159,6 +159,11 @@ jobs:
             .findings |= (sort_by({ERROR: 0, WARNING: 1, INFO: 2}[.severity]) | map(.rule |= clip(200) | .path |= clip(500) | .message |= clip(500)))
             | . as $all | first(range(200; -1; -10) as $n | $all | .truncated = (.findings | length > $n) | .findings |= .[:$n] | select(tojson | utf8bytelength < 100000))
           ' "${RESULTS}")"
+          # A hash of the flagged line identifies a finding when its code moves.
+          codes="$(jq -r '.findings[] | [(.line // 0), .path] | @tsv' <<< "${results}" | while IFS=$'\t' read -r line path; do
+            { sed -n "${line}p" "${GITHUB_WORKSPACE}/${path}" 2> /dev/null || true; } | tr -d '[:space:]' | sha256sum | cut -c1-16
+          done | jq -Rnc '[inputs]')"
+          results="$(jq -c --argjson codes "${codes}" '.findings |= (to_entries | map(.value + {code: $codes[.key]}))' <<< "${results}")"
           echo "results=${results}" >> "${GITHUB_OUTPUT}"
           jq -r 'def n($s): [.findings[] | select(.severity == $s)] | length;
             "\(.scanner): \(.findings | length) findings" + if .findings == [] then "" else " (ERROR \(n("ERROR")), WARNING \(n("WARNING")), INFO \(n("INFO")))" end
