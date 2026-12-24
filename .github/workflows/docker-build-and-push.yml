@@ -123,6 +123,11 @@ on:
         type: string
         default: null
         description: Optional artifact name prefix for Syft SBOMs and Grype JSON; empty disables report upload
+      sast-fail-on:
+        required: false
+        type: string
+        description: Minimum SAST severity that fails the scan (error, warning, info, or none); lower severities are only reported
+        default: error
       trivy-scanners:
         required: false
         type: string
@@ -245,6 +250,7 @@ jobs:
       inputs.scan-before-build
     uses: $/.github/workflows/docker-lint-and-scan.yml
     with:
+      sast-fail-on: ${{ inputs.sast-fail-on }}
       hadolint-dockerfile: ${{ inputs.file }}
       hadolint-failure-threshold: ${{ inputs.hadolint-failure-threshold }}
       hadolint-recursive: ${{ inputs.hadolint-recursive }}

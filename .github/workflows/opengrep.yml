@@ -122,5 +122,5 @@ jobs:
         with:
           sarif-file: ${{ runner.temp }}/opengrep.sarif
           base-path: ${{ inputs.working-directory }}
-          category: ${{ github.workflow }} / ${{ inputs.working-directory }} / ${{ inputs.includes }} ${{ inputs.file-names }}
+          category: ${{ github.workflow }} / ${{ inputs.working-directory }} ${{ inputs.target }} / ${{ inputs.includes }} ${{ inputs.file-names }}
           fail-on: ${{ inputs.fail-on }}

@@ -50,7 +50,8 @@ runs:
               | .message.text = "\({error: "ERROR", warning: "WARNING", note: "INFO"}[.level]): \(.message.text)"
               | del(.. | objects | .snippet, .contextRegion)
               | .locations[]?.physicalLocation.artifactLocation |= (del(.uriBaseId)
-                | if $base == "." or (.uri | test("^(/|file:)")) then . else .uri = $base + "/" + (.uri | ltrimstr("./")) end)
+                | if .uri | test("^(/|file:)") then . else .uri = (reduce ($base + "/" + .uri | split("/")[]) as $part ([];
+                  if $part == "" or $part == "." then . elif $part == ".." then .[:-1] else . + [$part] end) | join("/")) end)
             ))
         ' "${SARIF_FILE}" > "${REPORT}"
         # Code scanning recognizes a finding by its fingerprint. The default one also covers the code after the flagged line,
@@ -58,7 +59,8 @@ runs:
         fingerprints="$(jq -r '.runs[0].results[] | .ruleId as $rule | .locations[0].physicalLocation
             | "\(.region.startLine // 1)\t\($rule)\t\(.artifactLocation.uri // "")"' "${REPORT}" \
           | while IFS=$'\t' read -r line rule path; do
-            hash="$({ sed -n "${line}p" -- "${path}" 2> /dev/null || true; } | tr -d '[:space:]' | sha256sum | cut -c1-16)"
+            printf -v file '%b' "${path//%/\\x}"
+            hash="$({ sed -n "${line}p" -- "${file}" 2> /dev/null || true; } | tr -d '[:space:]' | sha256sum | cut -c1-16)"
             printf '%s\t%s\t%s\n' "${hash}" "${rule}" "${path}"
           done | awk -F'\t' '{print $1 ":" ++seen[$0]}')"
         jq --rawfile fingerprints <(printf '%s' "${fingerprints}") '($fingerprints | split("\n")) as $f

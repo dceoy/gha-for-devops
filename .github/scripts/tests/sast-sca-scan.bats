@@ -246,6 +246,10 @@ JS
   for file in aws-cloudformation-lint ansible-lint; do
     [ "$(yq -r '.jobs."sast-scan".with | [."use-semgrep", ."use-opengrep", ."use-sonarqube"] | any' "${REPO_ROOT}/.github/workflows/${file}.yml")" = false ]
   done
+  for file in docker-build-and-push docker-buildx-bake docker-build-with-multi-targets docker-save-and-terraform-deploy-to-aws; do
+    [ "$(yq -r '.on.workflow_call.inputs."sast-fail-on".default' "${REPO_ROOT}/.github/workflows/${file}.yml")" = error ]
+    grep -Fq "sast-fail-on: \${{ inputs.sast-fail-on }}" "${REPO_ROOT}/.github/workflows/${file}.yml"
+  done
   for file in docker-build-and-push docker-buildx-bake docker-build-with-multi-targets; do
     [ "$(yq -r '.jobs."docker-lint-and-scan".with | has("trivy-scanners")' "${REPO_ROOT}/.github/workflows/${file}.yml")" = false ]
   done

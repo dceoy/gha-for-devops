@@ -25,7 +25,7 @@ write_sarif() {
     {version: "2.1.0", runs: [{
       tool: {driver: {name: "Scanner", rules: [{id: "rule-level", defaultConfiguration: {level: "error"}}, {id: "no-level"}]}},
       results: [
-        {ruleId: "note", level: "note", message: {text: "careful"}, locations: at("./src/a.py")},
+        {ruleId: "note", level: "note", message: {text: "careful"}, locations: at("./x/../src/a.py")},
         {ruleId: "rule-level", message: {text: "bad\n```\n::error::injected"}, locations: at("b.py")},
         {ruleId: "no-level", message: {text: "unknown"}, locations: at("file://\($root)/top.py")},
         {ruleId: "hardcoded-token", level: "warning", message: {text: "found hunter2"}, locations: at("c.py")},
@@ -54,7 +54,7 @@ write_sarif() {
   mkdir -p repo && cd repo || return
   yq -r '.runs.steps[] | select(.id == "prepare") | .run' "${ACTION}" > ../prepare.sh
   fingerprints() {
-    jq -n --argjson lines "$1" '{runs: [{tool: {driver: {name: "Scanner"}}, results: [$lines[] | {ruleId: "r", level: "note", message: {text: "m"}, locations: [{physicalLocation: {artifactLocation: {uri: "a b.py"}, region: {startLine: .}}}]}]}]}' > "${SARIF}"
+    jq -n --argjson lines "$1" '{runs: [{tool: {driver: {name: "Scanner"}}, results: [$lines[] | {ruleId: "r", level: "note", message: {text: "m"}, locations: [{physicalLocation: {artifactLocation: {uri: "a%20b.py"}, region: {startLine: .}}}]}]}]}' > "${SARIF}"
     env FAIL_ON=error BASE_PATH=. CATEGORY=test "GITHUB_WORKSPACE=${PWD}" "SARIF_FILE=${SARIF}" "REPORT=${REPORT}" bash -euo pipefail ../prepare.sh > /dev/null
     jq -r '.runs[0].results[].partialFingerprints.primaryLocationLineHash' "${REPORT}"
   }
