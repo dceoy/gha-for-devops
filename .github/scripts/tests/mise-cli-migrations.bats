@@ -5,7 +5,7 @@ bats_require_minimum_version 1.5.0
 setup() {
   REPO_ROOT="$(git -C "${BATS_TEST_DIRNAME}" rev-parse --show-toplevel)"
   DOCKER_LINT="${REPO_ROOT}/.github/workflows/docker-lint-and-scan.yml"
-  SOURCE_SCAN="${REPO_ROOT}/.github/workflows/source-security-scan.yml"
+  TERRAFORM_LINT="${REPO_ROOT}/.github/workflows/terraform-lint-and-scan.yml"
   CFN_LINT="${REPO_ROOT}/.github/workflows/aws-cloudformation-lint.yml"
   CHECKOV_SCAN="${REPO_ROOT}/.github/workflows/checkov.yml"
   SCORECARD="${REPO_ROOT}/.github/workflows/scorecard.yml"
@@ -107,10 +107,10 @@ SH
   yq -r '.jobs."checkov-scan".steps[] | select(.name == "Setup uv") | .uses' "${CHECKOV_SCAN}" \
     | grep -Eq '^astral-sh/setup-uv@[a-f0-9]{40}$'
   run ! grep -Fq 'jdx/mise-action' "${CHECKOV_SCAN}"
-  [ "$(yq -r '.jobs."checkov-scan".uses' "${SOURCE_SCAN}")" = '$/.github/workflows/checkov.yml' ]
+  [ "$(yq -r '.jobs."checkov-scan".uses' "${TERRAFORM_LINT}")" = '$/.github/workflows/checkov.yml' ]
   [ "$(yq -r '.jobs."checkov-scan".uses' "${CFN_LINT}")" = '$/.github/workflows/checkov.yml' ]
   [ "$(yq -r '.on.workflow_call.inputs."runs-on".default' "${CFN_LINT}")" = ubuntu-slim ]
-  for wf in "${CHECKOV_SCAN}" "${SOURCE_SCAN}" "${CFN_LINT}"; do
+  for wf in "${CHECKOV_SCAN}" "${TERRAFORM_LINT}" "${CFN_LINT}"; do
     run ! grep -Fq 'bridgecrewio/checkov-action' "${wf}"
   done
 

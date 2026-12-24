@@ -68,6 +68,16 @@ on:
         type: boolean
         description: Whether to always return exit code 0 from Checkov
         default: false
+      use-trivy-misconfig:
+        required: false
+        type: boolean
+        description: Whether to scan CloudFormation templates for misconfigurations with Trivy
+        default: true
+      sast-fail-on:
+        required: false
+        type: string
+        description: Minimum SAST severity that fails the scan (error, warning, info, or none); lower severities are only reported
+        default: error
       runs-on:
         required: false
         type: string
@@ -144,3 +154,17 @@ jobs:
       runs-on: ${{ inputs.runs-on }}
     secrets:
       BC_API_KEY: ${{ secrets.BC_API_KEY }}
+  sast-scan:
+    if: inputs.use-trivy-misconfig
+    permissions:
+      contents: read
+      security-events: write
+    uses: $/.github/workflows/sast-scan.yml
+    with:
+      package-path: ${{ inputs.search-path }}
+      use-semgrep: false
+      use-opengrep: false
+      use-sonarqube: false
+      trivy-misconfig-scanners: cloudformation
+      sast-fail-on: ${{ inputs.sast-fail-on }}
+      runs-on: ${{ inputs.runs-on }}

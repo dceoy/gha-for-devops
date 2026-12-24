@@ -18,15 +18,15 @@ on:
       file-names:
         type: string
         default: null
-        description: Newline-separated tracked file patterns (for Shell scans)
-      restrict-to-files:
-        type: boolean
-        default: false
-        description: Restrict Semgrep targets to git-tracked files matching file-names
+        description: Newline-separated git pathspecs; when set, only the matching tracked files are scanned instead of target
       exclude-cooldown-rules:
         type: boolean
         default: false
         description: Exclude Semgrep p/default dependency cooldown and minimum release age rules
+      fail-on:
+        type: string
+        default: error
+        description: Minimum severity that fails the scan (error, warning, info, or none); lower severities are only reported
       runs-on:
         type: string
         default: ubuntu-slim
@@ -40,6 +40,7 @@ jobs:
   semgrep-scan:
     permissions:
       contents: read
+      security-events: write
     runs-on: ${{ inputs.runs-on }}
     env:
       UV_EXCLUDE_NEWER: 1 day
@@ -53,17 +54,15 @@ jobs:
         with:
           enable-cache: auto
       - name: Run Semgrep SAST scan
-        id: semgrep
-        continue-on-error: true
         working-directory: ${{ inputs.working-directory }}
         env:
+          SARIF_FILE: ${{ runner.temp }}/semgrep.sarif
           SEMGREP_INCLUDES: ${{ inputs.includes }}
           SEMGREP_TARGET: ${{ inputs.target }}
           SEMGREP_FILE_NAMES: ${{ inputs.file-names }}
-          SEMGREP_RESTRICT_TO_FILES: ${{ inputs.restrict-to-files }}
           SEMGREP_EXCLUDE_COOLDOWN_RULES: ${{ inputs.exclude-cooldown-rules }}
         run: | # zizmor: ignore[adhoc-packages] runs Semgrep via uvx
-          args=(semgrep scan --config p/default --metrics off --error)
+          args=(semgrep scan --config p/default --metrics off --sarif-output "${SARIF_FILE}")
           if [[ "${SEMGREP_EXCLUDE_COOLDOWN_RULES}" == true ]]; then
             args+=(
               --exclude-rule package_managers.bun.bun-missing-minimum-release-age.bun-missing-minimum-release-age
@@ -82,27 +81,26 @@ jobs:
               args+=(--include "${pattern}")
             fi
           done <<< "${SEMGREP_INCLUDES}"
-          if [[ "${SEMGREP_RESTRICT_TO_FILES}" == true ]]; then
-            files=()
-            while IFS= read -r f; do
-              [[ -n "${f}" ]] && files+=("${f}")
-            done <<< "${SEMGREP_FILE_NAMES}"
+          targets=("${SEMGREP_TARGET}")
+          if [[ -n "${SEMGREP_FILE_NAMES}" ]]; then
+            mapfile -t files < <(grep . <<< "${SEMGREP_FILE_NAMES}")
             if (( ${#files[@]} == 0 )); then
-              echo "::error::file-names (semgrep-file-names) input produced no entries"
+              echo "::error::file-names (sast-file-names) input produced no entries"
               exit 1
             fi
-            targets=()
-            while IFS= read -r -d '' f; do
-              targets+=("${f}")
-            done < <(git ls-files -z -- "${files[@]}")
+            mapfile -d '' -t targets < <(git ls-files -z -- "${files[@]}")
+            wait "$!"  # Fail when git fails, which is not the same as an empty match.
             if (( ${#targets[@]} == 0 )); then
-              echo "No tracked files matched file-names (semgrep-file-names); skipping Semgrep."
+              echo "No tracked files matched file-names (sast-file-names); skipping Semgrep."
+              echo '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"Semgrep OSS"}},"results":[]}]}' > "${SARIF_FILE}"
               exit 0
             fi
-            uvx "${args[@]}" -- "${targets[@]}"
-          else
-            uvx "${args[@]}" -- "${SEMGREP_TARGET}"
           fi
-      - name: Enforce security scan results
-        if: ${{ !cancelled() && steps.semgrep.outcome == 'failure' }}
-        run: exit 1
+          uvx "${args[@]}" -- "${targets[@]}"
+      - name: Report findings
+        uses: $/.github/actions/report-sast  # nosemgrep
+        with:
+          sarif-file: ${{ runner.temp }}/semgrep.sarif
+          base-path: ${{ inputs.working-directory }}
+          category: ${{ github.workflow }} / ${{ inputs.working-directory }} ${{ inputs.target }} / ${{ inputs.includes }} ${{ inputs.file-names }}
+          fail-on: ${{ inputs.fail-on }}

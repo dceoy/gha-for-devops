@@ -22,6 +22,14 @@ on:
       use-opengrep:
         type: boolean
         default: false
+      use-trivy-misconfig:
+        type: boolean
+        default: true
+        description: Whether to scan infrastructure as code for misconfigurations with Trivy
+      sast-fail-on:
+        type: string
+        default: error
+        description: Minimum SAST severity that fails the scan (error, warning, info, or none); lower severities are only reported
       trivy-report-artifact-name:
         type: string
         default: ""
@@ -56,22 +64,32 @@ jobs:
         run: |
           echo "::error::security-audit.yml is for scheduled, push, or manual audits; use security-pr.yml for pull requests."
           exit 1
-  source-security-scan:
+  sca-scan:
     needs: validate-event
     permissions:
       contents: read
-    if: inputs.use-osv-scanner || inputs.use-trivy || inputs.use-semgrep || inputs.use-opengrep
-    uses: $/.github/workflows/source-security-scan.yml
+    if: inputs.use-osv-scanner || inputs.use-trivy
+    uses: $/.github/workflows/sca-scan.yml
     with:
       package-path: ${{ inputs.package-path }}
-      semgrep-working-directory: ${{ inputs.package-path }}
-      opengrep-working-directory: ${{ inputs.package-path }}
       use-osv-scanner: ${{ inputs.use-osv-scanner }}
       use-trivy: ${{ inputs.use-trivy }}
+      trivy-report-artifact-name: ${{ inputs.trivy-report-artifact-name }}
+  sast-scan:
+    needs: validate-event
+    permissions:
+      contents: read
+      security-events: write
+    if: inputs.use-semgrep || inputs.use-opengrep || inputs.use-trivy-misconfig
+    uses: $/.github/workflows/sast-scan.yml
+    with:
+      package-path: ${{ inputs.package-path }}
       use-semgrep: ${{ inputs.use-semgrep }}
       semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
       use-opengrep: ${{ inputs.use-opengrep }}
-      trivy-report-artifact-name: ${{ inputs.trivy-report-artifact-name }}
+      use-sonarqube: false
+      use-trivy-misconfig: ${{ inputs.use-trivy-misconfig }}
+      sast-fail-on: ${{ inputs.sast-fail-on }}
   git-secret-scan:
     needs: validate-event
     permissions:

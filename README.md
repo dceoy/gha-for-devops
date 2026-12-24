@@ -75,13 +75,14 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | [r-package-format-and-pr.yml](.github/workflows/r-package-format-and-pr.yml)                                     | Formatting for R                                                  |
 | [r-package-lint.yml](.github/workflows/r-package-lint.yml)                                                       | R lint                                                            |
 | [renovate.yml](.github/workflows/renovate.yml)                                                                   | Renovate pull request                                             |
+| [sast-scan.yml](.github/workflows/sast-scan.yml)                                                                 | SAST scan                                                         |
+| [sca-scan.yml](.github/workflows/sca-scan.yml)                                                                   | SCA scan                                                          |
 | [scorecard.yml](.github/workflows/scorecard.yml)                                                                 | OpenSSF Scorecard assessment                                      |
 | [security-audit.yml](.github/workflows/security-audit.yml)                                                       | Deep security audit                                               |
 | [security-pr.yml](.github/workflows/security-pr.yml)                                                             | Security PR checks                                                |
 | [semgrep.yml](.github/workflows/semgrep.yml)                                                                     | Semgrep scan                                                      |
 | [shell-lint.yml](.github/workflows/shell-lint.yml)                                                               | Shell lint                                                        |
 | [sonarqube.yml](.github/workflows/sonarqube.yml)                                                                 | SonarQube scan                                                    |
-| [source-security-scan.yml](.github/workflows/source-security-scan.yml)                                           | Source security scan                                              |
 | [syft-grype-scan.yml](.github/workflows/syft-grype-scan.yml)                                                     | SBOM generation and Grype scan                                    |
 | [terraform-deploy-to-aws.yml](.github/workflows/terraform-deploy-to-aws.yml)                                     | Deployment of AWS resources using Terraform                       |
 | [terraform-format-and-pr.yml](.github/workflows/terraform-format-and-pr.yml)                                     | Formatting for Terraform                                          |

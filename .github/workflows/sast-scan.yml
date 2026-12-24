@@ -1,0 +1,179 @@
+---
+name: SAST scan
+on:
+  workflow_call:
+    inputs:
+      package-path:
+        type: string
+        default: .
+        description: Directory to scan
+      includes:
+        type: string
+        default: null
+        description: Newline-separated file name patterns to scan (e.g. *.py); empty scans every supported file
+      sast-file-names:
+        type: string
+        default: null
+        description: Newline-separated git pathspecs; when set, Semgrep and Opengrep scan only the matching tracked files
+      use-semgrep:
+        type: boolean
+        default: true
+        description: Whether to run Semgrep OSS SAST
+      semgrep-exclude-cooldown-rules:
+        type: boolean
+        default: false
+        description: Exclude Semgrep p/default dependency cooldown and minimum release age rules
+      use-opengrep:
+        type: boolean
+        default: true
+        description: Whether to run Opengrep SAST
+      opengrep-config:
+        type: string
+        default: p/default
+        description: Newline-separated Opengrep rule sources (registry entry, file, directory, URL, or git+URL)
+      opengrep-exclude-rules:
+        type: string
+        default: null
+        description: Newline-separated Opengrep rule IDs to skip
+      use-sonarqube:
+        type: boolean
+        default: true
+        description: Whether to run SonarQube analysis; without the SONAR_TOKEN secret it uses a temporary local server
+      sonarqube-host-url:
+        type: string
+        default: null
+        description: SonarQube Server URL, or a SonarQube Cloud URL (https://sonarcloud.io or https://sonarqube.us); empty means https://sonarcloud.io with SONAR_TOKEN, or a temporary local server without it
+      sonarqube-organization:
+        type: string
+        default: null
+        description: SonarQube Cloud organization key; empty defers to sonar-project.properties
+      sonarqube-project-key:
+        type: string
+        default: null
+        description: SonarQube project key; empty defers to sonar-project.properties
+      sonarqube-args:
+        type: string
+        default: null
+        description: Additional SonarScanner CLI arguments
+      sonarqube-wait-for-quality-gate:
+        type: boolean
+        default: true
+        description: Whether to wait for the SonarQube quality gate and fail the scan when it fails; ignored on the temporary local server
+      sonarqube-runs-on:
+        type: string
+        default: ubuntu-latest
+        description: Runner label for SonarQube scan; must reach sonarqube-host-url and provide gpg and dirmngr, plus Docker for the temporary local server
+      use-trivy-misconfig:
+        type: boolean
+        default: true
+        description: Whether to scan infrastructure as code for misconfigurations with Trivy (trivy config)
+      trivy-misconfig-scanners:
+        type: string
+        default: null
+        description: Comma-separated file types for Trivy to scan (e.g. dockerfile,terraform); empty scans every supported type
+      trivy-misconfig-config:
+        type: string
+        default: null
+        description: Path to a Trivy configuration file for the misconfiguration scan
+      sast-fail-on:
+        type: string
+        default: error
+        description: Minimum SAST severity that fails the scan (error, warning, info, or none); lower severities are only reported
+      runs-on:
+        type: string
+        default: ubuntu-slim
+        description: Runner label for the Semgrep, Opengrep, and Trivy jobs
+    secrets:
+      SONAR_TOKEN:
+        required: false
+        description: SonarQube authentication token; without it, sonarqube-host-url and sonarqube-organization must be empty and SonarQube uses a temporary local server
+      SONAR_ROOT_CERT:
+        required: false
+        description: Additional PEM certificate for a SonarQube Server with a private CA
+permissions: {}
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+    working-directory: .
+jobs:
+  semgrep-scan:
+    if: inputs.use-semgrep
+    permissions:
+      contents: read
+      security-events: write
+    uses: $/.github/workflows/semgrep.yml
+    with:
+      working-directory: ${{ inputs.package-path }}
+      includes: ${{ inputs.includes }}
+      file-names: ${{ inputs.sast-file-names }}
+      exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
+      fail-on: ${{ inputs.sast-fail-on }}
+      runs-on: ${{ inputs.runs-on }}
+  opengrep-scan:
+    if: inputs.use-opengrep
+    permissions:
+      contents: read
+      security-events: write
+    uses: $/.github/workflows/opengrep.yml
+    with:
+      config: ${{ inputs.opengrep-config }}
+      working-directory: ${{ inputs.package-path }}
+      includes: ${{ inputs.includes }}
+      file-names: ${{ inputs.sast-file-names }}
+      exclude-rules: ${{ inputs.opengrep-exclude-rules }}
+      fail-on: ${{ inputs.sast-fail-on }}
+      runs-on: ${{ inputs.runs-on }}
+  sonarqube-scan:
+    if: inputs.use-sonarqube
+    permissions:
+      contents: read
+      security-events: write
+    uses: $/.github/workflows/sonarqube.yml
+    with:
+      package-path: ${{ inputs.package-path }}
+      includes: ${{ inputs.includes }}
+      host-url: ${{ inputs.sonarqube-host-url }}
+      organization: ${{ inputs.sonarqube-organization }}
+      project-key: ${{ inputs.sonarqube-project-key }}
+      args: ${{ inputs.sonarqube-args }}
+      wait-for-quality-gate: ${{ inputs.sonarqube-wait-for-quality-gate }}
+      fail-on: ${{ inputs.sast-fail-on }}
+      runs-on: ${{ inputs.sonarqube-runs-on }}
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_ROOT_CERT: ${{ secrets.SONAR_ROOT_CERT }}
+  trivy-misconfig-scan:
+    if: inputs.use-trivy-misconfig
+    permissions:
+      contents: read
+      security-events: write
+    runs-on: ${{ inputs.runs-on }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run Trivy misconfiguration scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        env:
+          TRIVY_DISABLE_TELEMETRY: 'true'
+          TRIVY_SKIP_VERSION_CHECK: 'true'
+          # A repository's trivy.yaml must not hide findings, report passed checks as findings, or stop the job before the report.
+          TRIVY_EXIT_CODE: '0'
+          TRIVY_INCLUDE_NON_FAILURES: 'false'
+          TRIVY_SEVERITY: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+          TRIVY_MISCONFIG_SCANNERS: ${{ inputs.trivy-misconfig-scanners || 'azure-arm,cloudformation,dockerfile,helm,kubernetes,terraform,terraformplan-json,terraformplan-snapshot,ansible' }}
+        with:
+          scan-type: config
+          scan-ref: ${{ inputs.package-path }}
+          trivy-config: ${{ inputs.trivy-misconfig-config }}
+          format: sarif
+          limit-severities-for-sarif: true  # keeps TRIVY_SEVERITY, which the action drops otherwise
+          output: ${{ runner.temp }}/trivy.sarif
+      - name: Report findings
+        uses: $/.github/actions/report-sast  # nosemgrep
+        with:
+          sarif-file: ${{ runner.temp }}/trivy.sarif
+          base-path: ${{ inputs.package-path }}
+          category: ${{ github.workflow }} / ${{ inputs.package-path }} / ${{ inputs.trivy-misconfig-scanners }}
+          fail-on: ${{ inputs.sast-fail-on }}

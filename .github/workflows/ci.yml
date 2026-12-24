@@ -42,6 +42,7 @@ jobs:
       || (github.event_name == 'workflow_dispatch' && inputs.workflow == 'lint')
     permissions:
       contents: read
+      security-events: write
     uses: $/.github/workflows/shell-lint.yml
     with:
       use-shfmt: true

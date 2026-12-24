@@ -37,7 +37,7 @@ on:
         required: false
         type: string
         description: List of scanners to use
-        default: vuln,secret,misconfig
+        default: vuln,secret
       trivy-severity:
         required: false
         type: string
@@ -117,11 +117,31 @@ on:
         type: boolean
         default: false
         description: Exclude Semgrep p/default dependency cooldown and minimum release age rules
+      use-trivy-misconfig:
+        required: false
+        type: boolean
+        description: Whether to scan Terraform files for misconfigurations with Trivy
+        default: true
       use-semgrep:
         required: false
         type: boolean
         description: Whether to run Semgrep OSS SAST scan using p/default rules
         default: true
+      use-opengrep:
+        required: false
+        type: boolean
+        description: Whether to run Opengrep SAST
+        default: true
+      use-sonarqube:
+        required: false
+        type: boolean
+        description: Whether to run SonarQube SAST on a temporary local server
+        default: true
+      sast-fail-on:
+        required: false
+        type: string
+        description: Minimum SAST severity that fails the scan (error, warning, info, or none); lower severities are only reported
+        default: error
       runs-on:
         required: false
         type: string
@@ -132,6 +152,11 @@ on:
         type: string
         description: Runner for Docker-free source security scans (Trivy and Semgrep)
         default: ubuntu-slim
+      sonarqube-runs-on:
+        required: false
+        type: string
+        description: Runner label for the SonarQube scan; requires Docker
+        default: ubuntu-latest
     secrets:
       GH_TOKEN:
         required: false
@@ -147,16 +172,14 @@ env:
   CHECKPOINT_DISABLE: '1'
 permissions: {}
 jobs:
-  source-security-scan:
+  sca-scan:
     permissions:
       contents: read
-    if: inputs.use-semgrep || inputs.use-trivy || inputs.use-checkov
-    uses: $/.github/workflows/source-security-scan.yml
+    if: inputs.use-trivy
+    uses: $/.github/workflows/sca-scan.yml
     with:
       runs-on: ${{ inputs.security-runs-on }}
       use-osv-scanner: false
-      use-semgrep: ${{ inputs.use-semgrep }}
-      semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
       package-path: ${{ inputs.search-path }}
       use-trivy: ${{ inputs.use-trivy }}
       trivy-scanners: ${{ inputs.trivy-scanners }}
@@ -166,19 +189,43 @@ jobs:
       trivy-exit-code: ${{ inputs.trivy-exit-code }}
       trivy-timeout: ${{ inputs.trivy-timeout }}
       trivy-report-artifact-name: ${{ inputs.trivy-report-artifact-name }}
-      use-checkov: ${{ inputs.use-checkov }}
-      checkov-framework: ${{ inputs.checkov-framework }}
-      checkov-skip-framework: ${{ inputs.checkov-skip-framework }}
-      checkov-check: ${{ inputs.checkov-check }}
-      checkov-skip-check: ${{ inputs.checkov-skip-check }}
-      checkov-config-file: ${{ inputs.checkov-config-file }}
-      checkov-output-format: ${{ inputs.checkov-output-format }}
-      checkov-output-file-path: ${{ inputs.checkov-output-file-path }}
-      checkov-soft-fail: ${{ inputs.checkov-soft-fail }}
-      semgrep-working-directory: ${{ inputs.search-path }}
-      semgrep-includes: |
+  sast-scan:
+    permissions:
+      contents: read
+      security-events: write
+    if: inputs.use-semgrep || inputs.use-opengrep || inputs.use-sonarqube || inputs.use-trivy-misconfig
+    uses: $/.github/workflows/sast-scan.yml
+    with:
+      runs-on: ${{ inputs.security-runs-on }}
+      package-path: ${{ inputs.search-path }}
+      includes: |
         *.tf
         *.hcl
+      use-semgrep: ${{ inputs.use-semgrep }}
+      semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
+      use-opengrep: ${{ inputs.use-opengrep }}
+      use-sonarqube: ${{ inputs.use-sonarqube }}
+      sonarqube-runs-on: ${{ inputs.sonarqube-runs-on }}
+      use-trivy-misconfig: ${{ inputs.use-trivy-misconfig }}
+      trivy-misconfig-scanners: terraform
+      trivy-misconfig-config: ${{ inputs.trivy-config }}
+      sast-fail-on: ${{ inputs.sast-fail-on }}
+  checkov-scan:
+    if: inputs.use-checkov
+    permissions:
+      contents: read
+    uses: $/.github/workflows/checkov.yml
+    with:
+      directory: ${{ inputs.search-path }}
+      framework: ${{ inputs.checkov-framework }}
+      skip-framework: ${{ inputs.checkov-skip-framework }}
+      check: ${{ inputs.checkov-check }}
+      skip-check: ${{ inputs.checkov-skip-check }}
+      config-file: ${{ inputs.checkov-config-file }}
+      output-format: ${{ inputs.checkov-output-format }}
+      output-file-path: ${{ inputs.checkov-output-file-path }}
+      soft-fail: ${{ inputs.checkov-soft-fail }}
+      runs-on: ${{ inputs.security-runs-on }}
     secrets:
       BC_API_KEY: ${{ secrets.BC_API_KEY }}
   terraform-lint-and-scan:

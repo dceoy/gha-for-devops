@@ -19,10 +19,18 @@ on:
         type: string
         default: null
         description: Newline-separated Opengrep include patterns
+      file-names:
+        type: string
+        default: null
+        description: Newline-separated git pathspecs; when set, only the matching tracked files are scanned instead of target
       exclude-rules:
         type: string
         default: null
         description: Newline-separated Opengrep rule IDs to skip
+      fail-on:
+        type: string
+        default: error
+        description: Minimum severity that fails the scan (error, warning, info, or none); lower severities are only reported
       runs-on:
         type: string
         default: ubuntu-slim
@@ -36,6 +44,7 @@ jobs:
   opengrep-scan:
     permissions:
       contents: read
+      security-events: write
     runs-on: ${{ inputs.runs-on }}
     env:
       MISE_USE_VERSIONS_HOST_TRACK: 'false'
@@ -70,12 +79,14 @@ jobs:
       - name: Run Opengrep SAST scan
         working-directory: ${{ inputs.working-directory }}
         env:
+          SARIF_FILE: ${{ runner.temp }}/opengrep.sarif
           OPENGREP_CONFIG: ${{ inputs.config }}
           OPENGREP_TARGET: ${{ inputs.target }}
           OPENGREP_INCLUDES: ${{ inputs.includes }}
           OPENGREP_EXCLUDE_RULES: ${{ inputs.exclude-rules }}
+          OPENGREP_FILE_NAMES: ${{ inputs.file-names }}
         run: |
-          args=(scan --error)
+          args=(scan --sarif-output "${SARIF_FILE}")
           append_args() {
             local option="$1" value
             while IFS= read -r value; do
@@ -85,10 +96,32 @@ jobs:
             done <<< "$2"
           }
           append_args --config "${OPENGREP_CONFIG}"
-          if (( ${#args[@]} == 2 )); then
+          if (( ${#args[@]} == 3 )); then
             echo "::error::config (opengrep-config) input produced no entries"
             exit 1
           fi
           append_args --include "${OPENGREP_INCLUDES}"
           append_args --exclude-rule "${OPENGREP_EXCLUDE_RULES}"
-          opengrep "${args[@]}" -- "${OPENGREP_TARGET}"
+          targets=("${OPENGREP_TARGET}")
+          if [[ -n "${OPENGREP_FILE_NAMES}" ]]; then
+            mapfile -t files < <(grep . <<< "${OPENGREP_FILE_NAMES}")
+            if (( ${#files[@]} == 0 )); then
+              echo "::error::file-names (sast-file-names) input produced no entries"
+              exit 1
+            fi
+            mapfile -d '' -t targets < <(git ls-files -z -- "${files[@]}")
+            wait "$!"  # Fail when git fails, which is not the same as an empty match.
+            if (( ${#targets[@]} == 0 )); then
+              echo "No tracked files matched file-names (sast-file-names); skipping Opengrep."
+              echo '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"opengrep"}},"results":[]}]}' > "${SARIF_FILE}"
+              exit 0
+            fi
+          fi
+          opengrep "${args[@]}" -- "${targets[@]}"
+      - name: Report findings
+        uses: $/.github/actions/report-sast  # nosemgrep
+        with:
+          sarif-file: ${{ runner.temp }}/opengrep.sarif
+          base-path: ${{ inputs.working-directory }}
+          category: ${{ github.workflow }} / ${{ inputs.working-directory }} ${{ inputs.target }} / ${{ inputs.includes }} ${{ inputs.file-names }}
+          fail-on: ${{ inputs.fail-on }}

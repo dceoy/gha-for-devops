@@ -71,7 +71,7 @@ run_summary() {
 
 @test "Checkov runs without a Scorecard permission-policy exemption" {
   local ci="${REPO_ROOT}/.github/workflows/ci.yml"
-  local scanner="${REPO_ROOT}/.github/workflows/source-security-scan.yml"
+  local scanner="${REPO_ROOT}/.github/workflows/checkov.yml"
   local qa="${REPO_ROOT}/.agents/skills/local-qa/scripts/qa.sh"
   for caller in "${ci}" "${DEDICATED}"; do
     [ "$(yq -r '.jobs."github-actions-lint-and-scan".with | has("checkov-exempt-file")' "${caller}")" = false ]

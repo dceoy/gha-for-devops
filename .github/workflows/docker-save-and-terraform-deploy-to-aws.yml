@@ -99,6 +99,11 @@ on:
         type: string
         default: null
         description: Optional artifact name prefix for Syft SBOMs and Grype JSON; empty disables report upload
+      sast-fail-on:
+        required: false
+        type: string
+        description: Minimum SAST severity that fails the scan (error, warning, info, or none); lower severities are only reported
+        default: error
       trivy-scanners:
         required: false
         type: string
@@ -253,7 +258,9 @@ jobs:
       contents: write
       packages: write
       id-token: write
+      security-events: write
     with:
+      sast-fail-on: ${{ inputs.sast-fail-on }}
       image-name-to-target-stage-json: ${{ inputs.docker-image-name-to-target-stage-json }}
       registry: ${{ inputs.docker-registry }}
       registry-user: ${{ inputs.docker-registry-user }}
