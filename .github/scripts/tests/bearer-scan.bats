@@ -70,6 +70,8 @@ JS
   [ "${status}" -eq 0 ]
   diff "${CALL_LOG}" - << ARGS
 scan
+--scanner
+sast
 --quiet
 --disable-version-check
 --disable-default-rules

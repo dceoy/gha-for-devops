@@ -67,9 +67,9 @@ jobs:
           REPORT: ${{ runner.temp }}/bearer.json
           SARIF_FILE: ${{ runner.temp }}/bearer.sarif
         run: |
-          # The flags keep a repository's bearer.yml from hiding severities or changing the report; its skip-path and skip-rule still apply.
+          # The flags keep a repository's bearer.yml from switching off SAST, hiding severities, or changing the report; its skip-path and skip-rule still apply.
           # --quiet also returns a valid empty report when there is nothing to scan.
-          bearer scan --quiet --disable-version-check --disable-default-rules --external-rule-dir "${RUNNER_TEMP}/bearer-rules/rules" \
+          bearer scan --scanner sast --quiet --disable-version-check --disable-default-rules --external-rule-dir "${RUNNER_TEMP}/bearer-rules/rules" \
             --language "${BEARER_LANGUAGES}" --severity critical,high,medium,low,warning --exit-code 0 --format jsonv2 --output "${REPORT}" .
           # Bearer exits with 0 even when it could not scan some files, for example after a timeout or a crash.
           jq -r '.errors[]? | "::error::Bearer could not scan \(.filename): \(.error). To leave the file out, add it to skip-path in bearer.yml." | gsub("[[:cntrl:]]"; " ")' "${REPORT}"
