@@ -39,8 +39,8 @@ run_semgrep_step() {
   shift
   local script="${BATS_TEST_TMPDIR}/semgrep-step.sh"
   yq -r '.jobs."semgrep-scan".steps[] | select(.name == "Run Semgrep SAST scan") | .run' "${SEMGREP_WORKFLOW}" > "${script}"
-  # shellcheck disable=SC2016
   export RAW_RESULTS="${BATS_TEST_TMPDIR}/semgrep-raw.json"
+  # shellcheck disable=SC2016
   run env "SEMGREP_INCLUDES=*.sh" "SEMGREP_TARGET=." "SEMGREP_FILE_NAMES=" \
     "SEMGREP_RESTRICT_TO_FILES=false" "SEMGREP_EXCLUDE_COOLDOWN_RULES=false" "$@" \
     bash -c 'cd "$1" && exec bash -euo pipefail "$2"' _ "${directory}" "${script}"
@@ -72,7 +72,7 @@ run_semgrep_step() {
       typescript*) [[ "${includes}" == *'*.ts'* && "${includes}" == *'*.cjs'* ]] ;;
       html*) [[ "${includes}" == *'*.html'* && "${includes}" == *'*.htm'* ]] ;;
       shell*)
-        [ "${includes}" = '${{ inputs.file-names }}' ]
+        [ "${includes}" = "\${{ inputs.file-names }}" ]
         includes="$(yq -r '.on.workflow_call.inputs."file-names".default' "${path}")"
         [[ "${includes}" == *'*.sh'* && "${includes}" == *'*.bats'* ]]
         ;;

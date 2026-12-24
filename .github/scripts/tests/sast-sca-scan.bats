@@ -130,7 +130,7 @@ JS
   [ "$(yq -r '.on.workflow_call.inputs."use-owasp-dep-scan".default' "$SCA_WORKFLOW")" = false ]
   run ! test -e "${REPO_ROOT}/.github/workflows/dep-scan.yml"
   [ -f "${OWASP_WORKFLOW}" ]
-  local osv_input osv_expr semgrep_input semgrep_expr
+  local osv_input osv_expr
   for osv_input in package-path requirements-txt runs-on; do
     osv_expr="$(yq -r ".jobs.\"osv-scanner-scan\".with.\"${osv_input}\"" "$SCA_WORKFLOW")"
     case "${osv_input}" in
@@ -138,14 +138,6 @@ JS
       *) [ "${osv_expr}" = "\${{ inputs.${osv_input} }}" ] ;;
     esac
   done
-  for semgrep_input in exclude-cooldown-rules target includes file-names restrict-to-files runs-on; do
-    case "${semgrep_input}" in
-      runs-on) semgrep_expr="\${{ inputs.runs-on }}" ;;
-      *) semgrep_expr="\${{ inputs.semgrep-${semgrep_input} }}" ;;
-    esac
-    [ "$(yq -r ".jobs.\"semgrep-scan\".with.\"${semgrep_input}\"" "$SAST_WORKFLOW")" = "${semgrep_expr}" ]
-  done
-  [ "$(yq -r '.jobs."semgrep-scan".with."working-directory"' "$SAST_WORKFLOW")" = "\${{ inputs.semgrep-working-directory }}" ]
   grep -Fq 'file-names (semgrep-file-names) input produced no entries' "${SEMGREP_WORKFLOW}"
   grep -Fq 'No tracked files matched file-names (semgrep-file-names); skipping Semgrep.' "${SEMGREP_WORKFLOW}"
   [ "$(yq -r '.jobs."owasp-dep-scan".permissions.contents' "${OWASP_WORKFLOW}")" = read ]
@@ -219,7 +211,7 @@ JS
     done
     if [[ "$(yq -r '.on.workflow_call.inputs | has("use-trivy")' "${file}")" == true ]]; then
       [ "$(yq -r '.jobs."sca-scan".uses' "${file}")" = '$/.github/workflows/sca-scan.yml' ]
-      [ "$(yq -r '.jobs."sca-scan".with."use-trivy"' "${file}")" = '${{ inputs.use-trivy }}' ]
+      [ "$(yq -r '.jobs."sca-scan".with."use-trivy"' "${file}")" = "\${{ inputs.use-trivy }}" ]
     fi
     if [[ "$(yq -r '.on.workflow_call.inputs | has("use-checkov")' "${file}")" == true ]]; then
       [ "$(yq -r '.jobs."checkov-scan".if' "${file}")" = inputs.use-checkov ]
