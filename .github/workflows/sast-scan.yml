@@ -158,8 +158,9 @@ jobs:
         env:
           TRIVY_DISABLE_TELEMETRY: 'true'
           TRIVY_SKIP_VERSION_CHECK: 'true'
-          # A repository's trivy.yaml must not hide findings or stop the job before the report.
+          # A repository's trivy.yaml must not hide findings, report passed checks as findings, or stop the job before the report.
           TRIVY_EXIT_CODE: '0'
+          TRIVY_INCLUDE_NON_FAILURES: 'false'
           TRIVY_SEVERITY: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
           TRIVY_MISCONFIG_SCANNERS: ${{ inputs.trivy-misconfig-scanners || 'azure-arm,cloudformation,dockerfile,helm,kubernetes,terraform,terraformplan-json,terraformplan-snapshot,ansible' }}
         with:
