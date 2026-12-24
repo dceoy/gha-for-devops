@@ -1,8 +1,0 @@
----
-- name: Example
-  hosts: localhost
-  tasks:
-    - name: Create a bucket
-      amazon.aws.s3_bucket:
-        name: example
-        state: present

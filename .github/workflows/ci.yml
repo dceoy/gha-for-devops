@@ -108,38 +108,6 @@ jobs:
       - name: Run Bats tests
         if: steps.bats-scope.outputs.scope != 'readme'
         run: bats --print-output-on-failure --filter-tags '!e2e' .github/scripts/tests/*.bats
-  tmp-docker:
-    if: github.event_name == 'pull_request'
-    permissions:
-      contents: read
-      security-events: write
-    uses: $/.github/workflows/sast-scan.yml
-    with:
-      package-path: tmp-e2e
-      use-semgrep: false
-      use-opengrep: false
-      use-sonarqube: false
-      trivy-misconfig-scanners: dockerfile
-      trivy-misconfig-config: tmp-e2e/trivy.yaml
-  tmp-cf:
-    if: github.event_name == 'pull_request'
-    permissions:
-      contents: read
-      security-events: write
-    uses: $/.github/workflows/aws-cloudformation-lint.yml
-    with:
-      search-path: tmp-e2e/cf
-      use-checkov: false
-      sast-fail-on: none
-  tmp-an:
-    if: github.event_name == 'pull_request'
-    permissions:
-      contents: read
-      security-events: write
-    uses: $/.github/workflows/ansible-lint.yml
-    with:
-      search-path: tmp-e2e/an
-      sast-fail-on: none
   github-actions-lint-and-scan:
     if: >
       github.event_name == 'push'
