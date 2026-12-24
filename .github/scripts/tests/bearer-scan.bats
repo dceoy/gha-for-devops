@@ -91,13 +91,12 @@ ARGS
 }
 
 @test "Bearer severities become SARIF levels and locations" {
-  jq -n '{errors: [{type: "file_error", filename: "big.js", error: "timeout\nreached"}], findings: (["critical", "high", "medium", "low", "warning"] | to_entries | map({
+  jq -n '{errors: [], findings: (["critical", "high", "medium", "low", "warning"] | to_entries | map({
     id: "rule_\(.key % 2)", title: "Title", description: "Help", severity: .value, filename: "app/[id] page.tsx",
     sink: {start: 3, end: 4, column: {start: 5, end: 6}}
   }))}' > "${REPORT_SOURCE}"
   run_scan
   [ "${status}" -eq 0 ]
-  [ "${output}" = "::warning::Bearer could not scan big.js: timeout reached" ]
   jq -e '.runs[0]
     | ([.results[].level] == ["error", "error", "warning", "note", "note"])
       and ([.tool.driver.rules[].id] == ["rule_0", "rule_1"])
@@ -111,6 +110,11 @@ ARGS
   echo '{"findings": null, "errors": []}' > "${REPORT_SOURCE}"
   run_scan BEARER_EXIT_CODE=1
   [ "${status}" -eq 1 ]
+  [ ! -s "${SARIF_FILE}" ]
+  jq -n '{findings: null, errors: [{type: "file_error", filename: "big.js", error: "timeout\nreached"}]}' > "${REPORT_SOURCE}"
+  run_scan
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == "::error::Bearer could not scan big.js: timeout reached."* ]]
   [ ! -s "${SARIF_FILE}" ]
   echo "The security report is not yet available for your application." > "${REPORT_SOURCE}"
   run_scan

@@ -71,7 +71,9 @@ jobs:
           # --quiet also returns a valid empty report when there is nothing to scan.
           bearer scan --quiet --disable-version-check --disable-default-rules --external-rule-dir "${RUNNER_TEMP}/bearer-rules/rules" \
             --language "${BEARER_LANGUAGES}" --severity critical,high,medium,low,warning --exit-code 0 --format jsonv2 --output "${REPORT}" .
-          jq -r '.errors[]? | "::warning::Bearer could not scan \(.filename): \(.error)" | gsub("[[:cntrl:]]"; " ")' "${REPORT}"
+          # Bearer exits with 0 even when it could not scan some files, for example after a timeout or a crash.
+          jq -r '.errors[]? | "::error::Bearer could not scan \(.filename): \(.error). To leave the file out, add it to skip-path in bearer.yml." | gsub("[[:cntrl:]]"; " ")' "${REPORT}"
+          jq -e '(.errors // []) == []' "${REPORT}" > /dev/null
           # Bearer's own SARIF report marks every finding as an error.
           jq '(.findings // []) as $findings | {version: "2.1.0", runs: [{
             tool: {driver: {name: "Bearer", rules: ($findings | unique_by(.id) | map({id, name: .id, shortDescription: {text: .title}, help: {text: .description, markdown: .description}}))}},
