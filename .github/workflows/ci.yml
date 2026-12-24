@@ -230,3 +230,11 @@ jobs:
             git --no-pager diff -- README.md README.md.tmpl
             exit 1
           fi
+  tmp-sast:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: $/.github/workflows/sast-scan.yml
+    with:
+      package-path: tmp-e2e
