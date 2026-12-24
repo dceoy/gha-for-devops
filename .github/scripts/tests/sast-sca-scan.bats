@@ -138,8 +138,8 @@ JS
       *) [ "${osv_expr}" = "\${{ inputs.${osv_input} }}" ] ;;
     esac
   done
-  grep -Fq 'file-names (semgrep-file-names) input produced no entries' "${SEMGREP_WORKFLOW}"
-  grep -Fq 'No tracked files matched file-names (semgrep-file-names); skipping Semgrep.' "${SEMGREP_WORKFLOW}"
+  grep -Fq 'file-names (sast-file-names) input produced no entries' "${SEMGREP_WORKFLOW}"
+  grep -Fq 'No tracked files matched file-names (sast-file-names); skipping Semgrep.' "${SEMGREP_WORKFLOW}"
   [ "$(yq -r '.jobs."owasp-dep-scan".permissions.contents' "${OWASP_WORKFLOW}")" = read ]
   [ "$(yq -r '.on.workflow_call.inputs."runs-on".default' "${OSV_WORKFLOW}")" = ubuntu-slim ]
   [ "$(yq -r '.jobs."osv-scanner-scan".runs-on' "${OSV_WORKFLOW}")" = "\${{ inputs.runs-on }}" ]
@@ -164,14 +164,14 @@ JS
     [ "$(yq -r ".on.workflow_call.inputs.\"use-${job}\".default" "${SAST_WORKFLOW}")" = true ]
     [ "$(yq -r ".jobs.\"${job}-scan\".if" "${SAST_WORKFLOW}")" = "inputs.use-${job}" ]
     [ "$(yq -r ".jobs.\"${job}-scan\".uses" "${SAST_WORKFLOW}")" = "\$/.github/workflows/${job}.yml" ]
-    [ "$(yq -o=json -I=0 ".jobs.\"${job}-scan\".permissions" "${SAST_WORKFLOW}")" = '{"contents":"read"}' ]
-    [ "$(yq -r '.on.workflow_call.outputs.results.value' "${callee}")" = "\${{ jobs.${job}-scan.outputs.results }}" ]
+    [ "$(yq -o=json -I=0 ".jobs.\"${job}-scan\".permissions" "${SAST_WORKFLOW}")" = '{"contents":"read","security-events":"write"}' ]
     while IFS= read -r input; do
       case "${job}/${input}" in
         */target) continue ;;
         semgrep/runs-on | opengrep/runs-on | */package-path | */includes) caller_input="${input}" ;;
         */working-directory) caller_input=package-path ;;
         */fail-on) caller_input=sast-fail-on ;;
+        */file-names) caller_input=sast-file-names ;;
         *) caller_input="${job}-${input}" ;;
       esac
       [ "$(yq -r ".jobs.\"${job}-scan\".with.\"${input}\"" "${SAST_WORKFLOW}")" = "\${{ inputs.${caller_input} }}" ]
@@ -191,13 +191,16 @@ JS
     count=$((count + 1))
     name="${file##*/}"
     [ "$(yq -r '.jobs."sast-scan".uses' "${file}")" = '$/.github/workflows/sast-scan.yml' ]
-    [ "$(yq -o=json -I=0 '.jobs."sast-scan".permissions' "${file}")" = '{"contents":"read","pull-requests":"write"}' ]
+    [ "$(yq -o=json -I=0 '.jobs."sast-scan".permissions' "${file}")" = '{"contents":"read","security-events":"write"}' ]
     [ "$(yq -r '.jobs."sast-scan".with."sast-fail-on"' "${file}")" = "\${{ inputs.sast-fail-on }}" ]
     [ "$(yq -r '.on.workflow_call.inputs."sast-fail-on".default' "${file}")" = error ]
-    for tool in semgrep opengrep sonarqube; do
+    for tool in semgrep opengrep sonarqube trivy-misconfig; do
       supported=true
       # SonarQube Community Build has no shell or GitHub Actions analyzer and no Go security rules.
       if [[ "${tool}/${name}" =~ ^sonarqube/(shell-lint|github-actions-lint-and-scan|go-package-lint-and-scan)\.yml$ ]]; then
+        supported=false
+      fi
+      if [[ "${tool}" == trivy-misconfig && ! "${name}" =~ ^(docker|terraform)- ]]; then
         supported=false
       fi
       [ "$(yq -r ".on.workflow_call.inputs | has(\"use-${tool}\")" "${file}")" = "${supported}" ]
@@ -219,6 +222,30 @@ JS
     fi
   done
   [ "${count}" -eq 8 ]
+}
+
+@test "Trivy scans misconfigurations as SAST and leaves them out of SCA" {
+  local entry workflow scanner file step
+  step='.jobs."trivy-misconfig-scan".steps[] | select(.name == "Run Trivy misconfiguration scan")'
+  [ "$(yq -r '.on.workflow_call.inputs."use-trivy-misconfig".default' "${SAST_WORKFLOW}")" = true ]
+  [ "$(yq -r '.jobs."trivy-misconfig-scan".if' "${SAST_WORKFLOW}")" = inputs.use-trivy-misconfig ]
+  [ "$(yq -r "${step} | .with.\"scan-type\"" "${SAST_WORKFLOW}")" = config ]
+  [ "$(yq -r "${step} | .with.format" "${SAST_WORKFLOW}")" = sarif ]
+  [[ "$(yq -r "${step} | .env.TRIVY_MISCONFIG_SCANNERS" "${SAST_WORKFLOW}")" == *'inputs.trivy-misconfig-scanners ||'* ]]
+  [ "$(yq -r '.on.workflow_call.inputs."trivy-scanners".default' "${SCA_WORKFLOW}")" = vuln,secret ]
+  for entry in docker-lint-and-scan:dockerfile terraform-lint-and-scan:terraform aws-cloudformation-lint:cloudformation ansible-lint:ansible; do
+    IFS=: read -r workflow scanner <<< "${entry}"
+    file="${REPO_ROOT}/.github/workflows/${workflow}.yml"
+    [ "$(yq -r '.on.workflow_call.inputs."use-trivy-misconfig".default' "${file}")" = true ]
+    [ "$(yq -r '.jobs."sast-scan".with."trivy-misconfig-scanners"' "${file}")" = "${scanner}" ]
+    [[ "$(yq -r '.on.workflow_call.inputs."trivy-scanners".default' "${file}")" != *misconfig* ]]
+  done
+  for file in aws-cloudformation-lint ansible-lint; do
+    [ "$(yq -r '.jobs."sast-scan".with | [."use-semgrep", ."use-opengrep", ."use-sonarqube"] | any' "${REPO_ROOT}/.github/workflows/${file}.yml")" = false ]
+  done
+  for file in docker-build-and-push docker-buildx-bake docker-build-with-multi-targets; do
+    [ "$(yq -r '.jobs."docker-lint-and-scan".with | has("trivy-scanners")' "${REPO_ROOT}/.github/workflows/${file}.yml")" = false ]
+  done
 }
 
 @test "Every job that calls a workflow of this repository grants the permissions its jobs declare" {

@@ -97,7 +97,7 @@ jobs:
           fi
           uvx "${args[@]}" -- "${targets[@]}"
       - name: Report findings
-        uses: $/.github/actions/report-sast
+        uses: $/.github/actions/report-sast  # nosemgrep: runs at the commit of this workflow
         with:
           sarif-file: ${{ runner.temp }}/semgrep.sarif
           base-path: ${{ inputs.working-directory }}

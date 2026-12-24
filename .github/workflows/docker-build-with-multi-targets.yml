@@ -255,7 +255,7 @@ jobs:
       contents: write
       packages: write
       id-token: write
-      pull-requests: write
+      security-events: write
     strategy:
       fail-fast: false
       matrix:

@@ -95,7 +95,7 @@ CASES
   [ "$(yq -r '.jobs."sonarqube-scan".steps[-1].if' "${WORKFLOW}")" = "always() && steps.local-server.outputs.container != ''" ]
 }
 
-run_report() {
+run_collect() {
   local script="${BATS_TEST_TMPDIR}/report.sh"
   mkdir -p "${BATS_TEST_TMPDIR}/bin"
   cat > "${BATS_TEST_TMPDIR}/bin/curl" << 'SH'
@@ -107,44 +107,31 @@ case "${!#}" in
 esac
 SH
   chmod +x "${BATS_TEST_TMPDIR}/bin/curl"
-  yq -r '.jobs."sonarqube-scan".steps[] | select(.name == "Report findings from the temporary local server") | .run' "${WORKFLOW}" > "${script}"
-  export GITHUB_STEP_SUMMARY="${BATS_TEST_TMPDIR}/summary"
-  : > "${GITHUB_STEP_SUMMARY}"
-  cd "${REPO_ROOT}" || return
+  yq -r '.jobs."sonarqube-scan".steps[] | select(.name == "Collect findings from the temporary local server") | .run' "${WORKFLOW}" > "${script}"
   run env "PATH=${BATS_TEST_TMPDIR}/bin:${PATH}" "RUNNER_TEMP=${BATS_TEST_TMPDIR}" SONAR_TOKEN=dummy \
-    SONAR_HOST_URL=http://127.0.0.1:9000 LOCAL_PROJECT_KEY=local-scan FAIL_ON=error \
-    "GITHUB_WORKSPACE=${REPO_ROOT}" PACKAGE_PATH=.github "RESULTS=${BATS_TEST_TMPDIR}/results.json" "GITHUB_OUTPUT=${BATS_TEST_TMPDIR}/output" \
+    SONAR_HOST_URL=http://127.0.0.1:9000 LOCAL_PROJECT_KEY=local-scan "SARIF_FILE=${BATS_TEST_TMPDIR}/sonarqube.sarif" \
     "SECURITY_RESPONSE=${BATS_TEST_TMPDIR}/security.json" "$@" bash -euo pipefail "${script}"
 }
 
-@test "Local server fails on high-severity security findings only, unless fail-on changes" {
+@test "Local server reports its security findings as SARIF" {
   cat > "${BATS_TEST_TMPDIR}/security.json" << 'JSON'
 {"paging":{"total":2},"issues":[
   {"component":"local-scan:src/<b>.py","line":3,"rule":"python:S1","message":"bad\n::error::injected ##[error]x","impacts":[{"softwareQuality":"SECURITY","severity":"BLOCKER"}]},
   {"component":"local-scan:a.py","rule":"python:S2","message":"meh","impacts":[{"softwareQuality":"RELIABILITY","severity":"HIGH"},{"softwareQuality":"SECURITY","severity":"MEDIUM"}]}]}
 JSON
-  run_report
-  [ "${status}" -eq 1 ]
-  [[ "${output}" == *'ERROR python:S1 .github/src/<b>.py:3 bad ::error::injected ## [error]x'* ]]
-  [[ "${output}" == *'WARNING python:S2 .github/a.py:0 meh'* ]]
-  [[ "${output}" == *"::error::1 findings reached the fail-on (sast-fail-on) severity 'error'."* ]]
-  grep -Fxq 'SonarQube: 2 findings (ERROR 1, WARNING 1, INFO 0)' "${GITHUB_STEP_SUMMARY}"
-  jq -e '.scanner == "SonarQube" and (.commit | length == 40) and .findings[1].line == null' "${BATS_TEST_TMPDIR}/results.json"
-  run_report FAIL_ON=warning
-  [[ "${output}" == *'::error::2 findings reached'* ]]
-  run_report FAIL_ON=none
+  run_collect
   [ "${status}" -eq 0 ]
-  run_report FAIL_ON=high
-  [ "${status}" -eq 1 ]
-  [[ "${output}" == *'::error::fail-on (sast-fail-on) must be'* ]]
+  [[ "${output}" == *'error python:S1 src/<b>.py:3 bad ::error::injected ## [error]x'* ]]
+  jq -e '.runs[0] | .tool.driver.name == "SonarQube" and [.results[] | [.ruleId, .level, .message.text, (.locations[0].physicalLocation | .artifactLocation.uri, .region.startLine)]] == [
+    ["python:S1", "error", "bad\n::error::injected ##[error]x", "src/<b>.py", 3], ["python:S2", "warning", "meh", "a.py", 1]]' "${BATS_TEST_TMPDIR}/sonarqube.sarif"
 }
 
-@test "Local server scans pass without security findings and fail on a failed analysis" {
+@test "Local server scans accept no security findings and fail on a failed analysis" {
   echo '{"paging":{"total":0},"issues":[]}' > "${BATS_TEST_TMPDIR}/security.json"
-  run_report
+  run_collect
   [ "${status}" -eq 0 ]
-  grep -Fxq 'SonarQube: 0 findings' "${GITHUB_STEP_SUMMARY}"
-  run_report CE_STATUS=FAILED
+  jq -e '.runs[0].results == []' "${BATS_TEST_TMPDIR}/sonarqube.sarif"
+  run_collect CE_STATUS=FAILED
   [ "${status}" -eq 1 ]
   [[ "${output}" == *'could not process the analysis (FAILED)'* ]]
 }

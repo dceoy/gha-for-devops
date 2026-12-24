@@ -22,8 +22,8 @@ exit "${OPENGREP_EXIT_CODE:-0}"
 SH
   chmod +x "${BATS_TEST_TMPDIR}/bin/opengrep"
   extract_step "Run Opengrep SAST scan"
-  run env "PATH=${BATS_TEST_TMPDIR}/bin:${PATH}" RAW_RESULTS=raw.json OPENGREP_CONFIG=p/default \
-    OPENGREP_TARGET=. OPENGREP_INCLUDES= OPENGREP_EXCLUDE_RULES= "$@" \
+  run env "PATH=${BATS_TEST_TMPDIR}/bin:${PATH}" SARIF_FILE=opengrep.sarif OPENGREP_CONFIG=p/default \
+    OPENGREP_TARGET=. OPENGREP_INCLUDES= OPENGREP_EXCLUDE_RULES= OPENGREP_FILE_NAMES= "$@" \
     bash -euo pipefail "${BATS_TEST_TMPDIR}/step.sh"
 }
 
@@ -69,8 +69,8 @@ SH
   [ "${status}" -eq 0 ]
   diff "${CALL_LOG}" - << 'ARGS'
 scan
---json-output
-raw.json
+--sarif-output
+opengrep.sarif
 --config
 p/default
 --config
@@ -98,5 +98,25 @@ ARGS
   run_scan OPENGREP_CONFIG=
   [ "${status}" -eq 1 ]
   [[ "${output}" == *"produced no entries"* ]]
+  [ ! -e "${CALL_LOG}" ]
+}
+
+@test "Opengrep resolves file-names as git pathspecs" {
+  cd "${BATS_TEST_TMPDIR}" || return
+  mkdir -p repo/bin repo/vendor
+  cd repo || return
+  git init --quiet
+  touch "bin/a b.sh" vendor/v.sh
+  git add .
+  run_scan "OPENGREP_FILE_NAMES=*.sh"$'\n'":!:vendor/**"
+  [ "${status}" -eq 0 ]
+  [ "$(tail -n 2 "${CALL_LOG}")" = "--"$'\n'"bin/a b.sh" ]
+  rm "${CALL_LOG}"
+  run_scan "OPENGREP_FILE_NAMES=*.py"
+  [ "${status}" -eq 0 ]
+  [ ! -e "${CALL_LOG}" ]
+  jq -e '.runs[0].results == []' opengrep.sarif
+  run_scan "OPENGREP_FILE_NAMES="$'\n'
+  [ "${status}" -eq 1 ]
   [ ! -e "${CALL_LOG}" ]
 }

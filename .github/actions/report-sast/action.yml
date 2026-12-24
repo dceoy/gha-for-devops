@@ -39,7 +39,7 @@ runs:
         esac
         base="$(realpath --relative-to="${GITHUB_WORKSPACE}" "${BASE_PATH}")"
         # Messages and snippets can quote matched code, so drop snippets and replace the messages of secret-detection rules.
-        jq --arg base "${base}" '
+        jq -e --arg base "${base}" '
           if (.runs | type) != "array" or any(.runs[]; (.results | type) != "array") then error("Invalid SARIF: missing results") else . end
           | .runs[] |= (
             (.tool.driver.rules // [] | map({key: .id, value: .defaultConfiguration.level}) | from_entries) as $levels

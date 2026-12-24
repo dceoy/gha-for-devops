@@ -210,7 +210,7 @@ jobs:
           done
           # Only the security findings, collected last, are SAST results.
           jq -s '{version: "2.1.0", runs: [{
-            tool: {driver: {name: "SonarQube", rules: (map(.rule) | unique | map({id: .}))}},
+            tool: {driver: {name: "SonarQube", rules: (map(.rule) | unique | map({id: ., name: ., shortDescription: {text: .}}))}},
             results: map({
               ruleId: .rule,
               level: .severity,
@@ -220,7 +220,7 @@ jobs:
           }]}' "${findings}" > "${SARIF_FILE}"
       - name: Report findings
         if: steps.config.outputs.local-server == 'true'
-        uses: $/.github/actions/report-sast
+        uses: $/.github/actions/report-sast  # nosemgrep: runs at the commit of this workflow
         with:
           sarif-file: ${{ runner.temp }}/sonarqube.sarif
           base-path: ${{ inputs.package-path }}

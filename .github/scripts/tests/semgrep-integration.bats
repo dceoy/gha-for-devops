@@ -39,10 +39,10 @@ run_semgrep_step() {
   shift
   local script="${BATS_TEST_TMPDIR}/semgrep-step.sh"
   yq -r '.jobs."semgrep-scan".steps[] | select(.name == "Run Semgrep SAST scan") | .run' "${SEMGREP_WORKFLOW}" > "${script}"
-  export RAW_RESULTS="${BATS_TEST_TMPDIR}/semgrep-raw.json"
+  export SARIF_FILE="${BATS_TEST_TMPDIR}/semgrep.sarif"
   # shellcheck disable=SC2016
   run env "SEMGREP_INCLUDES=*.sh" "SEMGREP_TARGET=." "SEMGREP_FILE_NAMES=" \
-    "SEMGREP_RESTRICT_TO_FILES=false" "SEMGREP_EXCLUDE_COOLDOWN_RULES=false" "$@" \
+    "SEMGREP_EXCLUDE_COOLDOWN_RULES=false" "$@" \
     bash -c 'cd "$1" && exec bash -euo pipefail "$2"' _ "${directory}" "${script}"
 }
 
@@ -64,15 +64,15 @@ run_semgrep_step() {
   local workflow path includes
   for workflow in "${WORKFLOWS[@]}"; do
     path="${REPO_ROOT}/.github/workflows/${workflow}"
-    includes="$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/sast-scan.yml").with.includes' "${path}")"
-    [ -n "${includes}" ]
+    includes="$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/sast-scan.yml").with.includes // ""' "${path}")"
     case "${workflow}" in
       python*) [[ "${includes}" == *'*.py'* ]] ;;
       go-*) [[ "${includes}" == *'*.go'* ]] ;;
       typescript*) [[ "${includes}" == *'*.ts'* && "${includes}" == *'*.cjs'* ]] ;;
       html*) [[ "${includes}" == *'*.html'* && "${includes}" == *'*.htm'* ]] ;;
       shell*)
-        [ "${includes}" = "\${{ inputs.file-names }}" ]
+        [ -z "${includes}" ]
+        [ "$(yq -r '.jobs."sast-scan".with."sast-file-names"' "${path}")" = "\${{ inputs.file-names }}" ]
         includes="$(yq -r '.on.workflow_call.inputs."file-names".default' "${path}")"
         [[ "${includes}" == *'*.sh'* && "${includes}" == *'*.bats'* ]]
         ;;
@@ -90,7 +90,7 @@ run_semgrep_step() {
   mapfile -d '' -t args < "${SEMGREP_ARGS}"
   [ "${args[0]}" = semgrep ]
   [ "${args[1]}" = scan ]
-  [[ " ${args[*]} " == *' --config p/default --metrics off --json-output '* ]]
+  [[ " ${args[*]} " == *' --config p/default --metrics off --sarif-output '* ]]
   [[ " ${args[*]} " == *' --include *.sh --include *.bats '* ]]
   [ "${args[-2]}" = -- ]
   [ "${args[-1]}" = . ]
@@ -149,7 +149,7 @@ run_semgrep_step() {
 @test "Shell Semgrep restricts targets to selected tracked files" {
   prepare_consumer
   run_semgrep_step "${CONSUMER}/nested" \
-    "SEMGREP_RESTRICT_TO_FILES=true" "SEMGREP_FILE_NAMES=selected file.sh"
+    "SEMGREP_FILE_NAMES=selected file.sh"
   [ "${status}" -eq 0 ]
   mapfile -d '' -t args < "${SEMGREP_ARGS}"
   [ "${args[-2]}" = -- ]
@@ -160,12 +160,12 @@ run_semgrep_step() {
 @test "Shell Semgrep skips unmatched selections and rejects an empty file list" {
   prepare_consumer
   run_semgrep_step "${CONSUMER}" \
-    "SEMGREP_RESTRICT_TO_FILES=true" "SEMGREP_FILE_NAMES=missing.sh"
+    "SEMGREP_FILE_NAMES=missing.sh"
   [ "${status}" -eq 0 ]
   [ ! -e "${SEMGREP_ARGS}" ]
-  jq -e '.results == []' "${RAW_RESULTS}"
+  jq -e '.runs[0].results == []' "${SARIF_FILE}"
   run_semgrep_step "${CONSUMER}" \
-    "SEMGREP_RESTRICT_TO_FILES=true" "SEMGREP_FILE_NAMES="
+    "SEMGREP_FILE_NAMES="$'\n'
   [ "${status}" -eq 1 ]
   [ ! -e "${SEMGREP_ARGS}" ]
 }
