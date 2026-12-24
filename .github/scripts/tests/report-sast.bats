@@ -92,6 +92,17 @@ write_sarif() {
   grep -Fxq 'blocking=1' "${GITHUB_OUTPUT}"
 }
 
+@test "SAST warns when a scanner skipped code, without quoting it" {
+  jq -n '{runs: [{tool: {driver: {name: "Scanner"}}, results: [], invocations: [{executionSuccessful: true, toolExecutionNotifications: [
+    {descriptor: {id: "Syntax error"}, level: "warning", message: {text: "Syntax error at line a.py:2:\n `hunter2` was unexpected"}},
+    {descriptor: {id: "Timeout"}, level: "warning", message: {text: "Timeout when running r on b.py"}},
+    {descriptor: {id: "Info"}, level: "note", message: {text: "nothing"}}]}]}]}' > "${SARIF}"
+  run_prepare
+  [ "${status}" -eq 0 ]
+  [ "${output}" = 'Scanner: 0 findings'$'\n''::warning::Scanner could not scan all code. The job summary lists the reasons.' ]
+  [ "$(cat "${GITHUB_STEP_SUMMARY}")" = "$(printf '%s\n' '### Scanner: 0 findings' '```text' 'Not fully scanned:' 'Syntax error: Syntax error at line a.py:2:' 'Timeout: Timeout when running r on b.py' '```')" ]
+}
+
 @test "SAST reports zero findings and rejects missing or malformed scanner output" {
   echo '{"runs":[{"tool":{"driver":{"name":"Scanner"}},"results":[]}]}' > "${SARIF}"
   run_prepare "CATEGORY=CI / . / *.py"$'\n'"*.pyi"$'\n'

@@ -72,6 +72,14 @@ runs:
           if .results == [] then empty else "```text", (.results | sort_by({error: 0, warning: 1}[.level] // 2)[:1000][]
             | "\(.locations[0].physicalLocation | "\(.artifactLocation.uri):\(.region.startLine // 1)") \(.ruleId) \(.message.text[:500])"
             | gsub("[[:cntrl:]`]"; " ")), "```" end' "${REPORT}" >> "${GITHUB_STEP_SUMMARY}"
+        # Scanners skip code that they cannot parse or that exceeds a limit, and still succeed.
+        # Later lines of a message can quote code.
+        skipped="$(jq -r '[.runs[0].invocations[]?.toolExecutionNotifications[]? | select(.level // "warning" | IN("warning", "error"))
+          | "\(.descriptor.id): \(.message.text | split("\n")[0])" | gsub("[[:cntrl:]`]"; " ") | .[:300]] | unique[]' "${REPORT}")"
+        if [[ -n "${skipped}" ]]; then
+          echo "::warning::$(jq -r '.runs[0].tool.driver.name' "${REPORT}") could not scan all code. The job summary lists the reasons."
+          printf '%s\n' '```text' "Not fully scanned:" "$(head -n 100 <<< "${skipped}")" '```' >> "${GITHUB_STEP_SUMMARY}"
+        fi
         {
           echo "blocking=$(jq --argjson levels "${blocking_levels}" '[.runs[0].results[] | select(IN(.level; $levels[]))] | length' "${REPORT}")"
           echo "category=$(tr -s '[:space:]' ' ' <<< "${CATEGORY}")"
