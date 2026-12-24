@@ -49,6 +49,25 @@ write_sarif() {
   run ! grep -Fq injected "${GITHUB_STEP_SUMMARY}"
 }
 
+@test "A finding keeps its fingerprint when code around it changes" {
+  local first
+  cd "${BATS_TEST_TMPDIR}" || return
+  mkdir -p repo && cd repo || return
+  yq -r '.runs.steps[] | select(.id == "prepare") | .run' "${ACTION}" > ../prepare.sh
+  fingerprints() {
+    jq -n --argjson lines "$1" '{runs: [{tool: {driver: {name: "Scanner"}}, results: [$lines[] | {ruleId: "r", level: "note", message: {text: "m"}, locations: [{physicalLocation: {artifactLocation: {uri: "a b.py"}, region: {startLine: .}}}]}]}]}' > "${SARIF}"
+    env FAIL_ON=error BASE_PATH=. CATEGORY=test "GITHUB_WORKSPACE=${PWD}" "SARIF_FILE=${SARIF}" "REPORT=${REPORT}" bash -euo pipefail ../prepare.sh > /dev/null
+    jq -r '.runs[0].results[].partialFingerprints.primaryLocationLineHash' "${REPORT}"
+  }
+  printf 'run(cmd)\nrun(cmd)\nother\n' > "a b.py"
+  mapfile -t first < <(fingerprints '[1, 2, 3]')
+  [[ "${first[0]}" =~ ^[a-f0-9]{16}:1$ ]]
+  [ "${first[1]}" = "${first[0]%:1}:2" ]
+  [ "${first[2]%:*}" != "${first[0]%:*}" ]
+  printf 'new\n\n  run( cmd )\nchanged\nrun(cmd)\n' > "a b.py"
+  [ "$(fingerprints '[3, 5]')" = "${first[0]}"$'\n'"${first[1]}" ]
+}
+
 @test "SAST blocks only findings at or above fail-on" {
   local expected fail_on blocking
   write_sarif

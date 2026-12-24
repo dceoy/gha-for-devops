@@ -166,7 +166,7 @@ jobs:
           format: sarif
           output: ${{ runner.temp }}/trivy.sarif
       - name: Report findings
-        uses: $/.github/actions/report-sast  # nosemgrep: runs at the commit of this workflow
+        uses: $/.github/actions/report-sast  # nosemgrep
         with:
           sarif-file: ${{ runner.temp }}/trivy.sarif
           base-path: ${{ inputs.package-path }}

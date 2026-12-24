@@ -118,7 +118,7 @@ jobs:
           fi
           opengrep "${args[@]}" -- "${targets[@]}"
       - name: Report findings
-        uses: $/.github/actions/report-sast  # nosemgrep: runs at the commit of this workflow
+        uses: $/.github/actions/report-sast  # nosemgrep
         with:
           sarif-file: ${{ runner.temp }}/opengrep.sarif
           base-path: ${{ inputs.working-directory }}

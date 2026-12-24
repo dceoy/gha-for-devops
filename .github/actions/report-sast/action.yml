@@ -40,8 +40,8 @@ runs:
         base="$(realpath --relative-to="${GITHUB_WORKSPACE}" "${BASE_PATH}")"
         # Messages and snippets can quote matched code, so drop snippets and replace the messages of secret-detection rules.
         jq -e --arg base "${base}" '
-          if (.runs | type) != "array" or any(.runs[]; (.results | type) != "array") then error("Invalid SARIF: missing results") else . end
-          | .runs[] |= (
+          if (.runs | length) != 1 or (.runs[0].results | type) != "array" then error("Invalid SARIF: expected one run with results") else . end
+          | .runs[0] |= (
             (.tool.driver.rules // [] | map({key: .id, value: .defaultConfiguration.level}) | from_entries) as $levels
             | .results |= map(
               select((.suppressions // []) == [])
@@ -53,13 +53,25 @@ runs:
                 | if $base == "." or (.uri | test("^(/|file:)")) then . else .uri = $base + "/" + (.uri | ltrimstr("./")) end)
             ))
         ' "${SARIF_FILE}" > "${REPORT}"
-        jq -r '.runs[] | "\(.tool.driver.name): \(.results | length) findings"' "${REPORT}"
-        jq -r '.runs[] | "### \(.tool.driver.name): \(.results | length) findings",
+        # Code scanning recognizes a finding by its fingerprint. The default one also covers the code after the flagged line,
+        # so a change nearby would report a finding again that someone already resolved.
+        fingerprints="$(jq -r '.runs[0].results[] | .ruleId as $rule | .locations[0].physicalLocation
+            | "\(.region.startLine // 1)\t\($rule)\t\(.artifactLocation.uri // "")"' "${REPORT}" \
+          | while IFS=$'\t' read -r line rule path; do
+            hash="$({ sed -n "${line}p" -- "${path}" 2> /dev/null || true; } | tr -d '[:space:]' | sha256sum | cut -c1-16)"
+            printf '%s\t%s\t%s\n' "${hash}" "${rule}" "${path}"
+          done | awk -F'\t' '{print $1 ":" ++seen[$0]}')"
+        jq --rawfile fingerprints <(printf '%s' "${fingerprints}") '($fingerprints | split("\n")) as $f
+          | .runs[0].results |= (to_entries | map(.value + {partialFingerprints: {primaryLocationLineHash: $f[.key]}}))
+        ' "${REPORT}" > "${REPORT}.tmp"
+        mv "${REPORT}.tmp" "${REPORT}"
+        jq -r '.runs[0] | "\(.tool.driver.name): \(.results | length) findings"' "${REPORT}"
+        jq -r '.runs[0] | "### \(.tool.driver.name): \(.results | length) findings",
           if .results == [] then empty else "```text", (.results | sort_by({error: 0, warning: 1}[.level] // 2)[:200][]
             | "\(.message.text | split(":")[0]) \(.ruleId) \(.locations[0].physicalLocation | "\(.artifactLocation.uri):\(.region.startLine // 1)")"
             | gsub("[[:cntrl:]`]"; " ")), "```" end' "${REPORT}" >> "${GITHUB_STEP_SUMMARY}"
         {
-          echo "blocking=$(jq --argjson levels "${blocking_levels}" '[.runs[].results[] | select(IN(.level; $levels[]))] | length' "${REPORT}")"
+          echo "blocking=$(jq --argjson levels "${blocking_levels}" '[.runs[0].results[] | select(IN(.level; $levels[]))] | length' "${REPORT}")"
           echo "category=$(tr -s '[:space:]' ' ' <<< "${CATEGORY}")"
           echo "report=${REPORT}"
         } >> "${GITHUB_OUTPUT}"
