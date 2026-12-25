@@ -215,11 +215,14 @@ jobs:
           version: 12
           install: false
       - name: Install README generation tools
-        run: | # zizmor: ignore[adhoc-packages] installs pinned README tools through pnpm
-          [[ "${OXFMT_VERSION}" =~ ^[0-9]+(\.[0-9]+)*([._+-][A-Za-z0-9]+)*$ ]] || { echo "invalid OXFMT_VERSION"; exit 1; }
-          [[ "${YQ_VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "invalid YQ_VERSION"; exit 1; }
-          [[ "${GOMPLATE_VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "invalid GOMPLATE_VERSION"; exit 1; }
-          pnpm add -g "yq@aqua:mikefarah/yq@${YQ_VERSION#v}" "gomplate@aqua:hairyhenderson/gomplate@${GOMPLATE_VERSION#v}" "oxfmt@${OXFMT_VERSION}"
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01  # v5.6.2
+        env:
+          MISE_YQ_VERSION: ${{ env.YQ_VERSION }}
+          MISE_GOMPLATE_VERSION: ${{ env.GOMPLATE_VERSION }}
+        with:
+          install_args: yq gomplate
+      - name: Install Oxfmt
+        run: pnpm add -g "oxfmt@${OXFMT_VERSION}"
       - name: Regenerate README.md
         run: ./.github/scripts/update-readme.sh
       - name: Verify README.md and README.md.tmpl are up to date
