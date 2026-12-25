@@ -1,8 +1,12 @@
 ---
-name: Deep security audit
+name: Repository security scan
 on:
   workflow_call:
     inputs:
+      full-audit:
+        type: boolean
+        default: false
+        description: Scan the full Git history and run CodeQL and Scorecard; not allowed on pull requests
       package-path:
         type: string
         default: .
@@ -43,12 +47,15 @@ on:
       use-codeql:
         type: boolean
         default: true
+        description: Whether a full audit runs CodeQL
       use-scorecard:
         type: boolean
         default: true
+        description: Whether a full audit runs OpenSSF Scorecard
       use-git-history:
         type: boolean
         default: true
+        description: Whether to scan Git history with TruffleHog; without full-audit, only the commits of pull_request and push events
     secrets:
       SCORECARD_TOKEN:
         required: false
@@ -58,10 +65,10 @@ jobs:
     runs-on: ubuntu-slim
     permissions: {}
     steps:
-      - name: Reject pull request events
-        if: github.event_name == 'pull_request' || github.event_name == 'pull_request_target'
+      - name: Reject unsupported pull request events
+        if: github.event_name == 'pull_request_target' || (inputs.full-audit && github.event_name == 'pull_request')
         run: |
-          echo "::error::security-audit.yml is for scheduled, push, or manual audits; use security-pr.yml for pull requests."
+          echo "::error::pull_request_target is not supported, and full-audit must be false on pull_request."
           exit 1
   sca-scan:
     needs: validate-event
@@ -94,13 +101,13 @@ jobs:
     needs: validate-event
     permissions:
       contents: read
-    if: inputs.use-git-history
+    if: inputs.use-git-history && (inputs.full-audit || github.event_name == 'pull_request' || github.event_name == 'push')
     uses: $/.github/workflows/trufflehog.yml
     with:
-      scan-mode: full
+      scan-mode: ${{ (inputs.full-audit || github.event.created) && 'full' || 'range' }}
   github-codeql-analysis:
     needs: validate-event
-    if: inputs.use-codeql
+    if: inputs.full-audit && inputs.use-codeql
     permissions:
       contents: read
       actions: read
@@ -110,7 +117,7 @@ jobs:
       language: ${{ inputs.codeql-languages }}
   scorecard:
     needs: validate-event
-    if: inputs.use-scorecard
+    if: inputs.full-audit && inputs.use-scorecard
     permissions:
       contents: read
       actions: read

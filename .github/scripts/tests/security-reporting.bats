@@ -217,9 +217,10 @@ SH
   run ! grep -Fq SECRET_SENTINEL "$GITHUB_STEP_SUMMARY"
 }
 
-@test "Security PR history uses full mode for branch-creation pushes" {
-  # shellcheck disable=SC2016
-  [ "$(yq -r '.jobs."trufflehog".with."scan-mode"' "${REPO_ROOT}/.github/workflows/security-pr.yml")" = '${{ github.event_name == '\''push'\'' && github.event.created && '\''full'\'' || '\''range'\'' }}' ]
+@test "Security scan history uses range mode except for full audits and branch-creation pushes" {
+  local file="${REPO_ROOT}/.github/workflows/security-scan.yml"
+  [ "$(yq -r '.jobs."trufflehog".if' "${file}")" = "inputs.use-git-history && (inputs.full-audit || github.event_name == 'pull_request' || github.event_name == 'push')" ]
+  [ "$(yq -r '.jobs."trufflehog".with."scan-mode"' "${file}")" = "\${{ (inputs.full-audit || github.event.created) && 'full' || 'range' }}" ]
   yq -r '.jobs."git-secret-scan".steps[] | select(.id == "range") | .run' "${REPO_ROOT}/.github/workflows/trufflehog.yml" > "${BATS_TEST_TMPDIR}/range.sh"
   cd "${REPO_ROOT}"
   run env SCAN_MODE=full BASE_INPUT= PR_BASE= PUSH_BEFORE=0000000000000000000000000000000000000000 GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/range-output" bash -euo pipefail "${BATS_TEST_TMPDIR}/range.sh"
@@ -227,49 +228,33 @@ SH
   grep -Fxq 'skip=false' "${BATS_TEST_TMPDIR}/range-output"
 }
 
-@test "Security wrappers align source-scan inputs and fail fast on disallowed events" {
-  local wrapper file job input
-  for wrapper in security-pr security-audit; do
-    file="${REPO_ROOT}/.github/workflows/${wrapper}.yml"
-    [ "$(yq -r '.jobs."validate-event".permissions | length' "${file}")" = 0 ]
-    for input in package-path use-osv-scanner use-trivy trivy-report-artifact-name; do
-      [ "$(INPUT="${input}" yq -r '.jobs."sca-scan".with[strenv(INPUT)]' "${file}")" = "\${{ inputs.${input} }}" ]
-    done
-    [ "$(yq -r '.jobs."sca-scan".needs' "${file}")" = validate-event ]
-    [ "$(yq -r '.jobs."sca-scan".if' "${file}")" = 'inputs.use-osv-scanner || inputs.use-trivy' ]
-    [ "$(yq -r '.on.workflow_call.inputs."use-semgrep".default' "${file}")" = true ]
-    [ "$(yq -r '.on.workflow_call.inputs."use-opengrep".default' "${file}")" = false ]
-    [ "$(yq -r '.on.workflow_call.inputs."use-bearer".default' "${file}")" = false ]
-    [ "$(yq -r '.on.workflow_call.inputs."use-trivy-misconfig".default' "${file}")" = true ]
-    [ "$(yq -r '.jobs."sast-scan".needs' "${file}")" = validate-event ]
-    [ "$(yq -r '.jobs."sast-scan".if' "${file}")" = 'inputs.use-semgrep || inputs.use-opengrep || inputs.use-bearer || inputs.use-trivy-misconfig' ]
-    for input in package-path use-semgrep use-opengrep use-bearer use-trivy-misconfig sast-fail-on; do
-      [ "$(INPUT="${input}" yq -r '.jobs."sast-scan".with[strenv(INPUT)]' "${file}")" = "\${{ inputs.${input} }}" ]
-    done
+@test "Security scan forwards its inputs and limits CodeQL and Scorecard to full audits" {
+  local file="${REPO_ROOT}/.github/workflows/security-scan.yml" job input
+  for input in package-path use-osv-scanner use-trivy trivy-report-artifact-name; do
+    [ "$(INPUT="${input}" yq -r '.jobs."sca-scan".with[strenv(INPUT)]' "${file}")" = "\${{ inputs.${input} }}" ]
   done
-
-  local pr_file="${REPO_ROOT}/.github/workflows/security-pr.yml"
-  [ "$(yq -r '.jobs."validate-event".steps[0].if' "${pr_file}")" = "github.event_name == 'pull_request_target'" ]
-  [ "$(yq -r '.jobs."trufflehog".needs' "${pr_file}")" = validate-event ]
-  [ "$(yq -r '.jobs."trufflehog".if' "${pr_file}")" = "inputs.use-git-history && (github.event_name == 'pull_request' || github.event_name == 'push')" ]
-
-  local audit_file="${REPO_ROOT}/.github/workflows/security-audit.yml"
-  [ "$(yq -r '.jobs."validate-event".steps[0].if' "${audit_file}")" = "github.event_name == 'pull_request' || github.event_name == 'pull_request_target'" ]
+  for input in package-path use-semgrep use-opengrep use-bearer use-trivy-misconfig sast-fail-on; do
+    [ "$(INPUT="${input}" yq -r '.jobs."sast-scan".with[strenv(INPUT)]' "${file}")" = "\${{ inputs.${input} }}" ]
+  done
+  for input in use-osv-scanner use-trivy use-semgrep use-trivy-misconfig use-git-history use-codeql use-scorecard; do
+    [ "$(INPUT="${input}" yq -r '.on.workflow_call.inputs[strenv(INPUT)].default' "${file}")" = true ]
+  done
+  for input in full-audit use-opengrep use-bearer; do
+    [ "$(INPUT="${input}" yq -r '.on.workflow_call.inputs[strenv(INPUT)].default' "${file}")" = false ]
+  done
+  [ "$(yq -r '.jobs."sca-scan".if' "${file}")" = 'inputs.use-osv-scanner || inputs.use-trivy' ]
+  [ "$(yq -r '.jobs."sast-scan".if' "${file}")" = 'inputs.use-semgrep || inputs.use-opengrep || inputs.use-bearer || inputs.use-trivy-misconfig' ]
+  [ "$(yq -r '.jobs."github-codeql-analysis".if' "${file}")" = 'inputs.full-audit && inputs.use-codeql' ]
+  [ "$(yq -r '.jobs."scorecard".if' "${file}")" = 'inputs.full-audit && inputs.use-scorecard' ]
   for job in sca-scan sast-scan trufflehog github-codeql-analysis scorecard; do
-    [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].needs' "${audit_file}")" = validate-event ]
+    [ "$(JOB="${job}" yq -r '.jobs[strenv(JOB)].needs' "${file}")" = validate-event ]
   done
-  for input in use-osv-scanner use-trivy use-semgrep; do
-    [ "$(INPUT="${input}" yq -r '.on.workflow_call.inputs[strenv(INPUT)].default' "${audit_file}")" = true ]
-  done
-  [ "$(yq -r '.jobs."trufflehog".if' "${audit_file}")" = 'inputs.use-git-history' ]
-  [ "$(yq -r '.jobs."github-codeql-analysis".if' "${audit_file}")" = 'inputs.use-codeql' ]
-  [ "$(yq -r '.jobs."scorecard".if' "${audit_file}")" = 'inputs.use-scorecard' ]
+}
 
-  local pr_guard audit_guard
-  pr_guard="$(yq -r '.jobs."validate-event".steps[0].run' "${pr_file}")"
-  audit_guard="$(yq -r '.jobs."validate-event".steps[0].run' "${audit_file}")"
-  run bash -euo pipefail -c "${pr_guard}"
-  [ "${status}" -eq 1 ]
-  run bash -euo pipefail -c "${audit_guard}"
+@test "Security scan fails fast on pull_request_target and on full audits of pull requests" {
+  local file="${REPO_ROOT}/.github/workflows/security-scan.yml"
+  [ "$(yq -r '.jobs."validate-event".permissions | length' "${file}")" = 0 ]
+  [ "$(yq -r '.jobs."validate-event".steps[0].if' "${file}")" = "github.event_name == 'pull_request_target' || (inputs.full-audit && github.event_name == 'pull_request')" ]
+  run bash -euo pipefail -c "$(yq -r '.jobs."validate-event".steps[0].run' "${file}")"
   [ "${status}" -eq 1 ]
 }
