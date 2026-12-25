@@ -22,22 +22,6 @@ pnpm_config_workflows() {
   done < <(grep -rl --include='*.yml' 'pnpm/setup@' "${WORKFLOWS}")
 }
 
-has_pnpm_version_source_in_fixture() {
-  local workflow="$1" fixture_dir="$2"
-  local fn
-  fn="$(
-    yq -r '.jobs.*.steps[] | select(.run != null and (.run | test("has_pnpm_version_source"))) | .run' \
-      "${workflow}" \
-      | awk '/^has_pnpm_version_source\(\) \{$/{flag=1} flag{print} flag && /^}$/{exit}'
-  )"
-  [ -n "${fn}" ] || return 1
-  (
-    cd "${fixture_dir}" || exit 1
-    eval "${fn}"
-    has_pnpm_version_source
-  )
-}
-
 @test "pnpm version defaults to package.json in every exposed input" {
   local count=0
   while IFS= read -r workflow; do
@@ -46,29 +30,6 @@ has_pnpm_version_source_in_fixture() {
     [ "${output}" = "" ]
     count=$((count + 1))
   done < <(grep -rl --include='*.yml' '^      pnpm-version:$' "${WORKFLOWS}")
-  [ "${count}" -gt 0 ]
-}
-
-@test "explicit pnpm version remains an action override" {
-  local count=0
-  while IFS= read -r workflow; do
-    [[ "${workflow}" == */bats-test.yml ]] && continue
-    run pnpm_setup_value "${workflow}" version
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "\${{ inputs.pnpm-version || env.PNPM_VERSION }}" ]
-    count=$((count + 1))
-  done < <(pnpm_config_workflows)
-  [ "${count}" -gt 0 ]
-}
-
-@test "pnpm setup preserves latest fallback without package metadata" {
-  local count=0
-  while IFS= read -r workflow; do
-    [[ "${workflow}" == */bats-test.yml ]] && continue
-    run grep -F "echo 'PNPM_VERSION=latest'" "${workflow}"
-    [ "${status}" -eq 0 ]
-    count=$((count + 1))
-  done < <(pnpm_config_workflows)
   [ "${count}" -gt 0 ]
 }
 
@@ -148,26 +109,6 @@ has_pnpm_version_source_in_fixture() {
   [ "${count}" -gt 0 ]
 }
 
-@test "pnpm version detector finds devEngines.packageManager behind a preceding nested property" {
-  local count=0
-  while IFS= read -r workflow; do
-    run has_pnpm_version_source_in_fixture "${workflow}" "${FIXTURES}/devengines-nested-property-precedes"
-    [ "${status}" -eq 0 ]
-    count=$((count + 1))
-  done < <(grep -rl --include='*.yml' 'has_pnpm_version_source() {' "${WORKFLOWS}")
-  [ "${count}" -gt 0 ]
-}
-
-@test "pnpm version detector reports no source when the manifest has none" {
-  local count=0
-  while IFS= read -r workflow; do
-    run has_pnpm_version_source_in_fixture "${workflow}" "${FIXTURES}/no-version-source"
-    [ "${status}" -ne 0 ]
-    count=$((count + 1))
-  done < <(grep -rl --include='*.yml' 'has_pnpm_version_source() {' "${WORKFLOWS}")
-  [ "${count}" -gt 0 ]
-}
-
 @test "Bats runtime selection prefers manifest declarations and validates them" {
   local script fixture expected
   script="$(yq -r '.jobs."bats-test".steps[] | select(.id == "pnpm-config") | .run' "${WORKFLOWS}/bats-test.yml")"
@@ -207,60 +148,82 @@ CASES
   [ "${output}" = "inputs.enable-cache && inputs.cache-salt != ''" ]
 }
 
-@test "pnpm/setup installs Node.js without a second setup-node step" {
-  local workflow count=0
-  while IFS= read -r workflow; do
-    run pnpm_setup_value "${workflow}" runtime
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "node@\${{ steps.pnpm-config.outputs.node-version }}" ]
-    run yq -r '.jobs.*.steps[] | select(.uses | test("^actions/setup-node@")) | .if // ""' "${workflow}"
-    [ "${status}" -eq 0 ]
-    if [[ "${workflow}" == */bats-test.yml ]]; then
-      [ -z "${output}" ]
-    else
-      [[ "${output}" == *"steps.pnpm-config.outputs.legacy == 'true'"* ]]
-      [[ "${output}" == *"env.PACKAGE_MANAGER != 'pnpm'"* ]]
-      [[ "${output}" != *"steps.pnpm-config.outputs.legacy != 'true'"* ]]
-    fi
-    count=$((count + 1))
-  done < <(pnpm_config_workflows)
-  [ "${count}" -eq 5 ]
+@test "language runtimes are installed only through pnpm and uv" {
+  run grep -rlE --include='*.yml' 'uses: (actions/setup-(node|python)|pnpm/action-setup)@' "${WORKFLOWS}"
+  [ "${status}" -eq 1 ]
 }
 
-@test "pnpm 11 Intel macOS validates the actual Node.js runtime before caching" {
-  local workflow script node_version expected count=0
+@test "Node.js version input overrides the version pnpm/setup reads from the project" {
+  local workflow count=0
   while IFS= read -r workflow; do
-    script="$(yq -r '.jobs.*.steps[] | select(.name == "Validate pnpm 11 Node.js runtime on Intel macOS") | .run' "${workflow}")"
-    [ -n "${script}" ]
-    run yq -r '.jobs.*.steps[] | select(.name == "Validate pnpm 11 Node.js runtime on Intel macOS") | .if' "${workflow}"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "steps.legacy-pnpm.outputs.major == '11'" ]
-    run yq -r '.jobs.*.steps[] | select(.name == "Record pnpm version on Intel macOS") | .if' "${workflow}"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "env.PACKAGE_MANAGER == 'pnpm' && steps.pnpm-config.outputs.legacy == 'true' && runner.os == 'macOS' && runner.arch == 'X64'" ]
-    run yq -r '.jobs.*.steps[] | select(.name == "Setup Node.js for legacy pnpm") | .with.cache' "${workflow}"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "\${{ inputs.enable-cache && steps.legacy-pnpm.outputs.major != '11' && 'pnpm' || '' }}" ]
-    run yq -r '.jobs.*.steps[] | select(.name == "Cache pnpm 11 store on Intel macOS") | .if' "${workflow}"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "inputs.enable-cache && steps.legacy-pnpm.outputs.major == '11'" ]
-    while IFS='|' read -r node_version expected; do
-      # shellcheck disable=SC2016
-      run env TEST_NODE_VERSION="${node_version}" bash -euo pipefail -c 'node() { printf "v%s\\n" "${TEST_NODE_VERSION}"; }; eval "$1"' -- "${script}"
-      if [[ "${expected}" == pass ]]; then
-        [ "${status}" -eq 0 ]
+    [[ "${workflow}" == */bats-test.yml ]] && continue
+    [ "$(yq -r '.on.workflow_call.inputs.node-version.default' "${workflow}")" = "" ]
+    [ "$(pnpm_setup_value "${workflow}" runtime)" = "\${{ inputs.node-version && format('node@{0}', inputs.node-version) || 'node' }}" ]
+    count=$((count + 1))
+  done < <(pnpm_config_workflows)
+  [ "${count}" -eq 4 ]
+}
+
+@test "pnpm configuration selects the lockfile and the pnpm version" {
+  local workflow script manifest files input lockfile version count=0
+  local project="${BATS_TEST_TMPDIR}/project"
+  while IFS= read -r workflow; do
+    [[ "${workflow}" == */bats-test.yml ]] && continue
+    script="$(yq -r '.jobs.*.steps[] | select(.id == "pnpm-config") | .run' "${workflow}")"
+    while IFS='|' read -r manifest files input lockfile version; do
+      rm -rf "${project}"
+      mkdir "${project}"
+      if [[ "${manifest}" == '{'* ]]; then
+        printf '%s\n' "${manifest}" > "${project}/package.json"
       else
-        [ "${status}" -ne 0 ]
-        [[ "${output}" == *"pnpm 11 on Intel macOS requires Node.js >=22.13.0"* ]]
+        cp "${FIXTURES}/${manifest}/package.json" "${project}/"
       fi
+      # shellcheck disable=SC2086
+      [[ -z "${files}" ]] || (cd "${project}" && touch ${files})
+      # shellcheck disable=SC2016
+      run env PACKAGE_PATH=app PNPM_VERSION="${input}" GITHUB_OUTPUT="${project}/output" \
+        bash -euo pipefail -c 'cd "$1"; eval "$2"' -- "${project}" "${script}"
+      if [[ "${version}" == error ]]; then
+        [ "${status}" -ne 0 ]
+        continue
+      fi
+      [ "${status}" -eq 0 ]
+      [ "$(cat "${project}/output")" = "lockfile=${lockfile}"$'\n'"pnpm-version=${version}" ]
     done << 'CASES'
-20.19.0|fail
-22.12.9|fail
-22.13.0|pass
-22.14.0|pass
-24.0.0|pass
+no-version-source||||latest
+no-version-source|pnpm-lock.yaml package-lock.json||app/pnpm-lock.yaml|latest
+no-version-source|package-lock.json|12.0.0|app/package-lock.json|12.0.0
+no-version-source|yarn.lock|||error
+root|pnpm-lock.yaml||app/pnpm-lock.yaml|
+devengines-nested-property-precedes|pnpm-lock.yaml||app/pnpm-lock.yaml|
+{"packageManager":"npm@11.0.0"}|package-lock.json||app/package-lock.json|latest
+{"devEngines":{"packageManager":{"name":"npm"}},"packageManager":"pnpm@12.0.0"}||||latest
+{"devEngines":{"packageManager":[{"name":"npm"},{"name":"pnpm","version":"^12"}]}}||||
 CASES
     count=$((count + 1))
-  done < <(grep -rl --include='*.yml' 'Setup legacy pnpm' "${WORKFLOWS}")
+  done < <(pnpm_config_workflows)
   [ "${count}" -eq 4 ]
+}
+
+@test "TypeScript formatting keeps generated pnpm files out of projects without a pnpm lockfile" {
+  local script project="${BATS_TEST_TMPDIR}/format"
+  script="$(yq -r '.jobs.*.steps[] | select(.name == "Install dependencies") | .run' "${WORKFLOWS}/typescript-package-format-and-pr.yml")"
+  mkdir "${project}"
+  cd "${project}"
+  git init -q
+  printf '{}\n' > package.json
+  touch package-lock.json
+  git add .
+  git -c user.name=test -c user.email=test@example.com commit -qm init
+  # shellcheck disable=SC2016
+  run env GITHUB_ENV=/dev/null ADDITIONAL_NPM_PACKAGES='' USE_OXLINT=true USE_OXFMT=true USE_BIOME=true bash -euo pipefail -c '
+    pnpm() {
+      printf "%s\n" "pnpm $*"
+      touch pnpm-lock.yaml pnpm-workspace.yaml
+      [[ "$1" != add ]] || printf "{\"changed\":true}\n" > package.json
+    }
+    eval "$1"' -- "${script}"
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *'pnpm import'*'pnpm install'*'pnpm add --save-dev typescript oxlint oxfmt @biomejs/biome'* ]]
+  [ -z "$(git status --porcelain)" ]
 }

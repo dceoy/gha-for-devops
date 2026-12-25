@@ -76,51 +76,30 @@ jobs:
           cache-dependency-glob: ${{ inputs.cache-dependency-path || format('{0}/uv.lock', inputs.package-path) }}
           cache-suffix: ${{ inputs.cache-salt }}
       - name: Install packages using uv
-        if: hashFiles(format('{0}/uv.lock', inputs.package-path)) != ''
         working-directory: ${{ inputs.package-path }}
         env:
-          INPUTS_ADDITIONAL_PYTHON_PACKAGES: ${{ inputs.additional-python-packages }}
-        run: |
-          if [[ "${PACKAGE_PATH}" == /* || "${PACKAGE_PATH}" == [A-Za-z]:* || "${PACKAGE_PATH}" == *\\* || "/${PACKAGE_PATH}/" == *"/../"* || "${PACKAGE_PATH}" == *[\?\*\[\]\!\{\}\(\)\+\@\|]* ]]; then
-            echo "::error::package-path must be relative, use forward slashes, and contain no .. or glob characters" >&2
-            exit 1
-          fi
-          uv sync --all-groups
-          for p in $(tr ' ' '\n' <<< "${INPUTS_ADDITIONAL_PYTHON_PACKAGES}"); do
-            if [[ -n "${p}" ]]; then
-              uv add --dev "${p}"
-            fi
-          done
-          echo "EXECUTOR_KIND=uv" >> "${GITHUB_ENV}"
-      - name: Set up Python
-        if: hashFiles(format('{0}/uv.lock', inputs.package-path)) == ''
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: ${{ inputs.python-version }}
-      - name: Install packages using uv pip
-        if: hashFiles(format('{0}/uv.lock', inputs.package-path)) == ''
-        env:
-          ADDITIONAL_PYTHON_PACKAGES: ${{ inputs.additional-python-packages }}
+          PYTHON_VERSION: ${{ inputs.python-version }}
           REQUIREMENTS_TXT_PATH: ${{ inputs.requirements-txt }}
-        working-directory: ${{ inputs.package-path }}
+          ADDITIONAL_PYTHON_PACKAGES: ${{ inputs.additional-python-packages }}
         run: |
           if [[ "${PACKAGE_PATH}" == /* || "${PACKAGE_PATH}" == [A-Za-z]:* || "${PACKAGE_PATH}" == *\\* || "/${PACKAGE_PATH}/" == *"/../"* || "${PACKAGE_PATH}" == *[\?\*\[\]\!\{\}\(\)\+\@\|]* ]]; then
             echo "::error::package-path must be relative, use forward slashes, and contain no .. or glob characters" >&2
             exit 1
           fi
-          if [[ -n "${REQUIREMENTS_TXT_PATH}" ]]; then
-            uv pip install --system -r "${REQUIREMENTS_TXT_PATH}"
+          if [[ -f uv.lock ]]; then
+            uv sync --all-groups
+            add_packages=(uv add --dev)
+          else
+            uv venv --managed-python --python "${PYTHON_VERSION%.x}"
+            if [[ -n "${REQUIREMENTS_TXT_PATH}" ]]; then
+              uv pip install -r "${REQUIREMENTS_TXT_PATH}"
+            fi
+            add_packages=(uv pip install)
+            echo 'UV_NO_PROJECT=1' >> "${GITHUB_ENV}"
           fi
           for p in $(tr ' ' '\n' <<< "${ADDITIONAL_PYTHON_PACKAGES}"); do
-            if [[ -n "${p}" ]]; then
-              uv pip install --system "${p}"
-            fi
+            "${add_packages[@]}" "${p}"
           done
-          echo "EXECUTOR_KIND=none" >> "${GITHUB_ENV}"
       - name: Run tests with pytest
         working-directory: ${{ inputs.package-path }}
-        run: |
-          case "${EXECUTOR_KIND}" in
-            uv)     uv run pytest ;;
-            *)      pytest ;;
-          esac
+        run: uv run pytest

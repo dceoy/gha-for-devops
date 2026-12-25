@@ -191,9 +191,12 @@ jobs:
           cache-suffix: ${{ inputs.cache-salt }}
       - name: Set up Python
         if: hashFiles(format('{0}/uv.lock', inputs.package-path)) == ''
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: ${{ inputs.python-version }}
+        env:
+          PYTHON_VERSION: ${{ inputs.python-version }}
+        run: |
+          uv venv --managed-python --python "${PYTHON_VERSION%.x}" "${RUNNER_TEMP}/venv"
+          echo "VIRTUAL_ENV=${RUNNER_TEMP}/venv" >> "${GITHUB_ENV}"
+          echo "${RUNNER_TEMP}/venv/bin" >> "${GITHUB_PATH}"
       - name: Read the project name
         id: read-project-name
         working-directory: ${{ inputs.package-path }}
@@ -224,7 +227,7 @@ jobs:
         working-directory: ${{ inputs.package-path }}
         run: |
           if [[ "${HAS_UV_LOCK}" != "true" && -n "${REQUIREMENTS_TXT_PATH}" ]]; then
-            uv pip install --system -r "${REQUIREMENTS_TXT_PATH}"
+            uv pip install -r "${REQUIREMENTS_TXT_PATH}"
           fi
           uv build
           mv dist "/tmp/${STEPS_READ_PROJECT_NAME_OUTPUTS_PROJECT_NAME}_dist"

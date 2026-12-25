@@ -142,30 +142,21 @@ jobs:
           cache-dependency-glob: ${{ inputs.cache-dependency-path || format('{0}/uv.lock', inputs.package-path) }}
           cache-suffix: ${{ inputs.cache-salt }}
       - name: Install packages using uv
-        if: hashFiles(format('{0}/uv.lock', inputs.package-path)) != ''
         working-directory: ${{ inputs.package-path }}
+        env:
+          PYTHON_VERSION: ${{ inputs.python-version }}
         run: |
           if [[ "${PACKAGE_PATH}" == /* || "${PACKAGE_PATH}" == [A-Za-z]:* || "${PACKAGE_PATH}" == *\\* || "/${PACKAGE_PATH}/" == *"/../"* || "${PACKAGE_PATH}" == *[\?\*\[\]\!\{\}\(\)\+\@\|]* ]]; then
             echo "::error::package-path must be relative, use forward slashes, and contain no .. or glob characters" >&2
             exit 1
           fi
-          uv sync --all-groups
-          echo "EXECUTOR_KIND=uv" >> "${GITHUB_ENV}"
-      - name: Set up Python
-        if: hashFiles(format('{0}/uv.lock', inputs.package-path)) == ''
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: ${{ inputs.python-version }}
-      - name: Install packages using uv pip
-        if: hashFiles(format('{0}/uv.lock', inputs.package-path)) == ''
-        working-directory: ${{ inputs.package-path }}
-        run: |
-          if [[ "${PACKAGE_PATH}" == /* || "${PACKAGE_PATH}" == [A-Za-z]:* || "${PACKAGE_PATH}" == *\\* || "/${PACKAGE_PATH}/" == *"/../"* || "${PACKAGE_PATH}" == *[\?\*\[\]\!\{\}\(\)\+\@\|]* ]]; then
-            echo "::error::package-path must be relative, use forward slashes, and contain no .. or glob characters" >&2
-            exit 1
+          if [[ -f uv.lock ]]; then
+            uv sync --all-groups
+          else
+            uv venv --managed-python --python "${PYTHON_VERSION%.x}"
+            uv pip install mkdocs
+            echo 'UV_NO_PROJECT=1' >> "${GITHUB_ENV}"
           fi
-          uv pip install --system mkdocs
-          echo "EXECUTOR_KIND=none" >> "${GITHUB_ENV}"
       - name: Build MkDocs site
         working-directory: ${{ inputs.package-path }}
         env:
@@ -177,10 +168,7 @@ jobs:
           [[ -n "${MKDOCS_CONFIG_FILE}" ]] && args+=(--config-file="${MKDOCS_CONFIG_FILE}")
           [[ "${MKDOCS_STRICT}" == "true" ]] && args+=(--strict)
           [[ -n "${MKDOCS_THEME}" ]] && args+=(--theme="${MKDOCS_THEME}")
-          case "${EXECUTOR_KIND}" in
-            uv)     uv run mkdocs build --clean --site-dir="${MKDOCS_SITE_DIR}" "${args[@]}" ;;
-            *)      mkdocs build --clean --site-dir="${MKDOCS_SITE_DIR}" "${args[@]}" ;;
-          esac
+          uv run mkdocs build --clean --site-dir="${MKDOCS_SITE_DIR}" "${args[@]}"
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453  # v4.1.0
         with:
