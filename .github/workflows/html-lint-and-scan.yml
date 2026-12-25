@@ -11,12 +11,12 @@ on:
       node-version:
         required: false
         type: string
-        description: Node.js version (defaults to package.json devEngines.runtime, then .node-version, .nvmrc, or .tool-versions, then the latest LTS)
+        description: Node.js version, range, lts, or latest (defaults to package.json devEngines.runtime, then .node-version, .nvmrc, or .tool-versions, then the latest LTS)
         default: ""
       pnpm-version:
         required: false
         type: string
-        description: Optional pnpm version override (11 or newer)
+        description: Optional pnpm version override (11.1 or newer)
         default: ""
       enable-cache:
         required: false
