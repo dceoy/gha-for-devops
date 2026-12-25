@@ -224,6 +224,6 @@ CASES
     }
     eval "$1"' -- "${script}"
   [ "${status}" -eq 0 ]
-  [[ "${output}" == *'pnpm import'*'pnpm install'*'pnpm add --save-dev typescript oxlint oxfmt @biomejs/biome'* ]]
+  [[ "${output}" == *'pnpm import'*'pnpm install'*'pnpm add --save-dev typescript oxlint oxlint-tsgolint oxfmt @biomejs/biome'* ]]
   [ -z "$(git status --porcelain)" ]
 }
