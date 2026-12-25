@@ -1,0 +1,13 @@
+---
+name: Temporary security scan permission test
+on:
+  push:
+    branches:
+      - claude/project-thread-zplqeh
+permissions: {}
+jobs:
+  light:
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/security-scan.yml
