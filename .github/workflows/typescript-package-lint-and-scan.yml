@@ -11,12 +11,12 @@ on:
       node-version:
         required: false
         type: string
-        description: Node.js version fallback (pnpm prefers package.json devEngines.runtime, then engines.node)
-        default: latest
+        description: Node.js version, range, lts, or latest (defaults to package.json devEngines.runtime, then .node-version, .nvmrc, or .tool-versions, then the latest LTS)
+        default: ""
       pnpm-version:
         required: false
         type: string
-        description: Optional pnpm version override
+        description: Optional pnpm version (11.1 or newer; must equal packageManager in package.json when that pins pnpm)
         default: ""
       enable-cache:
         required: false
@@ -177,180 +177,47 @@ jobs:
     runs-on: ${{ inputs.runs-on }}
     env:
       UV_EXCLUDE_NEWER: 1 day
-      npm_config_min_release_age: '1'
-      NPM_CONFIG_MINIMUM_RELEASE_AGE: '1440'
       PNPM_CONFIG_MINIMUM_RELEASE_AGE: '1440'
+      PNPM_CONFIG_PM_ON_FAIL: ignore
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 1
           persist-credentials: false
-      - name: Detect the package manager
+      - name: Select the lockfile and pnpm version
+        id: pnpm-config
         env:
+          PACKAGE_PATH: ${{ inputs.package-path }}
           PNPM_VERSION: ${{ inputs.pnpm-version }}
         working-directory: ${{ inputs.package-path }}
         run: |
-          if [[ ! -f package.json ]]; then
-            echo 'package.json not found in the specified path.' >&2
+          pinned="$(jq '[.devEngines.packageManager // .packageManager // empty] | flatten | any(if type == "string" then startswith("pnpm@") else .name == "pnpm" end)' package.json)"
+          if [[ -z "${PNPM_VERSION}" && "${pinned}" == 'false' ]]; then
+            PNPM_VERSION=latest
+          fi
+          lockfile=''
+          if [[ -f pnpm-lock.yaml ]]; then
+            lockfile="${PACKAGE_PATH}/pnpm-lock.yaml"
+          elif [[ -f package-lock.json ]]; then
+            lockfile="${PACKAGE_PATH}/package-lock.json"
+          elif [[ -f yarn.lock ]]; then
+            echo 'yarn.lock is not supported. Use pnpm-lock.yaml or package-lock.json.' >&2
             exit 1
           fi
-          has_pnpm_version_source() {
-            jq -e '
-              def is_pnpm_manager: (type == "object") and (.name == "pnpm") and ((.version // "") != "");
-              ((.packageManager // "") as $pm | if ($pm | type) == "string" then ($pm | test("^pnpm@.+")) else false end)
-              or ((.devEngines.packageManager // null) | if type == "object" then is_pnpm_manager else false end)
-            ' package.json > /dev/null 2>&1
-          }
           {
-            if [[ -f package-lock.json ]]; then
-              echo 'PACKAGE_LOCK_FILE=package-lock.json'
-              echo 'PACKAGE_MANAGER=npm'
-            elif [[ -f pnpm-lock.yaml ]]; then
-              echo 'PACKAGE_LOCK_FILE=pnpm-lock.yaml'
-              echo 'PACKAGE_MANAGER=pnpm'
-              if [[ -z "${PNPM_VERSION}" ]] && ! has_pnpm_version_source; then
-                echo 'PNPM_VERSION=latest'
-              fi
-            elif [[ -f yarn.lock ]]; then
-              echo 'yarn.lock is not supported. Use package-lock.json or pnpm-lock.yaml.' >&2
-              exit 1
-            else
-              echo 'PACKAGE_LOCK_FILE='
-              echo 'PACKAGE_MANAGER='
-            fi
-          } | tee -a "${GITHUB_ENV}"
-      - name: Select pnpm setup and Node.js version
-        id: pnpm-config
-        if: env.PACKAGE_MANAGER == 'pnpm'
-        env:
-          PNPM_VERSION: ${{ inputs.pnpm-version || env.PNPM_VERSION }}
-          NODE_VERSION: ${{ inputs.node-version }}
-        working-directory: ${{ inputs.package-path }}
-        run: |
-          selected="${PNPM_VERSION}"
-          if [[ -z "${selected}" ]]; then
-            selected="$(jq -r '
-              if .devEngines.packageManager.name == "pnpm" then .devEngines.packageManager.version // ""
-              else .packageManager // "" end
-            ' package.json)"
-          fi
-          selected="${selected#pnpm@}"
-          major=''
-          if [[ "${selected}" =~ ([0-9]+) ]]; then
-            major="${BASH_REMATCH[1]}"
-          fi
-          legacy=false
-          if [[ -n "${major}" ]] && (( 10#${major} < 11 )); then
-            legacy=true
-          elif [[ "${major}" == 11 && "${RUNNER_OS}-${RUNNER_ARCH}" == macOS-X64 ]]; then
-            legacy=true
-          fi
-          node_version="$(jq -r '
-            . as $manifest
-            | (.devEngines.runtime // [])
-            | if type == "array" then . else [.] end
-            | map(select(.name == "node"))
-            | if length > 1 then error("Multiple Node.js runtime declarations")
-              elif length == 1 then
-                .[0].version | if type == "string" and length > 0 then .
-                  else error("Node.js runtime.version must be a nonempty string") end
-              else $manifest.engines.node // "" end
-            | if type == "string" then . else error("engines.node must be a string") end
-          ' package.json)"
-          node_version="${node_version:-${NODE_VERSION}}"
-          case "${node_version}" in
-            node|stable|current|\*) node_version=latest ;;
-            lts/\*) node_version=lts ;;
-            lts/-*)
-              offset="${node_version#lts/-}"
-              if [[ ! "${offset}" =~ ^[0-9]+$ ]]; then
-                echo "Invalid Node.js LTS offset: ${node_version}" >&2
-                exit 1
-              fi
-              node_version="$(curl -fsSL https://nodejs.org/dist/index.json | jq -r --argjson offset "$((10#${offset}))" '[.[] | select(.lts) | .version | capture("^v(?<major>[0-9]+)\\.").major | tonumber] | unique | sort | reverse | .[$offset] // empty')"
-              if [[ -z "${node_version}" ]]; then
-                echo "Unable to resolve Node.js LTS selector: ${NODE_VERSION}" >&2
-                exit 1
-              fi
-              ;;
-            lts/*) node_version="${node_version#lts/}" ;;
-          esac
-          {
-            echo "legacy=${legacy}"
-            echo "node-version=${node_version}"
-          } >> "${GITHUB_OUTPUT}"
-      - name: Bootstrap Node.js for legacy pnpm on Intel macOS
-        if: env.PACKAGE_MANAGER == 'pnpm' && steps.pnpm-config.outputs.legacy == 'true' && runner.os == 'macOS' && runner.arch == 'X64'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
-        with:
-          node-version: latest
+            echo "lockfile=${lockfile}"
+            echo "pnpm-version=${PNPM_VERSION}"
+          } | tee -a "${GITHUB_OUTPUT}"
       - name: Setup pnpm and Node.js
-        if: env.PACKAGE_MANAGER == 'pnpm' && steps.pnpm-config.outputs.legacy != 'true'
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1  # v3.2.0
         with:
-          version: ${{ inputs.pnpm-version || env.PNPM_VERSION }}
-          runtime: node@${{ steps.pnpm-config.outputs.node-version }}
+          version: ${{ steps.pnpm-config.outputs.pnpm-version }}
+          runtime: ${{ inputs.node-version && format('node@{0}', inputs.node-version) || 'node' }}
           working-directory: ${{ inputs.package-path }}
           install: false
-          cache: ${{ inputs.enable-cache }}
-          cache-dependency-path: ${{ inputs.cache-dependency-path || format('{0}/pnpm-lock.yaml', inputs.package-path) }}
-      - name: Setup legacy pnpm
-        if: env.PACKAGE_MANAGER == 'pnpm' && steps.pnpm-config.outputs.legacy == 'true'
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
-        with:
-          version: ${{ inputs.pnpm-version || env.PNPM_VERSION }}
-          package_json_file: ${{ format('{0}/package.json', inputs.package-path) }}
-          standalone: ${{ runner.os != 'macOS' || runner.arch != 'X64' }}
-      - name: Record pnpm version on Intel macOS
-        id: legacy-pnpm
-        if: env.PACKAGE_MANAGER == 'pnpm' && steps.pnpm-config.outputs.legacy == 'true' && runner.os == 'macOS' && runner.arch == 'X64'
-        run: |
-          pnpm_version="$(pnpm --version)"
-          echo "version=${pnpm_version}" >> "${GITHUB_OUTPUT}"
-          echo "major=${pnpm_version%%.*}" >> "${GITHUB_OUTPUT}"
-      - name: Setup Node.js for legacy pnpm
-        if: env.PACKAGE_MANAGER == 'pnpm' && steps.pnpm-config.outputs.legacy == 'true'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
-        with:
-          node-version: ${{ steps.pnpm-config.outputs.node-version }}
-          cache: ${{ inputs.enable-cache && steps.legacy-pnpm.outputs.major != '11' && 'pnpm' || '' }}
-          cache-dependency-path: ${{ inputs.cache-dependency-path || format('{0}/pnpm-lock.yaml', inputs.package-path) }}
-      - name: Validate pnpm 11 Node.js runtime on Intel macOS
-        if: steps.legacy-pnpm.outputs.major == '11'
-        run: |
-          node_version="$(node --version)"
-          if [[ ! "${node_version}" =~ ^v([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
-            echo "::error::Unable to identify the selected Node.js version: ${node_version}" >&2
-            exit 1
-          fi
-          node_major="${BASH_REMATCH[1]}"
-          node_minor="${BASH_REMATCH[2]}"
-          if (( 10#${node_major} < 22 || (10#${node_major} == 22 && 10#${node_minor} < 13) )); then
-            echo "::error::pnpm 11 on Intel macOS requires Node.js >=22.13.0; selected ${node_version}. Select a compatible Node.js runtime or use pnpm 10." >&2
-            exit 1
-          fi
-      - name: Locate pnpm 11 store on Intel macOS
-        id: pnpm11-store
-        if: inputs.enable-cache && steps.legacy-pnpm.outputs.major == '11'
-        run: |
-          echo "path=$(pnpm store path --silent)" >> "${GITHUB_OUTPUT}"
-          echo "node-version=$(node --version)" >> "${GITHUB_OUTPUT}"
-      - name: Cache pnpm 11 store on Intel macOS
-        if: inputs.enable-cache && steps.legacy-pnpm.outputs.major == '11'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ${{ steps.pnpm11-store.outputs.path }}
-          key: pnpm11-store-${{ runner.os }}-${{ runner.arch }}-${{ steps.legacy-pnpm.outputs.version }}-${{ steps.pnpm11-store.outputs.node-version }}-${{ hashFiles(inputs.cache-dependency-path || format('{0}/pnpm-lock.yaml', inputs.package-path)) }}
-          restore-keys: |
-            pnpm11-store-${{ runner.os }}-${{ runner.arch }}-${{ steps.legacy-pnpm.outputs.version }}-${{ steps.pnpm11-store.outputs.node-version }}-
-      - name: Setup Node.js
-        if: env.PACKAGE_MANAGER != 'pnpm'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
-        with:
-          node-version: ${{ inputs.node-version }}
-          cache: ${{ inputs.enable-cache && env.PACKAGE_MANAGER == 'npm' && 'npm' || '' }}
-          cache-dependency-path: ${{ inputs.cache-dependency-path || format('{0}/{1}', inputs.package-path, env.PACKAGE_LOCK_FILE) }}
+          cache: ${{ inputs.enable-cache && (inputs.cache-dependency-path || steps.pnpm-config.outputs.lockfile) != '' }}
+          cache-dependency-path: ${{ inputs.cache-dependency-path || steps.pnpm-config.outputs.lockfile }}
       - name: Install dependencies
         env:
           ADDITIONAL_NPM_PACKAGES: ${{ inputs.additional-npm-packages }}
@@ -360,32 +227,18 @@ jobs:
         working-directory: ${{ inputs.package-path }}
         run: | # zizmor: ignore[adhoc-packages] installs workflow-selected and caller-selected packages
           packages=(typescript)
-          if [[ "${USE_OXLINT}" == 'true' ]]; then packages+=(oxlint); fi
+          if [[ "${USE_OXLINT}" == 'true' ]]; then packages+=(oxlint oxlint-tsgolint); fi
           if [[ "${USE_OXFMT}" == 'true' ]]; then packages+=(oxfmt); fi
-          if [[ "${USE_BIOME}" == 'true' ]]; then packages+=(biome); fi
-          additional_packages=()
+          if [[ "${USE_BIOME}" == 'true' ]]; then packages+=(@biomejs/biome); fi
           for p in $(tr ' ' '\n' <<< "${ADDITIONAL_NPM_PACKAGES}"); do
-            additional_packages+=("${p}")
+            packages+=("${p}")
           done
-          case "${PACKAGE_MANAGER:-}" in
-            pnpm )
-              pnpm install --frozen-lockfile
-              pnpm add --save-dev "${packages[@]}"
-              add_packages=(pnpm add --save-dev)
-              ;;
-            * )
-              if [[ -f package-lock.json ]]; then
-                npm ci
-              else
-                npm install
-              fi
-              npm install --save-dev "${packages[@]}"
-              add_packages=(npm install --save-dev)
-              ;;
-          esac
-          if [[ "${#additional_packages[@]}" -gt 0 ]]; then
-            "${add_packages[@]}" "${additional_packages[@]}"
+          if [[ ! -f pnpm-lock.yaml && -f package-lock.json ]]; then
+            pnpm import
           fi
+          pnpm install --no-runtime
+          pnpm add --ignore-workspace-root-check --save-dev "${packages[@]}"
+          git restore :/
           echo "PATH=${PWD}/node_modules/.bin:${PATH}" >> "${GITHUB_ENV}"
       - name: Run Oxlint
         if: inputs.use-oxlint
@@ -401,8 +254,9 @@ jobs:
         working-directory: ${{ inputs.package-path }}
         env:
           BIOME_GLOB: ${{ inputs.biome-glob }}
-        run: >
-          biome check --files-ignore-unknown=true --error-on-warnings "${BIOME_GLOB}"
+        run: |
+          node -e 'process.stdout.write(fs.globSync(process.env.BIOME_GLOB, { exclude: (p) => path.basename(p) === "node_modules" }).join("\0"))' \
+            | xargs -0 -r biome check --files-ignore-unknown=true --error-on-warnings
       - name: Check formatting with Oxfmt
         if: inputs.use-oxfmt
         working-directory: ${{ inputs.package-path }}
@@ -418,12 +272,4 @@ jobs:
       - name: Run security audit
         if: inputs.audit
         working-directory: ${{ inputs.package-path }}
-        run: |
-          case "${PACKAGE_MANAGER:-}" in
-            pnpm )
-              pnpm audit
-              ;;
-            * )
-              npm audit
-              ;;
-          esac
+        run: pnpm audit

@@ -8,20 +8,18 @@ setup() {
 }
 
 @test "Python package install steps validate package-path without extra steps" {
-  local workflow step guard path
+  local workflow guard path
   for workflow in python-package-test python-package-format-and-pr python-package-lint-and-scan python-package-mkdocs-gh-deploy; do
-    for step in "Install packages using uv" "Install packages using uv pip"; do
-      guard="$(yq -r ".jobs.*.steps[] | select(.name == \"${step}\") | .run" "${WORKFLOWS}/${workflow}.yml" | head -n 4)"
-      [[ "${guard}" == *"PACKAGE_PATH"* ]]
-      for path in . service/app "service with spaces" "パッケージ"; do
-        run env PACKAGE_PATH="${path}" bash -euo pipefail -c "${guard}"
-        [ "${status}" -eq 0 ]
-      done
-      for path in /root ../escape service/../other 'service\..\other' 'C:\windows' 'C:relative' '\\server' 'service\app' 'service/[1]' 'service/*' 'service/?' 'service/{a,b}' '!app' 'app@(other)'; do
-        run env PACKAGE_PATH="${path}" bash -euo pipefail -c "${guard}"
-        [ "${status}" -ne 0 ]
-        [[ "${output}" == *"package-path must be relative"* ]]
-      done
+    guard="$(yq -r ".jobs.*.steps[] | select(.name == \"Install packages using uv\") | .run" "${WORKFLOWS}/${workflow}.yml" | head -n 4)"
+    [[ "${guard}" == *"PACKAGE_PATH"* ]]
+    for path in . service/app "service with spaces" "パッケージ"; do
+      run env PACKAGE_PATH="${path}" bash -euo pipefail -c "${guard}"
+      [ "${status}" -eq 0 ]
+    done
+    for path in /root ../escape service/../other 'service\..\other' 'C:\windows' 'C:relative' '\\server' 'service\app' 'service/[1]' 'service/*' 'service/?' 'service/{a,b}' '!app' 'app@(other)'; do
+      run env PACKAGE_PATH="${path}" bash -euo pipefail -c "${guard}"
+      [ "${status}" -ne 0 ]
+      [[ "${output}" == *"package-path must be relative"* ]]
     done
   done
 }

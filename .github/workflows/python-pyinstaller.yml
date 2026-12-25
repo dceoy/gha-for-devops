@@ -89,34 +89,25 @@ jobs:
           cache-dependency-glob: ${{ inputs.cache-dependency-path || 'uv.lock' }}
           cache-suffix: ${{ inputs.cache-salt }}
       - name: Install packages using uv
-        if: hashFiles('uv.lock') != ''
-        run: |
-          uv sync --all-groups
-          uv add --dev PyInstaller
-          echo "EXECUTOR_KIND=uv" >> "${GITHUB_ENV}"
-      - name: Set up Python
-        if: hashFiles('uv.lock') == ''
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: ${{ inputs.python-version }}
-      - name: Install packages
-        if: hashFiles('uv.lock') == ''
         env:
+          PYTHON_VERSION: ${{ inputs.python-version }}
           REQUIREMENTS_TXT_PATH: ${{ inputs.requirements-txt }}
         run: |
-          if [[ -n "${REQUIREMENTS_TXT_PATH}" ]]; then
-            uv pip install --system -r "${REQUIREMENTS_TXT_PATH}"
+          if [[ -f uv.lock ]]; then
+            uv sync --all-groups
+            uv add --dev PyInstaller
+          else
+            uv venv --managed-python --python "${PYTHON_VERSION%.x}"
+            if [[ -n "${REQUIREMENTS_TXT_PATH}" ]]; then
+              uv pip install -r "${REQUIREMENTS_TXT_PATH}"
+            fi
+            uv pip install PyInstaller
+            echo 'UV_NO_PROJECT=1' >> "${GITHUB_ENV}"
           fi
-          uv pip install --system PyInstaller
-          echo "EXECUTOR_KIND=none" >> "${GITHUB_ENV}"
       - name: Build an executable file
         env:
           APP_SCRIPT_PATH: ${{ inputs.app-script-path }}
-        run: |
-          case "${EXECUTOR_KIND}" in
-            uv)     uv run PyInstaller --clean --noconsole --onefile "${APP_SCRIPT_PATH}" ;;
-            *)      python -m PyInstaller --clean --noconsole --onefile "${APP_SCRIPT_PATH}" ;;
-          esac
+        run: uv run python -m PyInstaller --clean --noconsole --onefile "${APP_SCRIPT_PATH}"
       - name: Upload the artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
