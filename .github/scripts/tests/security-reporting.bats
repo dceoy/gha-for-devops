@@ -233,7 +233,7 @@ SH
   for input in package-path use-osv-scanner use-trivy trivy-report-artifact-name; do
     [ "$(INPUT="${input}" yq -r '.jobs."sca-scan".with[strenv(INPUT)]' "${file}")" = "\${{ inputs.${input} }}" ]
   done
-  for input in package-path use-semgrep use-opengrep use-bearer use-trivy-misconfig sast-fail-on; do
+  for input in package-path use-semgrep use-opengrep use-bearer use-trivy-misconfig sast-fail-on sast-report-to; do
     [ "$(INPUT="${input}" yq -r '.jobs."sast-scan".with[strenv(INPUT)]' "${file}")" = "\${{ inputs.${input} }}" ]
   done
   for input in use-osv-scanner use-trivy use-semgrep use-trivy-misconfig use-git-history use-codeql use-scorecard; do

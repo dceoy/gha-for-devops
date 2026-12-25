@@ -78,6 +78,11 @@ on:
         type: string
         description: Minimum SAST severity that fails the scan (error, warning, info, or none); lower severities are only reported
         default: error
+      sast-report-to:
+        required: false
+        type: string
+        description: Where to report SAST findings besides the job summary (code-scanning, pr-review, or auto); auto uses code scanning in public repositories and pull request review comments elsewhere
+        default: auto
       runs-on:
         required: false
         type: string
@@ -159,6 +164,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
+      pull-requests: write
     uses: $/.github/workflows/sast-scan.yml
     with:
       package-path: ${{ inputs.search-path }}
@@ -168,4 +174,5 @@ jobs:
       use-sonarqube: false
       trivy-misconfig-scanners: cloudformation
       sast-fail-on: ${{ inputs.sast-fail-on }}
+      sast-report-to: ${{ inputs.sast-report-to }}
       runs-on: ${{ inputs.runs-on }}

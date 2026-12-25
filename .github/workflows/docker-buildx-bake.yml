@@ -118,6 +118,11 @@ on:
         type: string
         description: Minimum SAST severity that fails the scan (error, warning, info, or none); lower severities are only reported
         default: error
+      sast-report-to:
+        required: false
+        type: string
+        description: Where to report SAST findings besides the job summary (code-scanning, pr-review, or auto); auto uses code scanning in public repositories and pull request review comments elsewhere
+        default: auto
       trivy-scanners:
         required: false
         type: string
@@ -207,11 +212,13 @@ jobs:
     permissions:
       contents: read
       security-events: write
+      pull-requests: write
     if: >
       inputs.scan-before-build
     uses: $/.github/workflows/docker-lint-and-scan.yml
     with:
       sast-fail-on: ${{ inputs.sast-fail-on }}
+      sast-report-to: ${{ inputs.sast-report-to }}
       hadolint-dockerfile: ${{ inputs.hadolint-dockerfile }}
       hadolint-failure-threshold: ${{ inputs.hadolint-failure-threshold }}
       hadolint-recursive: ${{ inputs.hadolint-recursive }}

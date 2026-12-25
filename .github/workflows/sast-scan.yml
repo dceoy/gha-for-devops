@@ -29,8 +29,8 @@ on:
         description: Whether to run Opengrep SAST
       opengrep-config:
         type: string
-        default: p/default
-        description: Newline-separated Opengrep rule sources (registry entry, file, directory, URL, or git+URL)
+        default: null
+        description: Newline-separated Opengrep rule sources (registry entry, file, directory, URL, or git+URL); empty means p/default
       opengrep-exclude-rules:
         type: string
         default: null
@@ -87,6 +87,10 @@ on:
         type: string
         default: error
         description: Minimum SAST severity that fails the scan (error, warning, info, or none); lower severities are only reported
+      sast-report-to:
+        type: string
+        default: auto
+        description: Where to report SAST findings besides the job summary (code-scanning, pr-review, or auto); auto uses code scanning in public repositories and pull request review comments elsewhere
       runs-on:
         type: string
         default: ubuntu-slim
@@ -99,54 +103,78 @@ on:
         required: false
         description: Additional PEM certificate for a SonarQube Server with a private CA
 permissions: {}
-defaults:
-  run:
-    shell: bash -euo pipefail {0}
-    working-directory: .
 jobs:
   semgrep:
     if: inputs.use-semgrep
     permissions:
       contents: read
       security-events: write
-    uses: $/.github/workflows/semgrep.yml
-    with:
-      working-directory: ${{ inputs.package-path }}
-      includes: ${{ inputs.includes }}
-      file-names: ${{ inputs.sast-file-names }}
-      exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
-      fail-on: ${{ inputs.sast-fail-on }}
-      runs-on: ${{ inputs.runs-on }}
+      pull-requests: write
+    runs-on: ${{ inputs.runs-on }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan with Semgrep
+        uses: $/.github/actions/sast  # nosemgrep
+        with:
+          scanner: semgrep
+          path: ${{ inputs.package-path }}
+          includes: ${{ inputs.includes }}
+          file-names: ${{ inputs.sast-file-names }}
+          exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
+          fail-on: ${{ inputs.sast-fail-on }}
+          report-to: ${{ inputs.sast-report-to }}
   opengrep:
     if: inputs.use-opengrep
     permissions:
       contents: read
       security-events: write
-    uses: $/.github/workflows/opengrep.yml
-    with:
-      config: ${{ inputs.opengrep-config }}
-      working-directory: ${{ inputs.package-path }}
-      includes: ${{ inputs.includes }}
-      file-names: ${{ inputs.sast-file-names }}
-      exclude-rules: ${{ inputs.opengrep-exclude-rules }}
-      fail-on: ${{ inputs.sast-fail-on }}
-      runs-on: ${{ inputs.runs-on }}
+      pull-requests: write
+    runs-on: ${{ inputs.runs-on }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan with Opengrep
+        uses: $/.github/actions/sast  # nosemgrep
+        with:
+          scanner: opengrep
+          path: ${{ inputs.package-path }}
+          config: ${{ inputs.opengrep-config }}
+          includes: ${{ inputs.includes }}
+          file-names: ${{ inputs.sast-file-names }}
+          exclude-rules: ${{ inputs.opengrep-exclude-rules }}
+          fail-on: ${{ inputs.sast-fail-on }}
+          report-to: ${{ inputs.sast-report-to }}
   bearer:
     if: inputs.use-bearer
     permissions:
       contents: read
       security-events: write
-    uses: $/.github/workflows/bearer.yml
-    with:
-      working-directory: ${{ inputs.package-path }}
-      languages: ${{ inputs.bearer-languages }}
-      fail-on: ${{ inputs.sast-fail-on }}
-      runs-on: ${{ inputs.runs-on }}
+      pull-requests: write
+    runs-on: ${{ inputs.runs-on }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan with Bearer
+        uses: $/.github/actions/sast  # nosemgrep
+        with:
+          scanner: bearer
+          path: ${{ inputs.package-path }}
+          languages: ${{ inputs.bearer-languages }}
+          fail-on: ${{ inputs.sast-fail-on }}
+          report-to: ${{ inputs.sast-report-to }}
   sonarqube:
     if: inputs.use-sonarqube
     permissions:
       contents: read
       security-events: write
+      pull-requests: write
     uses: $/.github/workflows/sonarqube.yml
     with:
       package-path: ${{ inputs.package-path }}
@@ -157,42 +185,29 @@ jobs:
       args: ${{ inputs.sonarqube-args }}
       wait-for-quality-gate: ${{ inputs.sonarqube-wait-for-quality-gate }}
       fail-on: ${{ inputs.sast-fail-on }}
+      report-to: ${{ inputs.sast-report-to }}
       runs-on: ${{ inputs.sonarqube-runs-on }}
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       SONAR_ROOT_CERT: ${{ secrets.SONAR_ROOT_CERT }}
-  trivy-misconfig-scan:
+  trivy-misconfig:
     if: inputs.use-trivy-misconfig
     permissions:
       contents: read
       security-events: write
+      pull-requests: write
     runs-on: ${{ inputs.runs-on }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: Run Trivy misconfiguration scan
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
-        env:
-          TRIVY_DISABLE_TELEMETRY: 'true'
-          TRIVY_SKIP_VERSION_CHECK: 'true'
-          # A repository's trivy.yaml must not hide findings, report passed checks as findings, or stop the job before the report.
-          TRIVY_EXIT_CODE: '0'
-          TRIVY_INCLUDE_NON_FAILURES: 'false'
-          TRIVY_SEVERITY: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
-          TRIVY_MISCONFIG_SCANNERS: ${{ inputs.trivy-misconfig-scanners || 'azure-arm,cloudformation,dockerfile,helm,kubernetes,terraform,terraformplan-json,terraformplan-snapshot,ansible' }}
+      - name: Scan with Trivy
+        uses: $/.github/actions/sast  # nosemgrep
         with:
-          scan-type: config
-          scan-ref: ${{ inputs.package-path }}
-          trivy-config: ${{ inputs.trivy-misconfig-config }}
-          format: sarif
-          limit-severities-for-sarif: true  # keeps TRIVY_SEVERITY, which the action drops otherwise
-          output: ${{ runner.temp }}/trivy.sarif
-      - name: Report findings
-        uses: $/.github/actions/report-sast  # nosemgrep
-        with:
-          sarif-file: ${{ runner.temp }}/trivy.sarif
-          base-path: ${{ inputs.package-path }}
-          category: ${{ github.workflow }} / ${{ inputs.package-path }} / ${{ inputs.trivy-misconfig-scanners }}
+          scanner: trivy
+          path: ${{ inputs.package-path }}
+          config: ${{ inputs.trivy-misconfig-config }}
+          languages: ${{ inputs.trivy-misconfig-scanners }}
           fail-on: ${{ inputs.sast-fail-on }}
+          report-to: ${{ inputs.sast-report-to }}

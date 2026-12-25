@@ -112,6 +112,11 @@ on:
         type: string
         description: Minimum SAST severity that fails the scan (error, warning, info, or none); lower severities are only reported
         default: error
+      sast-report-to:
+        required: false
+        type: string
+        description: Where to report SAST findings besides the job summary (code-scanning, pr-review, or auto); auto uses code scanning in public repositories and pull request review comments elsewhere
+        default: auto
       runs-on:
         required: false
         type: string
@@ -148,6 +153,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
+      pull-requests: write
     if: inputs.use-semgrep || inputs.use-opengrep || inputs.use-bearer || inputs.use-sonarqube
     uses: $/.github/workflows/sast-scan.yml
     with:
@@ -171,6 +177,7 @@ jobs:
       sonarqube-runs-on: ${{ inputs.sonarqube-runs-on }}
       use-trivy-misconfig: false
       sast-fail-on: ${{ inputs.sast-fail-on }}
+      sast-report-to: ${{ inputs.sast-report-to }}
   typescript-package-lint-and-scan:
     permissions:
       contents: read

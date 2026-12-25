@@ -21,7 +21,7 @@ setup() {
   [[ "${condition}" == *"github.event_name == 'schedule'"* ]]
   [[ "${condition}" != *"workflow_dispatch"* ]]
   [ "$(yq -r '.jobs."bats-tests" | has("needs")' "${WORKFLOW_FILE}")" = false ]
-  [ "$(yq -r '.jobs."bats-tests".steps[] | select(.name == "Run Bats tests") | .run' "${WORKFLOW_FILE}")" = 'bats --print-output-on-failure .github/scripts/tests/*.bats' ]
+  [ "$(yq -r '.jobs."bats-tests".steps[] | select(.name == "Run Bats tests") | .run' "${WORKFLOW_FILE}")" = 'bats --print-output-on-failure .github/scripts/tests/*.bats .github/actions/*/tests/*.bats' ]
 }
 
 @test 'single release job gates schedule on Bats and analysis but permits manual release' {

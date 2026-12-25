@@ -35,6 +35,10 @@ on:
         type: string
         default: error
         description: Minimum severity that fails the scan (error, warning, info, or none) on the temporary local server; lower severities are only reported
+      report-to:
+        type: string
+        default: auto
+        description: Where to report the findings of the temporary local server besides the job summary (code-scanning, pr-review, or auto)
       runs-on:
         type: string
         default: ubuntu-latest
@@ -56,10 +60,8 @@ jobs:
     permissions:
       contents: read
       security-events: write
+      pull-requests: write
     runs-on: ${{ inputs.runs-on }}
-    env:
-      SONARQUBE_IMAGE: sonarqube:26.12.0.136340-community@sha256:823d10b1fb7b1524c9abd339f13caefbe52a5d1e26f5b3d436099b0aa7e941dc
-      LOCAL_PROJECT_KEY: local-scan
     steps:
       - name: Validate SonarQube configuration
         id: config
@@ -111,108 +113,28 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Start temporary local SonarQube server
-        if: steps.config.outputs.local-server == 'true'
-        id: local-server
-        run: |
-          if ! docker info > /dev/null 2>&1; then
-            echo "::error::Scanning without secrets.SONAR_TOKEN requires a runner (sonarqube-runs-on) with Docker."
-            exit 1
-          fi
-          container="$(docker run --detach --publish 127.0.0.1::9000 \
-            --env SONAR_ES_BOOTSTRAP_CHECKS_DISABLE=true --env SONAR_TELEMETRY_ENABLE=false "${SONARQUBE_IMAGE}")"
-          echo "container=${container}" >> "${GITHUB_OUTPUT}"
-          url="http://$(docker port "${container}" 9000/tcp)"
-          deadline=$((SECONDS + 300))
-          until [[ "$(curl --silent --max-time 10 --noproxy '*' "${url}/api/system/status" | jq -r .status 2> /dev/null)" == UP ]]; do
-            if ((SECONDS >= deadline)) || [[ "$(docker inspect --format '{{.State.Running}}' "${container}")" != true ]]; then
-              docker logs --tail 50 "${container}"
-              echo "::error::The temporary local SonarQube server did not start."
-              exit 1
-            fi
-            sleep 2
-          done
-          password="Aa1!$(openssl rand -hex 16)"
-          echo "::add-mask::${password}"
-          printf '%s' "${password}" | curl --silent --show-error --fail --noproxy '*' --user admin:admin \
-            --data login=admin --data previousPassword=admin --data-urlencode password@- "${url}/api/users/change_password"
-          token="$(printf 'user = "admin:%s"' "${password}" | curl --silent --show-error --fail --noproxy '*' --config - \
-            --data name=scan "${url}/api/user_tokens/generate" | jq -er .token)"
-          echo "::add-mask::${token}"
-          {
-            echo "url=${url}"
-            echo "token=${token}"
-          } >> "${GITHUB_OUTPUT}"
       - name: Run SonarQube scan
+        if: steps.config.outputs.local-server != 'true'
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079  # v9.0.0
         env:
-          SONAR_TOKEN: ${{ steps.local-server.outputs.token || secrets.SONAR_TOKEN }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
           SONAR_ROOT_CERT: ${{ secrets.SONAR_ROOT_CERT }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
-          SONAR_HOST_URL: ${{ steps.local-server.outputs.url || inputs.host-url || 'https://sonarcloud.io' }}
+          SONAR_HOST_URL: ${{ inputs.host-url || 'https://sonarcloud.io' }}
         with:
           projectBaseDir: ${{ inputs.package-path }}
           args: >-
-            -Dsonar.qualitygate.wait=${{ inputs.wait-for-quality-gate && steps.config.outputs.local-server != 'true' }}
+            -Dsonar.qualitygate.wait=${{ inputs.wait-for-quality-gate }}
             ${{ inputs.organization && format('-Dsonar.organization={0}', inputs.organization) }}
             ${{ inputs.project-key && format('-Dsonar.projectKey={0}', inputs.project-key) }}
             ${{ steps.config.outputs.inclusions }}
             ${{ inputs.args }}
-            ${{ steps.config.outputs.local-server == 'true' && format('-Dsonar.host.url={0} -Dsonar.projectKey={1}', steps.local-server.outputs.url, env.LOCAL_PROJECT_KEY) || '' }}
-      # The built-in quality gate checks only new code, so it always passes on a server without earlier analyses.
-      - name: Collect findings from the temporary local server
+      - name: Scan with a temporary local SonarQube server
         if: steps.config.outputs.local-server == 'true'
-        env:
-          SONAR_TOKEN: ${{ steps.local-server.outputs.token }}
-          SONAR_HOST_URL: ${{ steps.local-server.outputs.url }}
-          SARIF_FILE: ${{ runner.temp }}/sonarqube.sarif
-        run: |
-          api() {
-            printf 'header = "Authorization: Bearer %s"' "${SONAR_TOKEN}" \
-              | curl --silent --show-error --fail --noproxy '*' --config - "${SONAR_HOST_URL}/api/$1"
-          }
-          deadline=$((SECONDS + 300))
-          until status="$(api "ce/component?component=${LOCAL_PROJECT_KEY}" | jq -r 'if .queue == [] then .current.status // "" else "" end')" && [[ -n "${status}" ]]; do
-            if ((SECONDS >= deadline)); then
-              echo "::error::The temporary local SonarQube server did not finish processing the analysis."
-              exit 1
-            fi
-            sleep 2
-          done
-          if [[ "${status}" != SUCCESS ]]; then
-            echo "::error::The temporary local SonarQube server could not process the analysis (${status})."
-            exit 1
-          fi
-          # The API returns at most 10,000 findings per query.
-          for page in {1..20}; do
-            response="${RUNNER_TEMP}/sonarqube-issues-${page}.json"
-            api "issues/search?components=${LOCAL_PROJECT_KEY}&resolved=false&impactSoftwareQualities=SECURITY&ps=500&p=${page}" > "${response}"
-            if ((page * 500 >= $(jq .paging.total "${response}"))); then
-              break
-            fi
-          done
-          if ! jq -es '([.[].issues[]] | length) >= .[0].paging.total' "${RUNNER_TEMP}"/sonarqube-issues-*.json > /dev/null; then
-            echo "::error::SonarQube returned only part of its findings. Narrow the scan with package-path or includes."
-            exit 1
-          fi
-          jq -s '[.[].issues[]] as $issues | {version: "2.1.0", runs: [{
-            tool: {driver: {name: "SonarQube", rules: ([$issues[].rule] | unique | map({id: ., name: ., shortDescription: {text: .}}))}},
-            results: ($issues | map({
-              ruleId: .rule,
-              level: (.impacts[] | select(.softwareQuality == "SECURITY") | {MEDIUM: "warning", LOW: "note", INFO: "note"}[.severity] // "error"),
-              message: {text: .message},
-              locations: [{physicalLocation: {artifactLocation: {uri: (.component | sub("^[^:]*:"; ""))}, region: {startLine: (.line // 1)}}}]
-            }))
-          }]}' "${RUNNER_TEMP}"/sonarqube-issues-*.json > "${SARIF_FILE}"
-      - name: Report findings
-        if: steps.config.outputs.local-server == 'true'
-        uses: $/.github/actions/report-sast  # nosemgrep
+        uses: $/.github/actions/sast  # nosemgrep
         with:
-          sarif-file: ${{ runner.temp }}/sonarqube.sarif
-          base-path: ${{ inputs.package-path }}
-          category: ${{ github.workflow }} / ${{ inputs.package-path }} / ${{ inputs.includes }}
+          scanner: sonarqube
+          path: ${{ inputs.package-path }}
+          includes: ${{ inputs.includes }}
+          args: ${{ inputs.args }}
           fail-on: ${{ inputs.fail-on }}
-      - name: Remove temporary local SonarQube server
-        if: always() && steps.local-server.outputs.container != ''
-        env:
-          CONTAINER: ${{ steps.local-server.outputs.container }}
-        run: docker rm --force --volumes "${CONTAINER}"
+          report-to: ${{ inputs.report-to }}
