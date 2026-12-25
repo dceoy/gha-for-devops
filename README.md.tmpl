@@ -35,13 +35,13 @@ See each workflow for inputs, secrets, permissions, and defaults.
 
 | Use case                       | Workflow                 | Checks                                                                                |
 | ------------------------------ | ------------------------ | ------------------------------------------------------------------------------------- |
-| Pull requests                  | `security-pr.yml`        | OSV-Scanner, Trivy, Semgrep, TruffleHog commit range                                  |
-| Scheduled/manual audits        | `security-audit.yml`     | Source scan, Git history, CodeQL, Scorecard                                           |
+| Pull requests and pushes       | `security-scan.yml`      | OSV-Scanner, Trivy, Semgrep, TruffleHog commit range                                  |
+| Scheduled/manual audits        | `security-scan.yml`      | With `full-audit: true`: also full Git history, CodeQL, Scorecard                     |
 | Container releases             | `container-security.yml` | Trivy, optional Syft + Grype / OSV-Scanner / OWASP dep-scan, then Cosign verification |
 | Trusted source depth scan      | `owasp-dep-scan.yml`     | OWASP dep-scan reachability and VDR/CSAF (opt-in)                                     |
 | Authorized staging/API testing | `owasp-zap.yml`          | OWASP ZAP                                                                             |
 
-PR checks need `contents: read`. Audits reject PR events and fail fast; set `codeql-languages` and grant `contents: read`, `actions: read`, and `security-events: write` for the default jobs.
+`security-scan.yml` needs `contents: read`, `actions: read`, and `security-events: write` even without `full-audit`, because GitHub checks the permissions of skipped jobs too. `full-audit: true` fails fast on PR events; set `codeql-languages` for its CodeQL job.
 
 Container verification needs digest-pinned `image-refs-json` and either `certificate-identity` or `certificate-identity-regexp`. For scans without signature verification, set `verify-signatures: false`. Images signed by `docker-build-and-push.yml` match the `certificate-identity-regexp` `^https://github\.com/dceoy/gha-for-devops/\.github/workflows/docker-build-and-push\.yml@(refs/.+|[0-9a-f]{40})$`. Use ZAP only for explicitly authorized non-production targets.
 

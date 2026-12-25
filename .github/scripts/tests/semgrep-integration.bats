@@ -126,7 +126,7 @@ run_semgrep_step() {
   [ "$(yq -r '.on.workflow_call.inputs."exclude-cooldown-rules".default' "${SEMGREP_WORKFLOW}")" = false ]
   [ "$(yq -r '.on.workflow_call.inputs."semgrep-exclude-cooldown-rules".default' "${SCAN_WORKFLOW}")" = false ]
   [ "$(yq -r '.jobs."semgrep".with."exclude-cooldown-rules"' "${SCAN_WORKFLOW}")" = "${forwarded}" ]
-  for workflow in "${WORKFLOWS[@]}" security-pr.yml; do
+  for workflow in "${WORKFLOWS[@]}" security-scan.yml; do
     local path="${REPO_ROOT}/.github/workflows/${workflow}"
     [ "$(yq -r '.on.workflow_call.inputs."semgrep-exclude-cooldown-rules".default' "${path}")" = false ]
     [ "$(yq -r '.jobs.* | select(.uses == "$/.github/workflows/sast-scan.yml").with."semgrep-exclude-cooldown-rules"' "${path}")" = "${forwarded}" ]
