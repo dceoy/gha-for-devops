@@ -255,7 +255,7 @@ jobs:
         env:
           BIOME_GLOB: ${{ inputs.biome-glob }}
         run: |
-          node -e 'process.stdout.write(fs.globSync(process.env.BIOME_GLOB, { exclude: ["**/node_modules"] }).join("\0"))' \
+          node -e 'process.stdout.write(fs.globSync(process.env.BIOME_GLOB, { exclude: (p) => path.basename(p) === "node_modules" }).join("\0"))' \
             | xargs -0 -r biome check --files-ignore-unknown=true --error-on-warnings
       - name: Check formatting with Oxfmt
         if: inputs.use-oxfmt
