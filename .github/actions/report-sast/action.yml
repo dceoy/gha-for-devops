@@ -74,7 +74,15 @@ runs:
             | gsub("[[:cntrl:]`]"; " ")), "```" end' "${REPORT}" >> "${GITHUB_STEP_SUMMARY}"
         # Scanners skip code that they cannot parse or that exceeds a limit, and still succeed.
         # Later lines of a message can quote code.
+        # The two curl rules still run and report findings, but their metavariable-patterns parse every run: snippet as Bash,
+        # so non-Bash steps (for example shell: python {0}) and some valid Bash produce a parse notification on every run.
+        # Only those parse notifications of the two rules are dropped; every other notification is still reported.
         skipped="$(jq -r '[.runs[0].invocations[]?.toolExecutionNotifications[]? | select(.level // "warning" | IN("warning", "error"))
+          | select((((.descriptor.id // "") == "Syntax error"
+              and (.message.text // "" | test("When parsing a snippet as Bash for metavariable-pattern in rule '\''(yaml\\.github-actions\\.security\\.curl-eval\\.curl-eval|yaml\\.github-actions\\.security\\.gha-curl-pipe-shell\\.gha-curl-pipe-shell)'\'',")))
+            or ((.descriptor.id // "") == "Internal matching error"
+              and (.message.text // "" | test("rule (yaml\\.github-actions\\.security\\.curl-eval\\.curl-eval|yaml\\.github-actions\\.security\\.gha-curl-pipe-shell\\.gha-curl-pipe-shell): metavariable-pattern failed when parsing \\$SHELL'\''s content as Bash"))))
+            | not)
           | "\(.descriptor.id): \(.message.text | split("\n")[0])" | gsub("[[:cntrl:]`]"; " ") | .[:300]] | unique[]' "${REPORT}")"
         if [[ -n "${skipped}" ]]; then
           echo "::warning::$(jq -r '.runs[0].tool.driver.name' "${REPORT}") could not scan all code. The job summary lists the reasons."

@@ -103,6 +103,30 @@ write_sarif() {
   [ "$(cat "${GITHUB_STEP_SUMMARY}")" = "$(printf '%s\n' '### Scanner: 0 findings' '```text' 'Not fully scanned:' 'Syntax error: Syntax error at line a.py:2:' 'Timeout: Timeout when running r on b.py' '```')" ]
 }
 
+@test "SAST ignores the curl rules' metavariable-pattern Bash parse notifications" {
+  jq -n '{runs: [{tool: {driver: {name: "Scanner"}}, results: [], invocations: [{executionSuccessful: true, toolExecutionNotifications: [
+    {descriptor: {id: "Syntax error"}, level: "warning", message: {text: "Syntax error at line python.yml:204:\n When parsing a snippet as Bash for metavariable-pattern in rule '\''yaml.github-actions.security.curl-eval.curl-eval'\'', `import os` was unexpected"}},
+    {descriptor: {id: "Syntax error"}, level: "warning", message: {text: "Syntax error at line r.yml:77:\n When parsing a snippet as Bash for metavariable-pattern in rule '\''yaml.github-actions.security.gha-curl-pipe-shell.gha-curl-pipe-shell'\'', `(` was unexpected"}},
+    {descriptor: {id: "Internal matching error"}, level: "warning", message: {text: "Internal matching error when running yaml.github-actions.security.curl-eval.curl-eval on python.yml:\nrule yaml.github-actions.security.curl-eval.curl-eval: metavariable-pattern failed when parsing $SHELL'\''s content as Bash: import os"}},
+    {descriptor: {id: "Internal matching error"}, level: "warning", message: {text: "Internal matching error when running yaml.github-actions.security.gha-curl-pipe-shell.gha-curl-pipe-shell on r.yml:\nrule yaml.github-actions.security.gha-curl-pipe-shell.gha-curl-pipe-shell: metavariable-pattern failed when parsing $SHELL'\''s content as Bash: install.packages(pkgs)"}}]}]}]}' > "${SARIF}"
+  run_prepare
+  [ "${status}" -eq 0 ]
+  [ "${output}" = 'Scanner: 0 findings' ]
+  [ "$(cat "${GITHUB_STEP_SUMMARY}")" = '### Scanner: 0 findings' ]
+}
+
+@test "SAST still reports other skipped-code notifications mentioning the curl rules" {
+  jq -n '{runs: [{tool: {driver: {name: "Scanner"}}, results: [], invocations: [{executionSuccessful: true, toolExecutionNotifications: [
+    {descriptor: {id: "Syntax error"}, level: "warning", message: {text: "Syntax error at line a.py:2:\n `hunter2` was unexpected"}},
+    {descriptor: {id: "Syntax error"}, level: "warning", message: {text: "Syntax error at line b.yml:3:\n When parsing a snippet as Bash for metavariable-pattern in rule '\''some.other.rule'\'', `<` was unexpected"}},
+    {descriptor: {id: "Timeout"}, level: "warning", message: {text: "Timeout when running yaml.github-actions.security.curl-eval.curl-eval on c.yml"}},
+    {descriptor: {id: "Internal matching error"}, level: "error", message: {text: "Internal matching error when running yaml.github-actions.security.curl-eval.curl-eval on d.yml:\nOutOfMemoryError while matching"}}]}]}]}' > "${SARIF}"
+  run_prepare
+  [ "${status}" -eq 0 ]
+  [ "${output}" = 'Scanner: 0 findings'$'\n''::warning::Scanner could not scan all code. The job summary lists the reasons.' ]
+  [ "$(cat "${GITHUB_STEP_SUMMARY}")" = "$(printf '%s\n' '### Scanner: 0 findings' '```text' 'Not fully scanned:' 'Internal matching error: Internal matching error when running yaml.github-actions.security.curl-eval.curl-eval on d.yml:' 'Syntax error: Syntax error at line a.py:2:' 'Syntax error: Syntax error at line b.yml:3:' 'Timeout: Timeout when running yaml.github-actions.security.curl-eval.curl-eval on c.yml' '```')" ]
+}
+
 @test "SAST reports zero findings and rejects missing or malformed scanner output" {
   echo '{"runs":[{"tool":{"driver":{"name":"Scanner"}},"results":[]}]}' > "${SARIF}"
   run_prepare "CATEGORY=CI / . / *.py"$'\n'"*.pyi"$'\n'
