@@ -19,7 +19,7 @@
     "@biomejs/biome": "latest",
     "markdownlint-cli": "latest",
     "markdownlint-cli2": "latest",
-    "oxfmt": "0.83.0",
+    "oxfmt": "latest",
     "oxlint": "latest",
     "typescript": "latest"
   },
