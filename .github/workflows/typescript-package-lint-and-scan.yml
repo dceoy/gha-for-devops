@@ -16,7 +16,7 @@ on:
       pnpm-version:
         required: false
         type: string
-        description: Optional pnpm version override (11.1 or newer)
+        description: Optional pnpm version (11.1 or newer; must equal packageManager in package.json when that pins pnpm)
         default: ""
       enable-cache:
         required: false
@@ -237,7 +237,7 @@ jobs:
             pnpm import
           fi
           pnpm install --no-runtime
-          pnpm add --save-dev "${packages[@]}"
+          pnpm add --ignore-workspace-root-check --save-dev "${packages[@]}"
           git restore :/
           echo "PATH=${PWD}/node_modules/.bin:${PATH}" >> "${GITHUB_ENV}"
       - name: Run Oxlint

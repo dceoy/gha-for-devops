@@ -197,7 +197,7 @@ no-version-source|yarn.lock|||error
 root|pnpm-lock.yaml||app/pnpm-lock.yaml|
 devengines-nested-property-precedes|pnpm-lock.yaml||app/pnpm-lock.yaml|
 {"packageManager":"npm@11.0.0"}|package-lock.json||app/package-lock.json|latest
-{"devEngines":{"packageManager":{"name":"npm"}},"packageManager":"pnpm@12.0.0"}||||latest
+{"devEngines":{"packageManager":{"name":"npm"}}}||||latest
 {"devEngines":{"packageManager":[{"name":"npm"},{"name":"pnpm","version":"^12"}]}}||||
 CASES
     count=$((count + 1))
@@ -213,6 +213,7 @@ CASES
   git init -q
   printf '{}\n' > package.json
   touch package-lock.json
+  echo pnpm-lock.yaml > .gitignore
   git add .
   git -c user.name=test -c user.email=test@example.com commit -qm init
   # shellcheck disable=SC2016
@@ -224,6 +225,6 @@ CASES
     }
     eval "$1"' -- "${script}"
   [ "${status}" -eq 0 ]
-  [[ "${output}" == *'pnpm import'*'pnpm install'*'pnpm add --save-dev typescript oxlint oxlint-tsgolint oxfmt @biomejs/biome'* ]]
-  [ -z "$(git status --porcelain)" ]
+  [[ "${output}" == *'pnpm import'*'pnpm install'*'pnpm add --ignore-workspace-root-check --save-dev typescript oxlint oxlint-tsgolint oxfmt @biomejs/biome'* ]]
+  [ -z "$(git status --porcelain --ignored)" ]
 }

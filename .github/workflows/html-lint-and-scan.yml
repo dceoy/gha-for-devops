@@ -16,7 +16,7 @@ on:
       pnpm-version:
         required: false
         type: string
-        description: Optional pnpm version override (11.1 or newer)
+        description: Optional pnpm version (11.1 or newer; must equal packageManager in package.json when that pins pnpm)
         default: ""
       enable-cache:
         required: false
@@ -252,7 +252,7 @@ jobs:
             echo "STYLELINT_CONFIG_BASEDIR=${tools_dir}/node_modules" >> "${GITHUB_ENV}"
           fi
           if [[ "${#packages[@]}" -gt 0 ]]; then
-            pnpm add --dir "${tools_dir}" --save-dev "${packages[@]}"
+            pnpm add --dir "${tools_dir}" --ignore-workspace-root-check --save-dev "${packages[@]}"
           fi
           echo "${tools_dir}/node_modules/.bin" >> "${GITHUB_PATH}"
       - name: Run HTMLHint on HTML files
