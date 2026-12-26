@@ -12,8 +12,8 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Update tool versions declared in GitHub Actions workflow env blocks",
-      "fileMatch": ["^\\.github/workflows/.+\\.ya?ml$"],
+      "description": "Update tool versions declared in GitHub Actions env blocks",
+      "fileMatch": ["^\\.github/(workflows|actions)/.+\\.ya?ml$"],
       "matchStrings": [
         "[ \\t]*# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>[A-Za-z0-9_./-]+)(?: versioning=(?<versioning>[a-z0-9-]+))?[ \\t]*\\r?\\n[ \\t]*\\S+_VERSION:[ \\t]*['\"]?(?<currentValue>v?[0-9A-Za-z.+_-]+)['\"]?[ \\t]*(?:\\r\\n|\\r|\\n|$)"
       ],
@@ -39,8 +39,8 @@
     },
     {
       "customType": "regex",
-      "description": "Update digest-pinned Docker image variables in GitHub Actions workflows",
-      "managerFilePatterns": ["/^\\.github\\/workflows\\/.+\\.ya?ml$/"],
+      "description": "Update digest-pinned Docker image variables in GitHub Actions env blocks",
+      "managerFilePatterns": ["/^\\.github\\/(workflows|actions)\\/.+\\.ya?ml$/"],
       "matchStrings": [
         "[ \\t]*[A-Z][A-Z0-9_]*_IMAGE:[ \\t]*(?<depName>[a-z0-9][a-z0-9./_-]*):(?<currentValue>[A-Za-z0-9_][A-Za-z0-9._+-]*)@(?<currentDigest>sha256:[a-f0-9]{64})"
       ],

@@ -43,6 +43,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
+      pull-requests: write
     uses: $/.github/workflows/shell-lint.yml
     with:
       use-shfmt: true
@@ -107,7 +108,7 @@ jobs:
         run: bats --print-output-on-failure .github/scripts/tests/update-readme.bats
       - name: Run Bats tests
         if: steps.bats-scope.outputs.scope != 'readme'
-        run: bats --print-output-on-failure --filter-tags '!e2e' .github/scripts/tests/*.bats
+        run: bats --print-output-on-failure --filter-tags '!e2e' .github/scripts/tests/*.bats .github/actions/*/tests/*.bats
   github-actions-lint-and-scan:
     if: >
       github.event_name == 'push'
@@ -116,6 +117,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
+      pull-requests: write
       actions: read
     uses: $/.github/workflows/github-actions-lint-and-scan.yml
     with:

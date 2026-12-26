@@ -104,7 +104,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
       - name: Run Bats tests
-        run: bats --print-output-on-failure .github/scripts/tests/*.bats
+        run: bats --print-output-on-failure .github/scripts/tests/*.bats .github/actions/*/tests/*.bats
   analysis:
     if: >-
       github.repository == 'dceoy/gha-for-devops'

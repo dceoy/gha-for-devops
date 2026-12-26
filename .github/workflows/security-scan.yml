@@ -37,6 +37,10 @@ on:
         type: string
         default: error
         description: Minimum SAST severity that fails the scan (error, warning, info, or none); lower severities are only reported
+      sast-report-to:
+        type: string
+        default: auto
+        description: Where to report SAST findings besides the job summary (code-scanning, pr-review, or auto); auto uses code scanning in public repositories and pull request review comments elsewhere
       trivy-report-artifact-name:
         type: string
         default: ""
@@ -86,6 +90,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
+      pull-requests: write
     if: inputs.use-semgrep || inputs.use-opengrep || inputs.use-bearer || inputs.use-trivy-misconfig
     uses: $/.github/workflows/sast-scan.yml
     with:
@@ -97,6 +102,7 @@ jobs:
       use-sonarqube: false
       use-trivy-misconfig: ${{ inputs.use-trivy-misconfig }}
       sast-fail-on: ${{ inputs.sast-fail-on }}
+      sast-report-to: ${{ inputs.sast-report-to }}
   trufflehog:
     needs: validate-event
     permissions:

@@ -1,0 +1,4 @@
+[tools]
+"aqua:Bearer/bearer" = "2.1.3"
+"aqua:opengrep/opengrep" = "2.2.0"
+"aqua:reviewdog/reviewdog" = "0.21.3"

@@ -1,0 +1,173 @@
+---
+name: SAST scan
+description: Scan code with one SAST scanner, report the findings on GitHub, and fail on the chosen severity
+inputs:
+  scanner:
+    description: Scanner to run (semgrep, opengrep, bearer, sonarqube, or trivy); sonarqube needs Docker and the full Git history, and trivy looks for misconfigurations
+    required: true
+  path:
+    description: Directory to scan
+    default: .
+  config:
+    description: Newline-separated rule sources (Semgrep, Opengrep; default p/default), or the path to a configuration file (Trivy)
+  includes:
+    description: Newline-separated file name patterns to scan (Semgrep, Opengrep, SonarQube); empty scans every supported file
+  file-names:
+    description: Newline-separated git pathspecs; when set, only the matching tracked files are scanned (Semgrep, Opengrep)
+  exclude-rules:
+    description: Newline-separated rule IDs to skip (Semgrep, Opengrep)
+  exclude-cooldown-rules:
+    description: Whether to skip the p/default rules about dependency cooldown and minimum release age (Semgrep, Opengrep)
+  languages:
+    description: Comma-separated languages (Bearer) or file types (Trivy) to scan; empty scans every supported one
+  args:
+    description: Additional SonarScanner CLI arguments, for example -Dsonar.sources=src (SonarQube)
+  fail-on:
+    description: Minimum severity that fails the scan (error, warning, info, or none); lower severities are only reported
+    default: error
+  report-to:
+    description: Where to report findings besides the job summary (code-scanning, pr-review, or auto); code-scanning needs security-events write permission, pr-review needs pull-requests write permission, and auto uses code-scanning in public repositories and pr-review elsewhere
+    default: auto
+runs:
+  using: composite
+  steps:
+    - name: Check inputs
+      id: prepare
+      shell: bash
+      env:
+        INPUTS: ${{ toJSON(inputs) }}
+        WORKFLOW: ${{ github.workflow }}
+        VISIBILITY: ${{ github.repository_visibility }}
+        PULL_REQUEST: ${{ github.event.pull_request.number }}
+      run: '"${GITHUB_ACTION_PATH}/scripts/prepare.sh"'
+    - name: Set up uv
+      if: inputs.scanner == 'semgrep'
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      with:
+        enable-cache: auto
+    - name: Set up tools with mise
+      if: steps.prepare.outputs.mise-tools != ''
+      uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01  # v5.6.2
+      env:
+        MISE_CEILING_PATHS: ${{ runner.temp }}
+        MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}
+        MISE_USE_VERSIONS_HOST_TRACK: 'false'
+      with:
+        working_directory: ${{ steps.prepare.outputs.directory }}
+        install_args: ${{ steps.prepare.outputs.mise-tools }}
+        add_shims_to_path: false
+        cache: true
+        cache_key_prefix: sast-${{ steps.prepare.outputs.mise-hash }}
+    - name: Run Semgrep or Opengrep
+      if: inputs.scanner == 'semgrep' || inputs.scanner == 'opengrep'
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      env:
+        SCANNER: ${{ inputs.scanner }}
+        CONFIG: ${{ inputs.config }}
+        INCLUDES: ${{ inputs.includes }}
+        FILE_NAMES: ${{ inputs.file-names }}
+        EXCLUDE_RULES: ${{ inputs.exclude-rules }}
+        EXCLUDE_COOLDOWN_RULES: ${{ inputs.exclude-cooldown-rules }}
+        SARIF_FILE: ${{ steps.prepare.outputs.directory }}/scan.sarif
+        UV_EXCLUDE_NEWER: 1 day
+      run: '"${GITHUB_ACTION_PATH}/scripts/semgrep.sh"'
+    - name: Run Bearer
+      if: inputs.scanner == 'bearer'
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      env:
+        # renovate: datasource=github-releases depName=Bearer/bearer-rules
+        BEARER_RULES_VERSION: v0.48.4
+        LANGUAGES: ${{ inputs.languages }}
+        DIRECTORY: ${{ steps.prepare.outputs.directory }}
+        SARIF_FILE: ${{ steps.prepare.outputs.directory }}/scan.sarif
+      run: '"${GITHUB_ACTION_PATH}/scripts/bearer.sh"'
+    - name: Run Trivy
+      if: inputs.scanner == 'trivy'
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+      env:
+        TRIVY_DISABLE_TELEMETRY: 'true'
+        TRIVY_SKIP_VERSION_CHECK: 'true'
+        # A repository's trivy.yaml must not hide findings, report passed checks as findings, or stop the job before the report.
+        TRIVY_EXIT_CODE: '0'
+        TRIVY_INCLUDE_NON_FAILURES: 'false'
+        TRIVY_SEVERITY: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+        TRIVY_MISCONFIG_SCANNERS: ${{ inputs.languages || 'azure-arm,cloudformation,dockerfile,helm,kubernetes,terraform,terraformplan-json,terraformplan-snapshot,ansible' }}
+      with:
+        scan-type: config
+        scan-ref: ${{ inputs.path }}
+        trivy-config: ${{ inputs.config }}
+        format: sarif
+        limit-severities-for-sarif: true  # keeps TRIVY_SEVERITY, which the action drops otherwise
+        output: ${{ steps.prepare.outputs.directory }}/scan.sarif
+    - name: Start a temporary SonarQube server
+      if: inputs.scanner == 'sonarqube'
+      id: sonarqube
+      shell: bash
+      env:
+        SONARQUBE_IMAGE: sonarqube:26.12.0.136340-community@sha256:823d10b1fb7b1524c9abd339f13caefbe52a5d1e26f5b3d436099b0aa7e941dc
+        INCLUDES: ${{ inputs.includes }}
+      run: '"${GITHUB_ACTION_PATH}/scripts/sonarqube-start.sh"'
+    - name: Run SonarQube
+      if: inputs.scanner == 'sonarqube'
+      uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079  # v9.0.0
+      env:
+        SONAR_TOKEN: ${{ steps.sonarqube.outputs.token }}
+        SONAR_HOST_URL: ${{ steps.sonarqube.outputs.url }}
+      with:
+        projectBaseDir: ${{ inputs.path }}
+        # The last definition of a property wins, so the arguments for the temporary server follow the caller's.
+        args: ${{ inputs.args }} ${{ steps.sonarqube.outputs.args }}
+    # The built-in quality gate checks only new code, so it always passes on a server without earlier analyses.
+    - name: Collect SonarQube findings
+      if: inputs.scanner == 'sonarqube'
+      shell: bash
+      env:
+        SONAR_TOKEN: ${{ steps.sonarqube.outputs.token }}
+        SONAR_HOST_URL: ${{ steps.sonarqube.outputs.url }}
+        DIRECTORY: ${{ steps.prepare.outputs.directory }}
+        SARIF_FILE: ${{ steps.prepare.outputs.directory }}/scan.sarif
+      run: '"${GITHUB_ACTION_PATH}/scripts/sonarqube-collect.sh"'
+    - name: Remove the temporary SonarQube server
+      if: always() && steps.sonarqube.outputs.container != ''
+      shell: bash
+      env:
+        CONTAINER: ${{ steps.sonarqube.outputs.container }}
+      run: docker rm --force --volumes "${CONTAINER}"
+    - name: Prepare the report
+      id: report
+      shell: bash
+      env:
+        SARIF_FILE: ${{ steps.prepare.outputs.directory }}/scan.sarif
+        REPORT: ${{ steps.prepare.outputs.directory }}/report.sarif
+        BASE_PATH: ${{ inputs.path }}
+        BLOCKING_LEVELS: ${{ steps.prepare.outputs.blocking-levels }}
+      run: '"${GITHUB_ACTION_PATH}/scripts/report.sh"'
+    # A rejected report must not hide the result: the job summary still lists the findings.
+    - name: Report to GitHub code scanning
+      if: steps.prepare.outputs.report-to == 'code-scanning'
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
+      continue-on-error: true
+      with:
+        sarif_file: ${{ steps.prepare.outputs.directory }}/report.sarif
+        category: ${{ steps.prepare.outputs.category }}
+    - name: Report as pull request review comments
+      if: steps.prepare.outputs.report-to == 'pr-review'
+      shell: bash
+      continue-on-error: true
+      env:
+        REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
+        # reviewdog deletes the outdated comments that carry the same name, so the name tells scans apart.
+        NAME: ${{ inputs.scanner }} / ${{ steps.prepare.outputs.category }}
+        REPORT: ${{ steps.prepare.outputs.directory }}/report.sarif
+      run: reviewdog -f=sarif -name="${NAME}" -reporter=github-pr-review -filter-mode=added < "${REPORT}"
+    - name: Enforce the severity threshold
+      if: steps.report.outputs.blocking != '0'
+      shell: bash
+      env:
+        BLOCKING: ${{ steps.report.outputs.blocking }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        echo "::error::${BLOCKING} findings reached the fail-on severity '${FAIL_ON}'."
+        exit 1

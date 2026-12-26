@@ -70,80 +70,16 @@ CASES
   [[ "$(yq -r '.jobs."sonarqube-scan".steps[] | select(.name == "Run SonarQube scan") | .uses' "${WORKFLOW}")" =~ ^SonarSource/sonarqube-scan-action@[a-f0-9]{40}$ ]]
 }
 
-@test "SonarQube scans keep the caller token and host unless the local server runs" {
-  local step='.jobs."sonarqube-scan".steps[] | select(.name == "Run SonarQube scan")'
-  local args
+@test "SonarQube scans with the caller's token and host, or with the action's temporary server" {
+  local token_scan='.jobs."sonarqube-scan".steps[] | select(.name == "Run SonarQube scan")'
+  local local_scan='.jobs."sonarqube-scan".steps[] | select(.name == "Scan with a temporary local SonarQube server")'
+  [ "$(yq -r "${token_scan} | .if" "${WORKFLOW}")" = "steps.config.outputs.local-server != 'true'" ]
   # shellcheck disable=SC2016
-  [ "$(yq -r "${step} | .env.SONAR_TOKEN" "${WORKFLOW}")" = '${{ steps.local-server.outputs.token || secrets.SONAR_TOKEN }}' ]
+  [ "$(yq -r "${token_scan} | .env.SONAR_TOKEN" "${WORKFLOW}")" = '${{ secrets.SONAR_TOKEN }}' ]
   # shellcheck disable=SC2016
-  [ "$(yq -r "${step} | .env.SONAR_HOST_URL" "${WORKFLOW}")" = '${{ steps.local-server.outputs.url || inputs.host-url || '\''https://sonarcloud.io'\'' }}' ]
-  args="$(yq -r "${step} | .with.args" "${WORKFLOW}")"
-  # The last definition of a property wins, so local overrides must follow caller arguments.
+  [ "$(yq -r "${token_scan} | .env.SONAR_HOST_URL" "${WORKFLOW}")" = '${{ inputs.host-url || '\''https://sonarcloud.io'\'' }}' ]
+  [ "$(yq -r "${local_scan} | .if" "${WORKFLOW}")" = "steps.config.outputs.local-server == 'true'" ]
+  [ "$(yq -r "${local_scan} | .uses" "${WORKFLOW}")" = '$/.github/actions/sast' ]
   # shellcheck disable=SC2016
-  [[ "${args}" == *'${{ inputs.args }}'*'-Dsonar.host.url={0} -Dsonar.projectKey={1}'*" || '' }}" ]]
-}
-
-@test "The temporary local server is digest-pinned, tracked by Renovate, loopback-only, and always removed" {
-  local image manager start
-  image="$(yq -r '.jobs."sonarqube-scan".env.SONARQUBE_IMAGE' "${WORKFLOW}")"
-  [[ "${image}" =~ ^sonarqube:[0-9.]+-community@sha256:[a-f0-9]{64}$ ]]
-  manager="$(jq -r '.customManagers[] | select(.description == "Update digest-pinned Docker image variables in GitHub Actions workflows") | .matchStrings[0]' "${REPO_ROOT}/.github/renovate.json")"
-  jq -Rse --arg pattern "${manager}" '[capture($pattern; "g")] | map(select(.depName == "sonarqube")) | length == 1' "${WORKFLOW}"
-  start="$(yq -r '.jobs."sonarqube-scan".steps[] | select(.id == "local-server") | .run' "${WORKFLOW}")"
-  [[ "${start}" == *'--publish 127.0.0.1::9000'* ]]
-  [ "$(yq -r '.jobs."sonarqube-scan".steps[-1].name' "${WORKFLOW}")" = 'Remove temporary local SonarQube server' ]
-  [ "$(yq -r '.jobs."sonarqube-scan".steps[-1].if' "${WORKFLOW}")" = "always() && steps.local-server.outputs.container != ''" ]
-}
-
-run_collect() {
-  local script="${BATS_TEST_TMPDIR}/report.sh"
-  mkdir -p "${BATS_TEST_TMPDIR}/bin"
-  cat > "${BATS_TEST_TMPDIR}/bin/curl" << 'SH'
-#!/usr/bin/env bash
-case "${!#}" in
-  */api/ce/component*) printf '{"queue":[],"current":{"status":"%s"}}' "${CE_STATUS:-SUCCESS}" ;;
-  *impactSoftwareQualities=SECURITY*) cat "${SECURITY_RESPONSE}" ;;
-esac
-SH
-  chmod +x "${BATS_TEST_TMPDIR}/bin/curl"
-  yq -r '.jobs."sonarqube-scan".steps[] | select(.name == "Collect findings from the temporary local server") | .run' "${WORKFLOW}" > "${script}"
-  run env "PATH=${BATS_TEST_TMPDIR}/bin:${PATH}" "RUNNER_TEMP=${BATS_TEST_TMPDIR}" SONAR_TOKEN=dummy \
-    SONAR_HOST_URL=http://127.0.0.1:9000 LOCAL_PROJECT_KEY=local-scan "SARIF_FILE=${BATS_TEST_TMPDIR}/sonarqube.sarif" \
-    "SECURITY_RESPONSE=${BATS_TEST_TMPDIR}/security.json" "$@" bash -euo pipefail "${script}"
-}
-
-@test "Local server reports its security findings as SARIF" {
-  cat > "${BATS_TEST_TMPDIR}/security.json" << 'JSON'
-{"paging":{"total":2},"issues":[
-  {"component":"local-scan:src/<b>.py","line":3,"rule":"python:S1","message":"bad\n::error::injected ##[error]x","impacts":[{"softwareQuality":"SECURITY","severity":"BLOCKER"}]},
-  {"component":"local-scan:a.py","rule":"python:S2","message":"meh","impacts":[{"softwareQuality":"RELIABILITY","severity":"HIGH"},{"softwareQuality":"SECURITY","severity":"MEDIUM"}]}]}
-JSON
-  run_collect
-  [ "${status}" -eq 0 ]
-  jq -e '.runs[0] | .tool.driver.name == "SonarQube" and [.results[] | [.ruleId, .level, .message.text, (.locations[0].physicalLocation | .artifactLocation.uri, .region.startLine)]] == [
-    ["python:S1", "error", "bad\n::error::injected ##[error]x", "src/<b>.py", 3], ["python:S2", "warning", "meh", "a.py", 1]]' "${BATS_TEST_TMPDIR}/sonarqube.sarif"
-}
-
-@test "Local server scans accept no security findings and fail on a failed analysis" {
-  echo '{"paging":{"total":0},"issues":[]}' > "${BATS_TEST_TMPDIR}/security.json"
-  run_collect
-  [ "${status}" -eq 0 ]
-  jq -e '.runs[0].results == []' "${BATS_TEST_TMPDIR}/sonarqube.sarif"
-  run_collect CE_STATUS=FAILED
-  [ "${status}" -eq 1 ]
-  [[ "${output}" == *'could not process the analysis (FAILED)'* ]]
-}
-
-@test "Local server scans fail when SonarQube returns only part of the findings" {
-  jq -n '{paging: {total: 10001}, issues: [range(500) | {component: "local-scan:a.py", line: 1, rule: "python:S1", message: "m", impacts: [{softwareQuality: "SECURITY", severity: "LOW"}]}]}' \
-    > "${BATS_TEST_TMPDIR}/security.json"
-  run_collect
-  [ "${status}" -eq 1 ]
-  [[ "${output}" == *'returned only part of its findings'* ]]
-  [ ! -e "${BATS_TEST_TMPDIR}/sonarqube.sarif" ]
-  jq '.paging.total = 10000' "${BATS_TEST_TMPDIR}/security.json" > "${BATS_TEST_TMPDIR}/full.json"
-  mv "${BATS_TEST_TMPDIR}/full.json" "${BATS_TEST_TMPDIR}/security.json"
-  run_collect
-  [ "${status}" -eq 0 ]
-  jq -e '.runs[0].results | length == 10000' "${BATS_TEST_TMPDIR}/sonarqube.sarif"
+  [ "$(yq -o=json -I=0 "${local_scan} | .with" "${WORKFLOW}")" = '{"scanner":"sonarqube","path":"${{ inputs.package-path }}","includes":"${{ inputs.includes }}","args":"${{ inputs.args }}","fail-on":"${{ inputs.fail-on }}","report-to":"${{ inputs.report-to }}"}' ]
 }
