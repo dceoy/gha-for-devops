@@ -39,6 +39,10 @@ on:
         type: string
         default: auto
         description: Where to report the findings of the temporary local server besides the job summary (code-scanning, pr-review, or auto)
+      scan-id:
+        type: string
+        default: null
+        description: Stable name for the scan, unique among the repository's SonarQube scans on the temporary local server (letters, digits, dots, underscores, and hyphens; at most 100); empty derives one from the workflow name and the inputs, so changing those starts a new scan and leaves the old one's findings behind
       runs-on:
         type: string
         default: ubuntu-latest
@@ -138,3 +142,4 @@ jobs:
           args: ${{ inputs.args }}
           fail-on: ${{ inputs.fail-on }}
           report-to: ${{ inputs.report-to }}
+          scan-id: ${{ inputs.scan-id }}

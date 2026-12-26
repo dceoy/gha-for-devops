@@ -81,5 +81,5 @@ CASES
   [ "$(yq -r "${local_scan} | .if" "${WORKFLOW}")" = "steps.config.outputs.local-server == 'true'" ]
   [ "$(yq -r "${local_scan} | .uses" "${WORKFLOW}")" = '$/.github/actions/sast' ]
   # shellcheck disable=SC2016
-  [ "$(yq -o=json -I=0 "${local_scan} | .with" "${WORKFLOW}")" = '{"scanner":"sonarqube","path":"${{ inputs.package-path }}","includes":"${{ inputs.includes }}","args":"${{ inputs.args }}","fail-on":"${{ inputs.fail-on }}","report-to":"${{ inputs.report-to }}"}' ]
+  [ "$(yq -o=json -I=0 "${local_scan} | .with" "${WORKFLOW}")" = '{"scanner":"sonarqube","path":"${{ inputs.package-path }}","includes":"${{ inputs.includes }}","args":"${{ inputs.args }}","fail-on":"${{ inputs.fail-on }}","report-to":"${{ inputs.report-to }}","scan-id":"${{ inputs.scan-id }}"}' ]
 }

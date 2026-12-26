@@ -58,6 +58,11 @@ scanner: "codeql"|scanner must be
 scanner: "semgrep", "fail-on": "critical"|fail-on must be
 scanner: "semgrep", "report-to": "slack"|report-to must be
 scanner: "semgrep", "exclude-cooldown-rules": "yes"|exclude-cooldown-rules must be
+scanner: "semgrep", "scan-id": "-api"|scan-id must
+scanner: "semgrep", "scan-id": "my api"|scan-id must
+scanner: "semgrep", "scan-id": "api/"|scan-id must
+scanner: "semgrep", "scan-id": "api\nreport-to=x"|scan-id must
+scanner: "semgrep", "scan-id": ("a" * 101)|scan-id must
 CASES
 }
 
@@ -121,6 +126,19 @@ CASES
   [ "$(output_of category)" != "${api}" ]
   prepare 'scanner: "sonarqube", args: "-Dsonar.sources=api"'
   [ "$(output_of category)" = "${api}" ]
+}
+
+@test "scan-id keeps the category when the workflow name or the inputs change" {
+  prepare 'scanner: "semgrep", config: "p/python", "scan-id": "api_1.2-x"'
+  [ "$(output_of category)" = api_1.2-x ]
+  export WORKFLOW=Renamed
+  prepare 'scanner: "semgrep", path: "src", includes: "*.py", "scan-id": "api_1.2-x"'
+  [ "$(output_of category)" = api_1.2-x ]
+  for scanner in opengrep bearer trivy sonarqube; do
+    prepare "scanner: \"${scanner}\", \"scan-id\": (\"a\" * 100)"
+    [ "${status}" -eq 0 ]
+    [ "$(output_of category)" = "$(printf 'a%.0s' {1..100})" ]
+  done
 }
 
 @test "Each scan gets its own directory" {

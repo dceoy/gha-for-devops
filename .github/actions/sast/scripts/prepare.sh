@@ -19,7 +19,7 @@ supported="$(jq -cen --arg scanner "${scanner}" '
   | {semgrep: $semgrep, opengrep: $semgrep, bearer: ["languages"], sonarqube: ["includes", "args"], trivy: ["config", "languages"]}[$scanner]
 ')" || fail "scanner must be semgrep, opengrep, bearer, sonarqube, or trivy."
 unsupported="$(jq -r --argjson supported "${supported}" '
-  to_entries | map(select((.value // "") != "").key) - $supported - ["scanner", "path", "fail-on", "report-to"] | join(", ")
+  to_entries | map(select((.value // "") != "").key) - $supported - ["scanner", "path", "fail-on", "report-to", "scan-id"] | join(", ")
 ' <<< "${INPUTS}")"
 if [[ -n "${unsupported}" ]]; then
   fail "The ${scanner} scanner does not support these inputs: ${unsupported}."
@@ -53,6 +53,11 @@ if [[ "${report_to}" == pr-review && -z "${PULL_REQUEST}" ]]; then
   report_to=
 fi
 
+scan_id="$(input scan-id)"
+if [[ -n "${scan_id}" && ! "${scan_id}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$ ]]; then
+  fail "scan-id must start with a letter or digit and contain only letters, digits, dots, underscores, and hyphens (at most 100)."
+fi
+
 scanner_tool=
 case "${scanner}" in
   opengrep) scanner_tool="aqua:opengrep/opengrep@${OPENGREP_VERSION}" ;;
@@ -70,6 +75,7 @@ category="$(jq -r --arg workflow "${WORKFLOW}" --arg args "${args:+$(sha256sum <
   "\($workflow) / \(.path) / \([.config, .includes, ."file-names", .languages, $args] | map(select((. // "") != "")) | join(" "))"
   | gsub("\\s+"; " ")
 ' <<< "${INPUTS}")"
+category="${scan_id:-${category}}"
 
 {
   echo "directory=${directory}"
