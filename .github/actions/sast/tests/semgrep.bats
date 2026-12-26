@@ -17,10 +17,15 @@ printf '%s\n' "$@" > "${CALL_LOG}"
 printf '%s' "${SCAN_RESULT}" > "${SARIF_FILE}.raw"
 exit "${SCANNER_EXIT_CODE:-0}"
 SH
-  chmod +x "${BATS_TEST_TMPDIR}/bin/scanner"
+  cat > "${BATS_TEST_TMPDIR}/bin/mise" << 'SH'
+#!/usr/bin/env bash
+[[ "${*:1:4}" == "--no-config x ${TOOL} --" ]] || exit 99
+exec "${@:5}"
+SH
+  chmod +x "${BATS_TEST_TMPDIR}/bin/scanner" "${BATS_TEST_TMPDIR}/bin/mise"
   ln -sf scanner "${BATS_TEST_TMPDIR}/bin/opengrep"
   ln -sf scanner "${BATS_TEST_TMPDIR}/bin/uvx"
-  run env "PATH=${BATS_TEST_TMPDIR}/bin:${PATH}" "SCANNER=$1" CONFIG= INCLUDES= FILE_NAMES= EXCLUDE_RULES= EXCLUDE_COOLDOWN_RULES= \
+  run env "PATH=${BATS_TEST_TMPDIR}/bin:${PATH}" "SCANNER=$1" TOOL=aqua:opengrep/opengrep@1.0.1 CONFIG= INCLUDES= FILE_NAMES= EXCLUDE_RULES= EXCLUDE_COOLDOWN_RULES= \
     "${@:2}" "${BATS_TEST_DIRNAME}/../scripts/semgrep.sh"
 }
 

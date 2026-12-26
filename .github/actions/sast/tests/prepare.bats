@@ -4,7 +4,7 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   export GITHUB_ACTION_PATH="${BATS_TEST_DIRNAME}/.." GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" RUNNER_TEMP="${BATS_TEST_TMPDIR}"
-  export WORKFLOW=CI VISIBILITY=public PULL_REQUEST=1
+  export WORKFLOW=CI VISIBILITY=public PULL_REQUEST=1 OPENGREP_VERSION=1.0.1 BEARER_VERSION=1.0.2 REVIEWDOG_VERSION=1.0.3
 }
 
 # The first argument holds the inputs that differ from the defaults, as jq object members.
@@ -90,20 +90,19 @@ CASES
 }
 
 @test "mise installs only the tools that the scan needs" {
-  local scanner report_to tools
-  while IFS='|' read -r scanner report_to tools; do
+  local scanner report_to scanner_tool report_tool
+  while IFS='|' read -r scanner report_to scanner_tool report_tool; do
     prepare "scanner: \"${scanner}\", \"report-to\": \"${report_to}\""
-    [ "$(output_of mise-tools)" = "${tools}" ]
-    for tool in ${tools}; do
-      yq -e ".tools | has(\"${tool}\")" "${GITHUB_ACTION_PATH}/mise.toml"
-    done
+    [ "${status}" -eq 0 ]
+    [ "$(output_of scanner-tool)" = "${scanner_tool}" ]
+    [ "$(output_of report-tool)" = "${report_tool}" ]
   done << 'CASES'
-semgrep|code-scanning|
-semgrep|pr-review|aqua:reviewdog/reviewdog
-opengrep|code-scanning|aqua:opengrep/opengrep
-bearer|pr-review|aqua:Bearer/bearer aqua:reviewdog/reviewdog
+semgrep|code-scanning||
+semgrep|pr-review||aqua:reviewdog/reviewdog@1.0.3
+opengrep|code-scanning|aqua:opengrep/opengrep@1.0.1|
+bearer|pr-review|aqua:Bearer/bearer@1.0.2|aqua:reviewdog/reviewdog@1.0.3
+trivy|code-scanning||
 CASES
-  [[ "$(output_of mise-hash)" =~ ^[a-f0-9]{16}$ ]]
 }
 
 @test "The category tells scans of different files apart and stays on one line" {
@@ -128,7 +127,7 @@ CASES
   local first
   prepare 'scanner: "semgrep"'
   first="$(output_of directory)"
-  cmp "${first}/mise.toml" "${GITHUB_ACTION_PATH}/mise.toml"
+  [ -d "${first}" ]
   prepare 'scanner: "semgrep"'
   [ "$(output_of directory)" != "${first}" ]
 }

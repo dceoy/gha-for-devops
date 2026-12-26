@@ -30,15 +30,46 @@ step() {
   done
 }
 
-@test "mise installs the pinned tools outside the checkout and ignores other configuration" {
-  local version
+@test "mise installs the pinned tools outside the checkout and ignores every configuration" {
+  local tool
   [ "$(step 'Set up tools with mise' '.with.working_directory')" = "\${{ steps.prepare.outputs.directory }}" ]
-  [ "$(step 'Set up tools with mise' '.env.MISE_CEILING_PATHS')" = "\${{ runner.temp }}" ]
+  [ "$(step 'Set up tools with mise' '.env.MISE_NO_CONFIG')" = true ]
   [ "$(step 'Set up tools with mise' '.env.MISE_TRUSTED_CONFIG_PATHS')" = "\${{ runner.temp }}" ]
   [ "$(step 'Set up tools with mise' '.with.add_shims_to_path')" = false ]
-  while IFS= read -r version; do
-    [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-  done < <(yq -r '.tools[]' "${BATS_TEST_DIRNAME}/../mise.toml")
+  [ "$(step 'Set up tools with mise' '.with.install_args')" = "\${{ steps.prepare.outputs.scanner-tool }} \${{ steps.prepare.outputs.report-tool }}" ]
+  [ "$(step 'Set up tools with mise' '.with.cache')" = true ]
+  for tool in OPENGREP BEARER REVIEWDOG; do
+    [[ "$(step 'Check inputs' ".env.${tool}_VERSION")" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+  done
+}
+
+@test "The steps run the tools that the action installed" {
+  [ "$(step 'Run Semgrep or Opengrep' '.env.TOOL')" = "\${{ steps.prepare.outputs.scanner-tool }}" ]
+  [ "$(step 'Run Bearer' '.env.TOOL')" = "\${{ steps.prepare.outputs.scanner-tool }}" ]
+  [ "$(step 'Report as pull request review comments' '.env.TOOL')" = "\${{ steps.prepare.outputs.report-tool }}" ]
+  [ "$(step 'Report as pull request review comments' '.run')" \
+    = "mise --no-config x \"\${TOOL}\" -- reviewdog -f=sarif -name=\"\${NAME}\" -reporter=github-pr-review -filter-mode=added < \"\${REPORT}\"" ]
+}
+
+@test "mise --no-config ignores the scanned repository's configuration" {
+  command -v mise > /dev/null || skip "mise is not installed"
+  mkdir "${BATS_TEST_TMPDIR}/repo"
+  cd "${BATS_TEST_TMPDIR}/repo" || return
+  cat > mise.toml << 'TOML'
+[env]
+FROM_REPOSITORY = "loaded"
+[hooks]
+preinstall = "touch hook-ran"
+[tools]
+"aqua:example/does-not-exist" = "1.0.0"
+TOML
+  export MISE_TRUSTED_CONFIG_PATHS="${BATS_TEST_TMPDIR}"
+  [ "$(mise env --json 2> /dev/null | jq -r .FROM_REPOSITORY)" = loaded ]
+  # shellcheck disable=SC2016
+  run --separate-stderr mise --no-config x -- bash -c 'echo "${FROM_REPOSITORY:-ignored}"'
+  [ "${status}" -eq 0 ]
+  [ "${output}" = ignored ]
+  [ ! -e hook-ran ]
 }
 
 @test "Semgrep dependencies observe a one-day cooldown" {
