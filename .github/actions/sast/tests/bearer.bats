@@ -20,9 +20,14 @@ SH
 #!/usr/bin/env bash
 printf '%s\n' "$*" > "${CALL_LOG}.git"
 SH
-  chmod +x "${BATS_TEST_TMPDIR}/bin/bearer" "${BATS_TEST_TMPDIR}/bin/git"
+  cat > "${BATS_TEST_TMPDIR}/bin/mise" << 'SH'
+#!/usr/bin/env bash
+[[ "${*:1:4}" == "--no-config x ${TOOL} --" ]] || exit 99
+exec "${@:5}"
+SH
+  chmod +x "${BATS_TEST_TMPDIR}"/bin/*
   run env "PATH=${BATS_TEST_TMPDIR}/bin:${PATH}" "DIRECTORY=${BATS_TEST_TMPDIR}" "SARIF_FILE=${SARIF_FILE}" \
-    BEARER_RULES_VERSION=v1.2.3 LANGUAGES= "$@" "${BATS_TEST_DIRNAME}/../scripts/bearer.sh"
+    TOOL=aqua:Bearer/bearer@1.0.2 BEARER_RULES_VERSION=v1.2.3 LANGUAGES= "$@" "${BATS_TEST_DIRNAME}/../scripts/bearer.sh"
 }
 
 @test "Bearer uses only the pinned rules and does not look up versions online" {

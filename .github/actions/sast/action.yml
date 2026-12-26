@@ -39,31 +39,42 @@ runs:
         WORKFLOW: ${{ github.workflow }}
         VISIBILITY: ${{ github.repository_visibility }}
         PULL_REQUEST: ${{ github.event.pull_request.number }}
+        # renovate: datasource=github-releases depName=opengrep/opengrep
+        OPENGREP_VERSION: 2.2.0
+        # renovate: datasource=github-releases depName=Bearer/bearer
+        BEARER_VERSION: 2.1.3
+        # renovate: datasource=github-releases depName=reviewdog/reviewdog
+        REVIEWDOG_VERSION: 0.21.3
       run: '"${GITHUB_ACTION_PATH}/scripts/prepare.sh"'
     - name: Set up uv
       if: inputs.scanner == 'semgrep'
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       with:
         enable-cache: auto
+    # The later steps run the tools with "mise --no-config x", which ignores the mise configuration of the scanned repository.
+    # Installing them here first lets the action cache them; it saves no cache without an installation.
     - name: Set up tools with mise
-      if: steps.prepare.outputs.mise-tools != ''
+      if: steps.prepare.outputs.scanner-tool != '' || steps.prepare.outputs.report-tool != ''
       uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01  # v5.6.2
       env:
-        MISE_CEILING_PATHS: ${{ runner.temp }}
+        MISE_NO_CONFIG: 'true'
+        # Without a value, the action makes mise trust the checkout in every later step of the job.
         MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}
         MISE_USE_VERSIONS_HOST_TRACK: 'false'
       with:
+        # In the checkout, the action would also apply the repository's lock file.
         working_directory: ${{ steps.prepare.outputs.directory }}
-        install_args: ${{ steps.prepare.outputs.mise-tools }}
+        install_args: ${{ steps.prepare.outputs.scanner-tool }} ${{ steps.prepare.outputs.report-tool }}
         add_shims_to_path: false
         cache: true
-        cache_key_prefix: sast-${{ steps.prepare.outputs.mise-hash }}
+        cache_key_prefix: sast
     - name: Run Semgrep or Opengrep
       if: inputs.scanner == 'semgrep' || inputs.scanner == 'opengrep'
       shell: bash
       working-directory: ${{ inputs.path }}
       env:
         SCANNER: ${{ inputs.scanner }}
+        TOOL: ${{ steps.prepare.outputs.scanner-tool }}
         CONFIG: ${{ inputs.config }}
         INCLUDES: ${{ inputs.includes }}
         FILE_NAMES: ${{ inputs.file-names }}
@@ -79,6 +90,7 @@ runs:
       env:
         # renovate: datasource=github-releases depName=Bearer/bearer-rules
         BEARER_RULES_VERSION: v0.48.4
+        TOOL: ${{ steps.prepare.outputs.scanner-tool }}
         LANGUAGES: ${{ inputs.languages }}
         DIRECTORY: ${{ steps.prepare.outputs.directory }}
         SARIF_FILE: ${{ steps.prepare.outputs.directory }}/scan.sarif
@@ -158,10 +170,11 @@ runs:
       continue-on-error: true
       env:
         REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
+        TOOL: ${{ steps.prepare.outputs.report-tool }}
         # reviewdog deletes the outdated comments that carry the same name, so the name tells scans apart.
         NAME: ${{ inputs.scanner }} / ${{ steps.prepare.outputs.category }}
         REPORT: ${{ steps.prepare.outputs.directory }}/report.sarif
-      run: reviewdog -f=sarif -name="${NAME}" -reporter=github-pr-review -filter-mode=added < "${REPORT}"
+      run: mise --no-config x "${TOOL}" -- reviewdog -f=sarif -name="${NAME}" -reporter=github-pr-review -filter-mode=added < "${REPORT}"
     - name: Enforce the severity threshold
       if: steps.report.outputs.blocking != '0'
       shell: bash

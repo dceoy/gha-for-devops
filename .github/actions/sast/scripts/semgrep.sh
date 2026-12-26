@@ -6,7 +6,7 @@ set -euo pipefail
 
 case "${SCANNER}" in
   semgrep) command=(uvx semgrep scan --metrics off) tool_name='Semgrep OSS' ;;
-  opengrep) command=(opengrep scan) tool_name=opengrep ;;
+  opengrep) command=(mise --no-config x "${TOOL}" -- opengrep scan) tool_name=opengrep ;;
 esac
 
 args=()

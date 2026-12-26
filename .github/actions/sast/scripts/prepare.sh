@@ -53,17 +53,16 @@ if [[ "${report_to}" == pr-review && -z "${PULL_REQUEST}" ]]; then
   report_to=
 fi
 
-mise_tools=()
+scanner_tool=
 case "${scanner}" in
-  opengrep) mise_tools+=(aqua:opengrep/opengrep) ;;
-  bearer) mise_tools+=(aqua:Bearer/bearer) ;;
+  opengrep) scanner_tool="aqua:opengrep/opengrep@${OPENGREP_VERSION}" ;;
+  bearer) scanner_tool="aqua:Bearer/bearer@${BEARER_VERSION}" ;;
 esac
+report_tool=
 if [[ "${report_to}" == pr-review ]]; then
-  mise_tools+=(aqua:reviewdog/reviewdog)
+  report_tool="aqua:reviewdog/reviewdog@${REVIEWDOG_VERSION}"
 fi
 directory="$(mktemp -d "${RUNNER_TEMP}/sast.XXXXXX")"
-# Next to the action, mise would also apply the configuration and lock file of the repository that holds the action.
-cp "${GITHUB_ACTION_PATH}/mise.toml" "${directory}"
 
 # The category tells apart several scans by the same scanner in one commit. Arguments can hold private values, so only their hash is shown.
 args="$(input args)"
@@ -77,6 +76,6 @@ category="$(jq -r --arg workflow "${WORKFLOW}" --arg args "${args:+$(sha256sum <
   echo "blocking-levels=${blocking_levels}"
   echo "report-to=${report_to}"
   echo "category=${category}"
-  echo "mise-tools=${mise_tools[*]}"
-  echo "mise-hash=$(sha256sum < "${GITHUB_ACTION_PATH}/mise.toml" | cut -c1-16)"
+  echo "scanner-tool=${scanner_tool}"
+  echo "report-tool=${report_tool}"
 } >> "${GITHUB_OUTPUT}"

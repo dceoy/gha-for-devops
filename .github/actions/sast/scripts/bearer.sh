@@ -12,7 +12,7 @@ git clone --quiet --depth 1 --branch "${BEARER_RULES_VERSION}" https://github.co
 
 # The flags keep a repository's bearer.yml from switching off SAST, hiding severities or findings in unchanged code, timing out on trace logs, or changing the report; its skip-path and skip-rule still apply.
 # --quiet also returns a valid empty report when there is nothing to scan.
-bearer scan --scanner sast --report security --diff=false --log-level info --quiet --disable-version-check --disable-default-rules --external-rule-dir "${rules}/rules" \
+mise --no-config x "${TOOL}" -- bearer scan --scanner sast --report security --diff=false --log-level info --quiet --disable-version-check --disable-default-rules --external-rule-dir "${rules}/rules" \
   --language "${LANGUAGES}" --severity critical,high,medium,low,warning --exit-code 0 --format jsonv2 --output "${report}" .
 
 # Bearer exits with 0 even when it could not scan some files, for example after a timeout or a crash.

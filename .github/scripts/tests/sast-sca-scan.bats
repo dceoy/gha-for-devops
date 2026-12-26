@@ -207,7 +207,7 @@ const action = readFileSync(`${root}/${file}`, 'utf8');
 const found = JSON.parse(readFileSync(`${root}/.github/renovate.json`, 'utf8')).customManagers
   .filter(m => (m.fileMatch ?? m.managerFilePatterns).some(p => new RegExp(p.replace(/^\/(.*)\/$/, '$1')).test(file)))
   .flatMap(m => [...action.matchAll(new RegExp(m.matchStrings[0], 'g'))].map(x => x.groups.depName));
-assert.deepEqual(found.sort(), ['Bearer/bearer-rules', 'sonarqube']);
+assert.deepEqual(found.sort(), ['Bearer/bearer', 'Bearer/bearer-rules', 'opengrep/opengrep', 'reviewdog/reviewdog', 'sonarqube']);
 JS
 }
 
