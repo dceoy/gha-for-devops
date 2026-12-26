@@ -213,7 +213,7 @@ jobs:
       security-events: write
       pull-requests: write
     if: inputs.use-semgrep || inputs.use-opengrep
-    uses: dceoy/sast-action/.github/workflows/sast-scan.yml@06a628cb5275e02aec2228e446b7f1e6182daf12
+    uses: dceoy/sast-action/.github/workflows/sast-scan.yml@4d1b7abc38336ef39fe7a8d02279011d3738ecd0  # v0.2.0
     with:
       runs-on: ${{ inputs.security-runs-on }}
       package-path: ${{ inputs.search-path }}
