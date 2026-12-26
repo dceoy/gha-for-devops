@@ -46,7 +46,7 @@ on:
       trivy-scanners:
         type: string
         default: vuln,secret
-        description: Trivy scanners to run; sast-scan.yml covers misconfigurations
+        description: Trivy scanners to run; the SAST scan covers misconfigurations
       trivy-severity:
         type: string
         default: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL

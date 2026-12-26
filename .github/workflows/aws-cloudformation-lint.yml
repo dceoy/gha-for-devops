@@ -170,7 +170,7 @@ jobs:
       contents: read
       security-events: write
       pull-requests: write
-    uses: $/.github/workflows/sast-scan.yml
+    uses: dceoy/sast-action/.github/workflows/sast-scan.yml@06a628cb5275e02aec2228e446b7f1e6182daf12
     with:
       package-path: ${{ inputs.search-path }}
       use-semgrep: false

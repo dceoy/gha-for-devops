@@ -199,9 +199,6 @@ workflows:
     '.github/workflows/renovate.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'renovatebot/github-action@cd01a7e29b5091242878d716318b19d554f7ee30'
-    '.github/workflows/sast-scan.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'dceoy/sast-action@9df0d7530979711e08949770faf61cff7c2477e2'
     '.github/workflows/sca-scan.yml': []
     '.github/workflows/scorecard.yml':
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
@@ -399,17 +396,6 @@ dependencies:
         repo_id: 735298439
         uses:
             - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-    'dceoy/sast-action@9df0d7530979711e08949770faf61cff7c2477e2':
-        ref: 'v0.0.1'
-        commit: 'sha1-9df0d7530979711e08949770faf61cff7c2477e2'
-        owner_id: 1938249
-        repo_id: 1512773334
-        uses:
-            - 'aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25'
-            - 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951'
-            - 'github/codeql-action@536ab0cf61cdc964bbc218ac93b5274e7c297b2c'
-            - 'jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01'
-            - 'sonarsource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079'
     'dceoy/setup-terragrunt@06beff886a867a93a2db8af2ae93421e725a614d':
         ref: 'v2.0.1'
         commit: 'sha1-06beff886a867a93a2db8af2ae93421e725a614d'
@@ -574,11 +560,6 @@ dependencies:
         commit: 'sha1-3d0d9888cb7fd7b750713d6e236d1fcb99157228'
         owner_id: 2242
         repo_id: 204253808
-    'sonarsource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079':
-        ref: 'v9.0.0'
-        commit: 'sha1-df8fcbf68e4d0aa897a60b23717c13dec6bfe079'
-        owner_id: 545988
-        repo_id: 366408409
     'terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337':
         ref: 'v6.3.2'
         commit: 'sha1-6ffdbaa3be476b3431f7275c26966ef32ff60337'
