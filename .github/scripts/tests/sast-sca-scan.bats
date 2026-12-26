@@ -151,50 +151,38 @@ JS
 }
 
 @test "SAST workflow enables every scanner by default and runs each through the action" {
-  local job scanner inputs
+  local job scanner runs_on inputs
   for job in semgrep opengrep bearer sonarqube trivy-misconfig; do
     [ "$(yq -r ".on.workflow_call.inputs.\"use-${job}\".default" "${SAST_WORKFLOW}")" = true ]
     [ "$(yq -r ".jobs.\"${job}\".if" "${SAST_WORKFLOW}")" = "inputs.use-${job}" ]
     [ "$(yq -o=json -I=0 ".jobs.\"${job}\".permissions" "${SAST_WORKFLOW}")" = '{"contents":"read","security-events":"write","pull-requests":"write"}' ]
   done
-  while read -r job scanner inputs; do
-    [ "$(yq -r ".jobs.\"${job}\".\"runs-on\"" "${SAST_WORKFLOW}")" = "\${{ inputs.runs-on }}" ]
+  while read -r job scanner runs_on inputs; do
+    [ "$(yq -r ".jobs.\"${job}\".\"runs-on\"" "${SAST_WORKFLOW}")" = "\${{ inputs.${runs_on} }}" ]
     [ "$(yq -r ".jobs.\"${job}\".steps[-1].uses" "${SAST_WORKFLOW}")" = '$/.github/actions/sast' ]
     [ "$(yq -r ".jobs.\"${job}\".steps[-1].with | to_entries | map(.key + \"=\" + (.value | sub(\"^.*inputs\.\", \"\") | sub(\" }}\", \"\"))) | join(\" \")" "${SAST_WORKFLOW}")" \
       = "scanner=${scanner} path=package-path ${inputs} fail-on=sast-fail-on report-to=sast-report-to scan-id=sast-scan-id" ]
   done << 'JOBS'
-semgrep semgrep includes=includes file-names=sast-file-names exclude-cooldown-rules=semgrep-exclude-cooldown-rules
-opengrep opengrep config=opengrep-config includes=includes file-names=sast-file-names exclude-rules=opengrep-exclude-rules
-bearer bearer languages=bearer-languages
-trivy-misconfig trivy config=trivy-misconfig-config languages=trivy-misconfig-scanners
+semgrep semgrep runs-on includes=includes file-names=sast-file-names exclude-cooldown-rules=semgrep-exclude-cooldown-rules
+opengrep opengrep runs-on config=opengrep-config includes=includes file-names=sast-file-names exclude-rules=opengrep-exclude-rules
+bearer bearer runs-on languages=bearer-languages
+sonarqube sonarqube sonarqube-runs-on includes=includes args=sonarqube-args
+trivy-misconfig trivy runs-on config=trivy-misconfig-config languages=trivy-misconfig-scanners
 JOBS
 }
 
 @test "The action knows every input that the workflows pass" {
-  local file inputs
+  local inputs
   inputs="$(yq -o=json '.inputs | keys' "${REPO_ROOT}/.github/actions/sast/action.yml")"
-  for file in sast-scan sonarqube; do
-    yq -o=json '[.jobs[].steps[]? | select(.uses == "$/.github/actions/sast") | .with | keys] | flatten' "${REPO_ROOT}/.github/workflows/${file}.yml" \
-      | jq -e --argjson inputs "${inputs}" 'length > 0 and . - $inputs == []'
-  done
+  yq -o=json '[.jobs[].steps[]? | select(.uses == "$/.github/actions/sast") | .with | keys] | flatten' "${SAST_WORKFLOW}" \
+    | jq -e --argjson inputs "${inputs}" 'length > 0 and . - $inputs == []'
 }
 
-@test "SAST workflow forwards every SonarQube input and secret" {
-  local input caller_input callee="${REPO_ROOT}/.github/workflows/sonarqube.yml"
-  while IFS= read -r input; do
-    case "${input}" in
-      package-path | includes) caller_input="${input}" ;;
-      fail-on | report-to | scan-id) caller_input="sast-${input}" ;;
-      *) caller_input="sonarqube-${input}" ;;
-    esac
-    [ "$(yq -r ".jobs.sonarqube.with.\"${input}\"" "${SAST_WORKFLOW}")" = "\${{ inputs.${caller_input} }}" ]
-    [ "$(yq -r ".on.workflow_call.inputs.\"${caller_input}\".default" "${SAST_WORKFLOW}")" = "$(yq -r ".on.workflow_call.inputs.\"${input}\".default" "${callee}")" ]
-  done < <(yq -r '.on.workflow_call.inputs | keys | .[]' "${callee}")
-  for input in SONAR_TOKEN SONAR_ROOT_CERT; do
-    [ "$(yq -r ".on.workflow_call.secrets.${input}.required" "${callee}")" = false ]
-    [ "$(yq -r ".on.workflow_call.secrets.${input}.required" "${SAST_WORKFLOW}")" = false ]
-    [ "$(yq -r ".jobs.sonarqube.secrets.${input}" "${SAST_WORKFLOW}")" = "\${{ secrets.${input} }}" ]
-  done
+@test "The SonarQube job checks out the full history and takes no server, token, or quality gate" {
+  [ "$(yq -o=json -I=0 '.jobs.sonarqube.steps[0].with' "${SAST_WORKFLOW}")" = '{"fetch-depth":0,"persist-credentials":false}' ]
+  [ "$(yq -o=json -I=0 '.on.workflow_call.inputs | keys | map(select(test("^sonarqube-")))' "${SAST_WORKFLOW}")" = '["sonarqube-args","sonarqube-runs-on"]' ]
+  [ "$(yq -r '.on.workflow_call.inputs."sonarqube-runs-on".default' "${SAST_WORKFLOW}")" = ubuntu-latest ]
+  [ "$(yq -r '.on.workflow_call | has("secrets")' "${SAST_WORKFLOW}")" = false ]
 }
 
 @test "Renovate tracks the versions that the SAST action declares in its steps" {
