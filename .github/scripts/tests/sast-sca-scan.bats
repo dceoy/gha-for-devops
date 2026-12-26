@@ -4,7 +4,6 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   REPO_ROOT="$(git -C "${BATS_TEST_DIRNAME}" rev-parse --show-toplevel)"
-  SAST_WORKFLOW="${REPO_ROOT}/.github/workflows/sast-scan.yml"
   SCA_WORKFLOW="${REPO_ROOT}/.github/workflows/sca-scan.yml"
   OSV_WORKFLOW="${REPO_ROOT}/.github/workflows/osv-scanner.yml"
   OWASP_WORKFLOW="${REPO_ROOT}/.github/workflows/owasp-dep-scan.yml"
@@ -150,32 +149,10 @@ JS
   run ! grep -Fq 'aquasecurity/trivy-action@' "$SCA_WORKFLOW"
 }
 
-@test "SAST workflow enables every scanner by default and runs each through the action" {
-  local job scanner runs_on inputs
-  for job in semgrep opengrep bearer sonarqube trivy-misconfig; do
-    [ "$(yq -r ".on.workflow_call.inputs.\"use-${job}\".default" "${SAST_WORKFLOW}")" = true ]
-    [ "$(yq -r ".jobs.\"${job}\".if" "${SAST_WORKFLOW}")" = "inputs.use-${job}" ]
-    [ "$(yq -o=json -I=0 ".jobs.\"${job}\".permissions" "${SAST_WORKFLOW}")" = '{"contents":"read","security-events":"write","pull-requests":"write"}' ]
-  done
-  while read -r job scanner runs_on inputs; do
-    [ "$(yq -r ".jobs.\"${job}\".\"runs-on\"" "${SAST_WORKFLOW}")" = "\${{ inputs.${runs_on} }}" ]
-    [[ "$(yq -r ".jobs.\"${job}\".steps[-1].uses" "${SAST_WORKFLOW}")" =~ ^dceoy/sast-action@[a-f0-9]{40}$ ]]
-    [ "$(yq -r ".jobs.\"${job}\".steps[-1].with | to_entries | map(.key + \"=\" + (.value | sub(\"^.*inputs\.\", \"\") | sub(\" }}\", \"\"))) | join(\" \")" "${SAST_WORKFLOW}")" \
-      = "scanner=${scanner} path=package-path ${inputs} fail-on=sast-fail-on report-to=sast-report-to scan-id=sast-scan-id" ]
-  done << 'JOBS'
-semgrep semgrep runs-on includes=includes file-names=sast-file-names exclude-cooldown-rules=semgrep-exclude-cooldown-rules
-opengrep opengrep runs-on config=opengrep-config includes=includes file-names=sast-file-names exclude-rules=opengrep-exclude-rules
-bearer bearer runs-on languages=bearer-languages
-sonarqube sonarqube sonarqube-runs-on includes=includes args=sonarqube-args
-trivy-misconfig trivy runs-on config=trivy-misconfig-config languages=trivy-misconfig-scanners
-JOBS
-}
-
-@test "The SonarQube job checks out the full history and takes no server, token, or quality gate" {
-  [ "$(yq -o=json -I=0 '.jobs.sonarqube.steps[0].with' "${SAST_WORKFLOW}")" = '{"fetch-depth":0,"persist-credentials":false}' ]
-  [ "$(yq -o=json -I=0 '.on.workflow_call.inputs | keys | map(select(test("^sonarqube-")))' "${SAST_WORKFLOW}")" = '["sonarqube-args","sonarqube-runs-on"]' ]
-  [ "$(yq -r '.on.workflow_call.inputs."sonarqube-runs-on".default' "${SAST_WORKFLOW}")" = ubuntu-latest ]
-  [ "$(yq -r '.on.workflow_call | has("secrets")' "${SAST_WORKFLOW}")" = false ]
+@test "Every SAST caller uses the same pinned dceoy/sast-action workflow" {
+  local uses
+  uses="$(yq -r '.jobs[].uses | select(. == "*/sast-scan.yml@*")' "${REPO_ROOT}"/.github/workflows/*.yml | grep -v '^---$' | sort -u)"
+  [[ "${uses}" =~ ^dceoy/sast-action/\.github/workflows/sast-scan\.yml@[a-f0-9]{40}$ ]]
 }
 
 @test "Every workflow that forwards sast-report-to also declares and forwards sast-scan-id" {
@@ -194,7 +171,7 @@ JOBS
   for file in "${REPO_ROOT}"/.github/workflows/{*-lint-and-scan,shell-lint}.yml; do
     count=$((count + 1))
     name="${file##*/}"
-    [ "$(yq -r '.jobs."sast-scan".uses' "${file}")" = '$/.github/workflows/sast-scan.yml' ]
+    [[ "$(yq -r '.jobs."sast-scan".uses' "${file}")" == dceoy/sast-action/.github/workflows/sast-scan.yml@* ]]
     [ "$(yq -o=json -I=0 '.jobs."sast-scan".permissions' "${file}")" = '{"contents":"read","security-events":"write","pull-requests":"write"}' ]
     [ "$(yq -r '.jobs."sast-scan".with."sast-fail-on"' "${file}")" = "\${{ inputs.sast-fail-on }}" ]
     [ "$(yq -r '.on.workflow_call.inputs."sast-fail-on".default' "${file}")" = error ]
