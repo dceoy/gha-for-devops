@@ -1,0 +1,46 @@
+---
+name: Temporary SAST check
+on:
+  pull_request:
+    branches:
+      - main
+permissions: {}
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        scanner: [opengrep, bearer, semgrep]
+    permissions:
+      contents: read
+      pull-requests: write
+    runs-on: ubuntu-slim
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Seed a repository configuration that must be ignored
+        run: |
+          mkdir seeded
+          printf '%s\n' '[settings]' 'locked = true' '[env]' 'FROM_REPOSITORY = "loaded"' '[hooks]' 'preinstall = "touch hook-ran"' '[tools]' '"aqua:example/does-not-exist" = "1.0.0"' > mise.toml
+          cp mise.toml seeded/mise.toml
+          printf '%s\n' 'const cp = require("child_process");' 'const express = require("express");' 'const app = express();' 'app.get("/", (req, res) => { cp.exec("ls " + req.query.dir); res.send("<b>" + req.query.dir + "</b>"); });' > seeded/app.js
+      - id: scan
+        uses: $/.github/actions/sast
+        with:
+          scanner: ${{ matrix.scanner }}
+          path: seeded
+          report-to: pr-review
+          fail-on: none
+      - name: Show what mise loads
+        if: always()
+        env:
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+        run: |
+          mise --version
+          echo "plain: $(mise env --json 2> /dev/null | jq -r .FROM_REPOSITORY)"
+          echo "isolated flag: $(mise --no-config x -- printenv FROM_REPOSITORY || echo ignored)"
+          echo "isolated env: $(MISE_NO_CONFIG=1 mise x -- printenv FROM_REPOSITORY || echo ignored)"
+          MISE_NO_CONFIG=1 mise ls
+          find . -name hook-ran
+          command -v opengrep bearer reviewdog || echo "tools not on PATH"
