@@ -113,6 +113,17 @@ CASES
   [ "$(output_of category)" = 'CI / . / ' ]
 }
 
+@test "The category tells SonarQube scans with different arguments apart without showing the arguments" {
+  local api
+  prepare 'scanner: "sonarqube", args: "-Dsonar.sources=api"'
+  api="$(output_of category)"
+  [[ "${api}" =~ ^'CI / . / '[a-f0-9]{12}$ ]]
+  prepare 'scanner: "sonarqube", args: "-Dsonar.sources=web"'
+  [ "$(output_of category)" != "${api}" ]
+  prepare 'scanner: "sonarqube", args: "-Dsonar.sources=api"'
+  [ "$(output_of category)" = "${api}" ]
+}
+
 @test "Each scan gets its own directory" {
   local first
   prepare 'scanner: "semgrep"'

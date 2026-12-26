@@ -65,9 +65,10 @@ directory="$(mktemp -d "${RUNNER_TEMP}/sast.XXXXXX")"
 # Next to the action, mise would also apply the configuration and lock file of the repository that holds the action.
 cp "${GITHUB_ACTION_PATH}/mise.toml" "${directory}"
 
-# The category tells apart several scans by the same scanner in one commit.
-category="$(jq -r --arg workflow "${WORKFLOW}" '
-  "\($workflow) / \(.path) / \([.config, .includes, ."file-names", .languages] | map(select((. // "") != "")) | join(" "))"
+# The category tells apart several scans by the same scanner in one commit. Arguments can hold private values, so only their hash is shown.
+args="$(input args)"
+category="$(jq -r --arg workflow "${WORKFLOW}" --arg args "${args:+$(sha256sum <<< "${args}" | cut -c1-12)}" '
+  "\($workflow) / \(.path) / \([.config, .includes, ."file-names", .languages, $args] | map(select((. // "") != "")) | join(" "))"
   | gsub("\\s+"; " ")
 ' <<< "${INPUTS}")"
 
