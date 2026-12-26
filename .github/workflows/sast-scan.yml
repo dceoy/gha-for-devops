@@ -98,7 +98,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Scan with Semgrep
-        uses: dceoy/sast-action@e0187f61abeec2923498941f20a020c60ca3abcd
+        uses: dceoy/sast-action@c4a94d19c60498ba4d748f638150419c7bd28b3b
         with:
           scanner: semgrep
           path: ${{ inputs.package-path }}
@@ -121,7 +121,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Scan with Opengrep
-        uses: dceoy/sast-action@e0187f61abeec2923498941f20a020c60ca3abcd
+        uses: dceoy/sast-action@c4a94d19c60498ba4d748f638150419c7bd28b3b
         with:
           scanner: opengrep
           path: ${{ inputs.package-path }}
@@ -145,7 +145,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Scan with Bearer
-        uses: dceoy/sast-action@e0187f61abeec2923498941f20a020c60ca3abcd
+        uses: dceoy/sast-action@c4a94d19c60498ba4d748f638150419c7bd28b3b
         with:
           scanner: bearer
           path: ${{ inputs.package-path }}
@@ -167,7 +167,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Scan with SonarQube
-        uses: dceoy/sast-action@e0187f61abeec2923498941f20a020c60ca3abcd
+        uses: dceoy/sast-action@c4a94d19c60498ba4d748f638150419c7bd28b3b
         with:
           scanner: sonarqube
           path: ${{ inputs.package-path }}
@@ -189,7 +189,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Scan with Trivy
-        uses: dceoy/sast-action@e0187f61abeec2923498941f20a020c60ca3abcd
+        uses: dceoy/sast-action@c4a94d19c60498ba4d748f638150419c7bd28b3b
         with:
           scanner: trivy
           path: ${{ inputs.package-path }}

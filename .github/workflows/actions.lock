@@ -201,7 +201,7 @@ workflows:
         - 'renovatebot/github-action@cd01a7e29b5091242878d716318b19d554f7ee30'
     '.github/workflows/sast-scan.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'dceoy/sast-action@e0187f61abeec2923498941f20a020c60ca3abcd'
+        - 'dceoy/sast-action@c4a94d19c60498ba4d748f638150419c7bd28b3b'
     '.github/workflows/sca-scan.yml': []
     '.github/workflows/scorecard.yml':
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
@@ -399,9 +399,9 @@ dependencies:
         repo_id: 735298439
         uses:
             - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-    'dceoy/sast-action@e0187f61abeec2923498941f20a020c60ca3abcd':
+    'dceoy/sast-action@c4a94d19c60498ba4d748f638150419c7bd28b3b':
         ref: 'claude/project-thread-jp9rjl'
-        commit: 'sha1-e0187f61abeec2923498941f20a020c60ca3abcd'
+        commit: 'sha1-c4a94d19c60498ba4d748f638150419c7bd28b3b'
         owner_id: 1938249
         repo_id: 1512773334
         uses:
