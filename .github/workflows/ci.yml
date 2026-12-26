@@ -125,26 +125,6 @@ jobs:
       zizmor-search-path: .github
       go-version: stable
       python-version: 3
-  temporary-sonarqube-check:
-    if: github.event_name == 'pull_request'
-    permissions:
-      contents: read
-      security-events: write
-      pull-requests: write
-    uses: $/.github/workflows/sast-scan.yml
-    with:
-      use-semgrep: false
-      use-opengrep: false
-      use-bearer: false
-      use-trivy-misconfig: false
-      includes: |
-        *.py
-        *.js
-        *.yml
-      sonarqube-args: -Dsonar.sources=.github
-      sast-fail-on: none
-      sast-report-to: pr-review
-      sast-scan-id: temporary-sonarqube-check
   github-codeql-analysis:
     if: >
       github.event_name == 'push'
