@@ -28,6 +28,8 @@ inputs:
   report-to:
     description: Where to report findings besides the job summary (code-scanning, pr-review, or auto); code-scanning needs security-events write permission, pr-review needs pull-requests write permission, and auto uses code-scanning in public repositories and pr-review elsewhere
     default: auto
+  scan-id:
+    description: Stable name for the scan, unique among the repository's scans by the same scanner (letters, digits, dots, underscores, and hyphens; at most 100); empty derives one from the workflow name and the inputs, so changing those starts a new scan and leaves the old one's findings behind
 runs:
   using: composite
   steps:
@@ -53,8 +55,8 @@ runs:
         enable-cache: auto
     # The later steps run the tools with "mise --no-config x", which ignores the mise configuration of the scanned repository.
     # Installing them here first lets the action cache them; it saves no cache without an installation.
-    - name: Set up tools with mise
-      if: steps.prepare.outputs.scanner-tool != '' || steps.prepare.outputs.report-tool != ''
+    - name: Set up the scanner with mise
+      if: steps.prepare.outputs.scanner-tool != ''
       uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01  # v5.6.2
       env:
         MISE_NO_CONFIG: 'true'
@@ -64,7 +66,7 @@ runs:
       with:
         # In the checkout, the action would also apply the repository's lock file.
         working_directory: ${{ steps.prepare.outputs.directory }}
-        install_args: ${{ steps.prepare.outputs.scanner-tool }} ${{ steps.prepare.outputs.report-tool }}
+        install_args: ${{ steps.prepare.outputs.scanner-tool }}
         add_shims_to_path: false
         cache: true
         cache_key_prefix: sast
@@ -164,6 +166,22 @@ runs:
       with:
         sarif_file: ${{ steps.prepare.outputs.directory }}/report.sarif
         category: ${{ steps.prepare.outputs.category }}
+    # Apart from the scanner, so that a failed installation stops neither the scan nor the severity check.
+    - name: Set up reviewdog with mise
+      if: steps.prepare.outputs.report-tool != ''
+      uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01  # v5.6.2
+      continue-on-error: true
+      env:
+        MISE_NO_CONFIG: 'true'
+        # Without a value, the action makes mise trust the checkout in every later step of the job.
+        MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}
+        MISE_USE_VERSIONS_HOST_TRACK: 'false'
+      with:
+        working_directory: ${{ steps.prepare.outputs.directory }}
+        install_args: ${{ steps.prepare.outputs.report-tool }}
+        add_shims_to_path: false
+        cache: true
+        cache_key_prefix: sast
     - name: Report as pull request review comments
       if: steps.prepare.outputs.report-to == 'pr-review'
       shell: bash
@@ -174,7 +192,11 @@ runs:
         # reviewdog deletes the outdated comments that carry the same name, so the name tells scans apart.
         NAME: ${{ inputs.scanner }} / ${{ steps.prepare.outputs.category }}
         REPORT: ${{ steps.prepare.outputs.directory }}/report.sarif
-      run: mise --no-config x "${TOOL}" -- reviewdog -f=sarif -name="${NAME}" -reporter=github-pr-review -filter-mode=added < "${REPORT}"
+      # reviewdog skips a finding that any scan already commented on, whatever its name. It compares whole SARIF results,
+      # so the name in each result makes every scan keep its own comment.
+      run: |
+        jq --arg name "${NAME}" '.runs[].results[].partialFingerprints.scan = $name' "${REPORT}" \
+          | mise --no-config x "${TOOL}" -- reviewdog -f=sarif -name="${NAME}" -reporter=github-pr-review -filter-mode=added
     - name: Enforce the severity threshold
       if: steps.report.outputs.blocking != '0'
       shell: bash

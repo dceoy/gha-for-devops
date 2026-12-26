@@ -147,6 +147,11 @@ on:
         type: string
         description: Where to report SAST findings besides the job summary (code-scanning, pr-review, or auto); auto uses code scanning in public repositories and pull request review comments elsewhere
         default: auto
+      sast-scan-id:
+        required: false
+        type: string
+        description: Stable name for the scan, unique among the repository's SAST scans (letters, digits, dots, underscores, and hyphens; at most 100); empty derives one from the workflow name and the inputs, so changing those starts a new scan and leaves the old one's findings behind
+        default: null
       runs-on:
         required: false
         type: string
@@ -218,6 +223,7 @@ jobs:
       trivy-misconfig-config: ${{ inputs.trivy-config }}
       sast-fail-on: ${{ inputs.sast-fail-on }}
       sast-report-to: ${{ inputs.sast-report-to }}
+      sast-scan-id: ${{ inputs.sast-scan-id }}
   checkov:
     if: inputs.use-checkov
     permissions:

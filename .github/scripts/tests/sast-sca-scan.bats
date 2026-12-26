@@ -161,7 +161,7 @@ JS
     [ "$(yq -r ".jobs.\"${job}\".\"runs-on\"" "${SAST_WORKFLOW}")" = "\${{ inputs.runs-on }}" ]
     [ "$(yq -r ".jobs.\"${job}\".steps[-1].uses" "${SAST_WORKFLOW}")" = '$/.github/actions/sast' ]
     [ "$(yq -r ".jobs.\"${job}\".steps[-1].with | to_entries | map(.key + \"=\" + (.value | sub(\"^.*inputs\.\", \"\") | sub(\" }}\", \"\"))) | join(\" \")" "${SAST_WORKFLOW}")" \
-      = "scanner=${scanner} path=package-path ${inputs} fail-on=sast-fail-on report-to=sast-report-to" ]
+      = "scanner=${scanner} path=package-path ${inputs} fail-on=sast-fail-on report-to=sast-report-to scan-id=sast-scan-id" ]
   done << 'JOBS'
 semgrep semgrep includes=includes file-names=sast-file-names exclude-cooldown-rules=semgrep-exclude-cooldown-rules
 opengrep opengrep config=opengrep-config includes=includes file-names=sast-file-names exclude-rules=opengrep-exclude-rules
@@ -184,7 +184,7 @@ JOBS
   while IFS= read -r input; do
     case "${input}" in
       package-path | includes) caller_input="${input}" ;;
-      fail-on | report-to) caller_input="sast-${input}" ;;
+      fail-on | report-to | scan-id) caller_input="sast-${input}" ;;
       *) caller_input="sonarqube-${input}" ;;
     esac
     [ "$(yq -r ".jobs.sonarqube.with.\"${input}\"" "${SAST_WORKFLOW}")" = "\${{ inputs.${caller_input} }}" ]
@@ -211,6 +211,17 @@ assert.deepEqual(found.sort(), ['Bearer/bearer', 'Bearer/bearer-rules', 'opengre
 JS
 }
 
+@test "Every workflow that forwards sast-report-to also declares and forwards sast-scan-id" {
+  local file count=0
+  while IFS= read -r file; do
+    count=$((count + 1))
+    yq -o=json '.' "${file}" | jq -e '
+      (.on.workflow_call.inputs["sast-scan-id"] | .type == "string" and .default == null)
+      and ([.jobs[] | select(.with | has("sast-report-to")?) | .with["sast-scan-id"]] | length > 0 and all(. == "${{ inputs.sast-scan-id }}"))'
+  done < <(grep -lF "sast-report-to: \${{ inputs.sast-report-to }}" "${REPO_ROOT}"/.github/workflows/*.yml)
+  [ "${count}" -gt 0 ]
+}
+
 @test "Language lint workflows run the SAST scanners that support their files and expose no input for the others" {
   local file name tool supported language count=0
   for file in "${REPO_ROOT}"/.github/workflows/{*-lint-and-scan,shell-lint}.yml; do
@@ -222,6 +233,8 @@ JS
     [ "$(yq -r '.on.workflow_call.inputs."sast-fail-on".default' "${file}")" = error ]
     [ "$(yq -r '.jobs."sast-scan".with."sast-report-to"' "${file}")" = "\${{ inputs.sast-report-to }}" ]
     [ "$(yq -r '.on.workflow_call.inputs."sast-report-to".default' "${file}")" = auto ]
+    [ "$(yq -r '.jobs."sast-scan".with."sast-scan-id"' "${file}")" = "\${{ inputs.sast-scan-id }}" ]
+    [ "$(yq -r '.on.workflow_call.inputs."sast-scan-id".default' "${file}")" = null ]
     for tool in semgrep opengrep bearer sonarqube trivy-misconfig; do
       supported=true
       # SonarQube Community Build has no shell or GitHub Actions analyzer and no Go security rules.

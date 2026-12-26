@@ -31,13 +31,19 @@ step() {
 }
 
 @test "mise installs the pinned tools outside the checkout and ignores every configuration" {
-  local tool
-  [ "$(step 'Set up tools with mise' '.with.working_directory')" = "\${{ steps.prepare.outputs.directory }}" ]
-  [ "$(step 'Set up tools with mise' '.env.MISE_NO_CONFIG')" = true ]
-  [ "$(step 'Set up tools with mise' '.env.MISE_TRUSTED_CONFIG_PATHS')" = "\${{ runner.temp }}" ]
-  [ "$(step 'Set up tools with mise' '.with.add_shims_to_path')" = false ]
-  [ "$(step 'Set up tools with mise' '.with.install_args')" = "\${{ steps.prepare.outputs.scanner-tool }} \${{ steps.prepare.outputs.report-tool }}" ]
-  [ "$(step 'Set up tools with mise' '.with.cache')" = true ]
+  local tool name output
+  while IFS='|' read -r name output; do
+    [ "$(step "${name}" '.if')" = "steps.prepare.outputs.${output} != ''" ]
+    [ "$(step "${name}" '.with.install_args')" = "\${{ steps.prepare.outputs.${output} }}" ]
+    [ "$(step "${name}" '.with.working_directory')" = "\${{ steps.prepare.outputs.directory }}" ]
+    [ "$(step "${name}" '.env.MISE_NO_CONFIG')" = true ]
+    [ "$(step "${name}" '.env.MISE_TRUSTED_CONFIG_PATHS')" = "\${{ runner.temp }}" ]
+    [ "$(step "${name}" '.with.add_shims_to_path')" = false ]
+    [ "$(step "${name}" '.with.cache')" = true ]
+  done << 'STEPS'
+Set up the scanner with mise|scanner-tool
+Set up reviewdog with mise|report-tool
+STEPS
   for tool in OPENGREP BEARER REVIEWDOG; do
     [[ "$(step 'Check inputs' ".env.${tool}_VERSION")" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
   done
@@ -47,8 +53,7 @@ step() {
   [ "$(step 'Run Semgrep or Opengrep' '.env.TOOL')" = "\${{ steps.prepare.outputs.scanner-tool }}" ]
   [ "$(step 'Run Bearer' '.env.TOOL')" = "\${{ steps.prepare.outputs.scanner-tool }}" ]
   [ "$(step 'Report as pull request review comments' '.env.TOOL')" = "\${{ steps.prepare.outputs.report-tool }}" ]
-  [ "$(step 'Report as pull request review comments' '.run')" \
-    = "mise --no-config x \"\${TOOL}\" -- reviewdog -f=sarif -name=\"\${NAME}\" -reporter=github-pr-review -filter-mode=added < \"\${REPORT}\"" ]
+  [[ "$(step 'Report as pull request review comments' '.run')" == *"| mise --no-config x \"\${TOOL}\" -- reviewdog -f=sarif -name=\"\${NAME}\" -reporter=github-pr-review -filter-mode=added" ]]
 }
 
 @test "mise --no-config ignores the scanned repository's configuration" {
@@ -90,6 +95,13 @@ TOML
   [[ "$(step 'Start a temporary SonarQube server' '.env.SONARQUBE_IMAGE')" =~ ^sonarqube:[0-9.]+-community@sha256:[a-f0-9]{64}$ ]]
   [ "$(step 'Run SonarQube' '.with.args')" = "\${{ inputs.args }} \${{ steps.sonarqube.outputs.args }}" ]
   [ "$(step 'Remove the temporary SonarQube server' '.if')" = "always() && steps.sonarqube.outputs.container != ''" ]
+}
+
+@test "reviewdog is installed after the report is ready, and a failed installation does not stop the job" {
+  [ "$(step 'Set up the scanner with mise' '."continue-on-error"')" = null ]
+  [ "$(step 'Set up reviewdog with mise' '."continue-on-error"')" = true ]
+  yq -o=json '[.runs.steps[].name]' "${ACTION}" \
+    | jq -e 'index("Prepare the report") < index("Set up reviewdog with mise") and index("Set up reviewdog with mise") < index("Report as pull request review comments")'
 }
 
 @test "A rejected report does not fail the scan, but blocking findings do" {
