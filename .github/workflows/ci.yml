@@ -108,7 +108,7 @@ jobs:
         run: bats --print-output-on-failure .github/scripts/tests/update-readme.bats
       - name: Run Bats tests
         if: steps.bats-scope.outputs.scope != 'readme'
-        run: bats --print-output-on-failure --filter-tags '!e2e' .github/scripts/tests/*.bats .github/actions/*/tests/*.bats
+        run: bats --print-output-on-failure --filter-tags '!e2e' .github/scripts/tests/*.bats
   github-actions-lint-and-scan:
     if: >
       github.event_name == 'push'

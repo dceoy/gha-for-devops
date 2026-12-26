@@ -159,7 +159,7 @@ JS
   done
   while read -r job scanner runs_on inputs; do
     [ "$(yq -r ".jobs.\"${job}\".\"runs-on\"" "${SAST_WORKFLOW}")" = "\${{ inputs.${runs_on} }}" ]
-    [ "$(yq -r ".jobs.\"${job}\".steps[-1].uses" "${SAST_WORKFLOW}")" = '$/.github/actions/sast' ]
+    [[ "$(yq -r ".jobs.\"${job}\".steps[-1].uses" "${SAST_WORKFLOW}")" =~ ^dceoy/sast-action@[a-f0-9]{40}$ ]]
     [ "$(yq -r ".jobs.\"${job}\".steps[-1].with | to_entries | map(.key + \"=\" + (.value | sub(\"^.*inputs\.\", \"\") | sub(\" }}\", \"\"))) | join(\" \")" "${SAST_WORKFLOW}")" \
       = "scanner=${scanner} path=package-path ${inputs} fail-on=sast-fail-on report-to=sast-report-to scan-id=sast-scan-id" ]
   done << 'JOBS'
@@ -171,32 +171,11 @@ trivy-misconfig trivy runs-on config=trivy-misconfig-config languages=trivy-misc
 JOBS
 }
 
-@test "The action knows every input that the workflows pass" {
-  local inputs
-  inputs="$(yq -o=json '.inputs | keys' "${REPO_ROOT}/.github/actions/sast/action.yml")"
-  yq -o=json '[.jobs[].steps[]? | select(.uses == "$/.github/actions/sast") | .with | keys] | flatten' "${SAST_WORKFLOW}" \
-    | jq -e --argjson inputs "${inputs}" 'length > 0 and . - $inputs == []'
-}
-
 @test "The SonarQube job checks out the full history and takes no server, token, or quality gate" {
   [ "$(yq -o=json -I=0 '.jobs.sonarqube.steps[0].with' "${SAST_WORKFLOW}")" = '{"fetch-depth":0,"persist-credentials":false}' ]
   [ "$(yq -o=json -I=0 '.on.workflow_call.inputs | keys | map(select(test("^sonarqube-")))' "${SAST_WORKFLOW}")" = '["sonarqube-args","sonarqube-runs-on"]' ]
   [ "$(yq -r '.on.workflow_call.inputs."sonarqube-runs-on".default' "${SAST_WORKFLOW}")" = ubuntu-latest ]
   [ "$(yq -r '.on.workflow_call | has("secrets")' "${SAST_WORKFLOW}")" = false ]
-}
-
-@test "Renovate tracks the versions that the SAST action declares in its steps" {
-  node --input-type=module - "${REPO_ROOT}" << 'JS'
-import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-const root = process.argv[2];
-const file = '.github/actions/sast/action.yml';
-const action = readFileSync(`${root}/${file}`, 'utf8');
-const found = JSON.parse(readFileSync(`${root}/.github/renovate.json`, 'utf8')).customManagers
-  .filter(m => (m.fileMatch ?? m.managerFilePatterns).some(p => new RegExp(p.replace(/^\/(.*)\/$/, '$1')).test(file)))
-  .flatMap(m => [...action.matchAll(new RegExp(m.matchStrings[0], 'g'))].map(x => x.groups.depName));
-assert.deepEqual(found.sort(), ['Bearer/bearer', 'Bearer/bearer-rules', 'opengrep/opengrep', 'reviewdog/reviewdog', 'sonarqube']);
-JS
 }
 
 @test "Every workflow that forwards sast-report-to also declares and forwards sast-scan-id" {

@@ -201,11 +201,7 @@ workflows:
         - 'renovatebot/github-action@cd01a7e29b5091242878d716318b19d554f7ee30'
     '.github/workflows/sast-scan.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25'
-        - 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951'
-        - 'github/codeql-action@536ab0cf61cdc964bbc218ac93b5274e7c297b2c'
-        - 'jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01'
-        - 'sonarsource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079'
+        - 'dceoy/sast-action@e0187f61abeec2923498941f20a020c60ca3abcd'
     '.github/workflows/sca-scan.yml': []
     '.github/workflows/scorecard.yml':
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
@@ -403,6 +399,17 @@ dependencies:
         repo_id: 735298439
         uses:
             - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
+    'dceoy/sast-action@e0187f61abeec2923498941f20a020c60ca3abcd':
+        ref: 'claude/project-thread-jp9rjl'
+        commit: 'sha1-e0187f61abeec2923498941f20a020c60ca3abcd'
+        owner_id: 1938249
+        repo_id: 1512773334
+        uses:
+            - 'aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25'
+            - 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951'
+            - 'github/codeql-action@536ab0cf61cdc964bbc218ac93b5274e7c297b2c'
+            - 'jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01'
+            - 'sonarsource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079'
     'dceoy/setup-terragrunt@06beff886a867a93a2db8af2ae93421e725a614d':
         ref: 'v2.0.1'
         commit: 'sha1-06beff886a867a93a2db8af2ae93421e725a614d'
