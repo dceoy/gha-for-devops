@@ -19,28 +19,30 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: Seed a repository configuration that must be ignored
-        run: |
-          mkdir seeded
-          printf '%s\n' '[settings]' 'locked = true' '[env]' 'FROM_REPOSITORY = "loaded"' '[hooks]' 'preinstall = "touch hook-ran"' '[tools]' '"aqua:example/does-not-exist" = "1.0.0"' > mise.toml
-          cp mise.toml seeded/mise.toml
-          printf '%s\n' 'const cp = require("child_process");' 'const express = require("express");' 'const app = express();' 'app.get("/", (req, res) => { cp.exec("ls " + req.query.dir); res.send("<b>" + req.query.dir + "</b>"); });' > seeded/app.js
       - id: scan
         uses: $/.github/actions/sast
         with:
           scanner: ${{ matrix.scanner }}
-          path: seeded
+          path: .github/tmp-sast-check
           report-to: pr-review
           fail-on: none
-      - name: Show what mise loads
-        if: always()
+      - name: Check what mise loads
         env:
           MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+          SCANNER: ${{ matrix.scanner }}
+        working-directory: .github/tmp-sast-check
         run: |
-          mise --version
-          echo "plain: $(mise env --json 2> /dev/null | jq -r .FROM_REPOSITORY)"
-          echo "isolated flag: $(mise --no-config x -- printenv FROM_REPOSITORY || echo ignored)"
-          echo "isolated env: $(MISE_NO_CONFIG=1 mise x -- printenv FROM_REPOSITORY || echo ignored)"
-          MISE_NO_CONFIG=1 mise ls
-          find . -name hook-ran
-          command -v opengrep bearer reviewdog || echo "tools not on PATH"
+          echo "::notice::mise $(mise --version)"
+          [[ "$(mise env --json 2> /dev/null | jq -r .FROM_REPOSITORY)" == loaded ]]
+          [[ -z "$(mise --no-config x -- printenv FROM_REPOSITORY)" ]]
+          [[ -z "$(MISE_NO_CONFIG=1 mise x -- printenv FROM_REPOSITORY)" ]]
+          [[ -z "$(find "${GITHUB_WORKSPACE}" -name hook-ran)" ]]
+          installed="$(cd "${RUNNER_TEMP}" && MISE_NO_CONFIG=1 mise ls --json | jq -r 'to_entries[] | "\(.key)@\(.value[].version)"' | sort | paste -sd ' ')"
+          echo "::notice::${SCANNER} installed: ${installed}"
+          case "${SCANNER}" in
+            opengrep) expected='aqua:opengrep/opengrep@2.2.0 aqua:reviewdog/reviewdog@0.21.3' ;;
+            bearer) expected='aqua:Bearer/bearer@2.1.3 aqua:reviewdog/reviewdog@0.21.3' ;;
+            semgrep) expected='aqua:reviewdog/reviewdog@0.21.3' ;;
+          esac
+          [[ "$(tr ' ' '\n' <<< "${expected}" | sort)" == "$(tr ' ' '\n' <<< "${installed}" | sort)" ]]
+          echo "::notice::findings: $(jq -r '.runs[0].results | length' "${RUNNER_TEMP}"/sast.*/report.sarif)"
