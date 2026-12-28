@@ -205,7 +205,7 @@ jobs:
       security-events: write
       pull-requests: write
     if: inputs.use-semgrep || inputs.use-opengrep || inputs.use-sonarqube || inputs.use-trivy-misconfig
-    uses: dceoy/sast-action/.github/workflows/sast-scan.yml@4d1b7abc38336ef39fe7a8d02279011d3738ecd0  # v0.2.0
+    uses: dceoy/sast-action/.github/workflows/sast-scan.yml@8d364aba7f38508088cf5f7ccd42e8b189f82474  # v0.2.2
     with:
       runs-on: ${{ inputs.security-runs-on }}
       package-path: ${{ inputs.search-path }}
@@ -217,7 +217,7 @@ jobs:
       use-opengrep: ${{ inputs.use-opengrep }}
       use-bearer: false
       use-sonarqube: ${{ inputs.use-sonarqube }}
-      sonarqube-runs-on: ${{ inputs.sonarqube-runs-on }}
+      heavy-runs-on: ${{ inputs.sonarqube-runs-on }}
       use-trivy-misconfig: ${{ inputs.use-trivy-misconfig }}
       trivy-misconfig-scanners: terraform
       trivy-misconfig-config: ${{ inputs.trivy-config }}
