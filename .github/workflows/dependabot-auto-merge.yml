@@ -46,6 +46,7 @@ jobs:
     env:
       PR_NUMBER: ${{ github.event.pull_request.number }}
       PR_URL: ${{ github.event.pull_request.html_url }}
+      EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       GH_TOKEN: ${{ secrets.GH_TOKEN || github.token }}  # zizmor: ignore[secrets-outside-env] caller-provided secret
     steps:
       - name: Verify Dependabot commit provenance
@@ -79,6 +80,9 @@ jobs:
           if [[ ! "${GITHUB_REPOSITORY}" =~ ^[^/]+/[^/]+$ ]]; then
             fail_closed "Invalid repository identifier: ${GITHUB_REPOSITORY}"
           fi
+          if [[ ! "${EXPECTED_HEAD_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+            fail_closed "Missing or invalid expected head SHA: ${EXPECTED_HEAD_SHA}"
+          fi
 
           if ! pr_json="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"; then
             fail_closed "Failed to fetch live pull request metadata for #${PR_NUMBER}."
@@ -102,6 +106,10 @@ jobs:
           fi
 
           IFS=$'\t' read -r live_head_sha pr_commits <<<"${pr_meta}"
+
+          if [[ "${live_head_sha}" != "${EXPECTED_HEAD_SHA}" ]]; then
+            fail_closed "PR #${PR_NUMBER} head SHA changed from ${EXPECTED_HEAD_SHA} to ${live_head_sha} before inspection; aborting stale run."
+          fi
 
           if (( pr_commits > 250 )); then
             fail_closed "Pull request #${PR_NUMBER} has ${pr_commits} commits, exceeding the 250-commit GitHub REST API limit."

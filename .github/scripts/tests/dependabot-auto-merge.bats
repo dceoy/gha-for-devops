@@ -21,6 +21,7 @@ setup() {
   export GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/github-output"
   export MOCK_PR_FILE="${BATS_TEST_TMPDIR}/pr.json"
   export MOCK_COMMITS_FILE="${BATS_TEST_TMPDIR}/commits.json"
+  EXPECTED_HEAD_SHA="1111111111111111111111111111111111111111"
   mkdir -p "${MOCK_BIN}"
   : > "${GH_LOG}"
   : > "${GITHUB_OUTPUT}"
@@ -183,10 +184,13 @@ dependabot_commit() {
     "${parents_json}"
 }
 
+# Write the live PR fixture and treat its head as the one that triggered the run.
+# Tests of a stale run override EXPECTED_HEAD_SHA afterwards.
 write_pr_fixture() {
   local head_sha="$1"
   local commits="$2"
 
+  EXPECTED_HEAD_SHA="${head_sha}"
   jq -cn --arg sha "${head_sha}" --argjson commits "${commits}" \
     '{ head: { sha: $sha }, commits: $commits }' > "${BATS_TEST_TMPDIR}/pr.json"
 }
@@ -198,6 +202,7 @@ run_provenance() {
     GITHUB_REPOSITORY="octo-org/example" \
     PR_NUMBER="42" \
     PR_URL="https://github.com/octo-org/example/pull/42" \
+    EXPECTED_HEAD_SHA="${EXPECTED_HEAD_SHA}" \
     GITHUB_OUTPUT="${GITHUB_OUTPUT}" \
     GH_LOG="${GH_LOG}" \
     MOCK_PR_FILE="${MOCK_PR_FILE:-}" \
@@ -613,6 +618,62 @@ run_merge() {
     run_provenance
   [ "${status}" -ne 0 ]
   [[ "${output}" == *"Failed to disable auto-merge"* ]]
+}
+
+@test "expected head SHA is bound to the triggering pull request event" {
+  [ "$(yq -r '.jobs."dependabot-auto-merge".env.EXPECTED_HEAD_SHA' "${WORKFLOW}")" = "\${{ github.event.pull_request.head.sha }}" ]
+}
+
+@test "stale run whose live head is newer than the event head fails closed without approve or merge" {
+  local event_sha="1111111111111111111111111111111111111111"
+  local newer_sha="9999999999999999999999999999999999999999"
+  write_pr_fixture "${newer_sha}" 1
+  printf '[[%s]]\n' "$(dependabot_commit "${newer_sha}")" > "${BATS_TEST_TMPDIR}/commits.json"
+  EXPECTED_HEAD_SHA="${event_sha}"
+
+  run_provenance
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"${event_sha}"*"${newer_sha}"*"aborting stale run"* ]]
+  [ ! -s "${GITHUB_OUTPUT}" ]
+  grep -Fxq "pr merge --disable-auto https://github.com/octo-org/example/pull/42" "${GH_LOG}"
+  run ! grep -Fq "/reviews" "${GH_LOG}"
+  run ! grep -Fq -- "--match-head-commit" "${GH_LOG}"
+}
+
+@test "missing or malformed expected head SHA fails closed before reading the pull request" {
+  local invalid_sha
+  write_pr_fixture "1111111111111111111111111111111111111111" 1
+
+  for invalid_sha in "" "main" "1111111"; do
+    : > "${GH_LOG}"
+    EXPECTED_HEAD_SHA="${invalid_sha}"
+    run_provenance
+    [ "${status}" -ne 0 ]
+    [[ "${output}" == *"Missing or invalid expected head SHA"* ]]
+    [ ! -s "${GITHUB_OUTPUT}" ]
+    [ "$(cat "${GH_LOG}")" = "pr merge --disable-auto https://github.com/octo-org/example/pull/42" ]
+  done
+}
+
+@test "head change between inspection and merge aborts against the event head" {
+  local event_sha="1111111111111111111111111111111111111111"
+  local newer_sha="9999999999999999999999999999999999999999"
+  local inspected_sha
+  write_pr_fixture "${event_sha}" 1
+  printf '[[%s]]\n' "$(dependabot_commit "${event_sha}")" > "${BATS_TEST_TMPDIR}/commits.json"
+
+  run_provenance
+  [ "${status}" -eq 0 ]
+  inspected_sha="$(sed -n 's/^head_sha=//p' "${GITHUB_OUTPUT}")"
+  [ "${inspected_sha}" = "${event_sha}" ]
+  run_approve "${inspected_sha}"
+  [ "${status}" -eq 0 ]
+
+  write_pr_fixture "${newer_sha}" 1
+  run_merge "${inspected_sha}"
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"aborting stale run"* ]]
+  run ! grep -Fq "pr merge" "${GH_LOG}"
 }
 
 @test "stale head SHA aborts before approve and before merge without calling review or merge" {
