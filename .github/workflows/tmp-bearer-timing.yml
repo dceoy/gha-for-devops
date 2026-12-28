@@ -1,0 +1,50 @@
+---
+name: Temporary Bearer timing
+on:
+  push:
+    branches:
+      - claude/project-thread-rs3i62
+permissions: {}
+jobs:
+  end-to-end:
+    permissions:
+      contents: read
+      security-events: write
+      pull-requests: write
+    uses: ./.github/workflows/python-package-lint-and-scan.yml
+    with:
+      use-semgrep: false
+      use-opengrep: false
+      use-sonarqube: false
+      sast-fail-on: none
+  timing:
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-slim, ubuntu-latest]
+        copy: [1, 2, 3]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {repository: dceoy/wsum, path: wsum, persist-credentials: false}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {repository: dceoy/mt5cli, path: mt5cli, persist-credentials: false}
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01  # v5.6.2
+        env: {MISE_NO_CONFIG: 'true'}
+        with: {install_args: 'aqua:Bearer/bearer@', cache: false, working_directory: ${{ runner.temp }}}
+      - shell: bash
+        env: {R: '${{ matrix.runner }}', C: '${{ matrix.copy }}'}
+        run: |
+          git clone -q --depth 1 --branch v0.48.4 https://github.com/Bearer/bearer-rules.git "${RUNNER_TEMP}/rules"
+          nproc
+          i=0
+          for f in wsum/skills/web-update-report-gws/scripts/{gws,monitor,workspace}.py mt5cli/mt5cli/history.py; do
+            i=$((i + 1)); d="${RUNNER_TEMP}/s${i}"; mkdir "${d}"; cp "${f}" "${d}/"; cd "${d}"
+            s=$(date +%s%N)
+            mise --no-config x "aqua:Bearer/bearer@" -- bearer scan --scanner sast --report security --log-level error --quiet --disable-version-check --disable-default-rules --external-rule-dir "${RUNNER_TEMP}/rules/rules" --language python --exit-code 0 --format jsonv2 --output ../o.json . || true
+            e=$(date +%s%N)
+            echo "TIMING ${R} ${C} $(basename "${f}") $(( (e - s) / 1000000 ))ms errors=$(jq -c '[.errors[]?.error]' ../o.json)"
+            cd "${GITHUB_WORKSPACE}"
+          done
