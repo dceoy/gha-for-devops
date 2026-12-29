@@ -14,67 +14,40 @@ jobs:
       matrix:
         include:
         - repo: wsum
-          variant: none
+          variant: asis
           copy: 1
         - repo: wsum
-          variant: none
+          variant: asis
           copy: 2
         - repo: wsum
-          variant: none
-          copy: 3
-        - repo: wsum
-          variant: p1
-          copy: 1
-        - repo: wsum
-          variant: p1
-          copy: 2
-        - repo: wsum
-          variant: p1
+          variant: asis
           copy: 3
         - repo: pr-loop
-          variant: none
+          variant: asis
           copy: 1
         - repo: pr-loop
-          variant: none
+          variant: asis
           copy: 2
         - repo: pr-loop
-          variant: none
-          copy: 3
-        - repo: pr-loop
-          variant: p1
-          copy: 1
-        - repo: pr-loop
-          variant: p1
-          copy: 2
-        - repo: pr-loop
-          variant: p1
-          copy: 3
-        - repo: mt5api
-          variant: none
-          copy: 1
-        - repo: mt5api
-          variant: none
-          copy: 2
-        - repo: mt5api
-          variant: none
-          copy: 3
-        - repo: mt5api
-          variant: p1
-          copy: 1
-        - repo: mt5api
-          variant: p1
-          copy: 2
-        - repo: mt5api
-          variant: p1
+          variant: asis
           copy: 3
         - repo: mt5cli
-          variant: none
+          variant: asis
           copy: 1
         - repo: mt5cli
-          variant: none
+          variant: asis
           copy: 2
         - repo: mt5cli
-          variant: none
+          variant: asis
+          copy: 3
+        - repo: mt5api
+          variant: asis
+          copy: 1
+        - repo: mt5api
+          variant: asis
+          copy: 2
+        - repo: mt5api
+          variant: asis
           copy: 3
         - repo: agsrv
           variant: asis
