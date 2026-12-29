@@ -1,0 +1,109 @@
+---
+name: Temporary Bearer measurement
+'on':
+  push:
+    branches:
+    - claude/project-thread-rs3i62
+permissions: {}
+jobs:
+  measure:
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - repo: wsum
+          variant: none
+          copy: 1
+        - repo: wsum
+          variant: none
+          copy: 2
+        - repo: wsum
+          variant: none
+          copy: 3
+        - repo: wsum
+          variant: p1
+          copy: 1
+        - repo: wsum
+          variant: p1
+          copy: 2
+        - repo: wsum
+          variant: p1
+          copy: 3
+        - repo: pr-loop
+          variant: none
+          copy: 1
+        - repo: pr-loop
+          variant: none
+          copy: 2
+        - repo: pr-loop
+          variant: none
+          copy: 3
+        - repo: pr-loop
+          variant: p1
+          copy: 1
+        - repo: pr-loop
+          variant: p1
+          copy: 2
+        - repo: pr-loop
+          variant: p1
+          copy: 3
+        - repo: mt5api
+          variant: none
+          copy: 1
+        - repo: mt5api
+          variant: none
+          copy: 2
+        - repo: mt5api
+          variant: none
+          copy: 3
+        - repo: mt5api
+          variant: p1
+          copy: 1
+        - repo: mt5api
+          variant: p1
+          copy: 2
+        - repo: mt5api
+          variant: p1
+          copy: 3
+        - repo: mt5cli
+          variant: none
+          copy: 1
+        - repo: mt5cli
+          variant: none
+          copy: 2
+        - repo: mt5cli
+          variant: none
+          copy: 3
+        - repo: agsrv
+          variant: asis
+          copy: 1
+        - repo: agsrv
+          variant: asis
+          copy: 2
+        - repo: agsrv
+          variant: asis
+          copy: 3
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: src
+        persist-credentials: false
+        repository: dceoy/${{ matrix.repo }}
+        ref: claude/project-thread-rs3i62
+    - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01
+      env:
+        MISE_NO_CONFIG: 'true'
+      with:
+        install_args: aqua:Bearer/bearer@2.1.3
+        cache: false
+        working_directory: ${{ runner.temp }}
+    - shell: bash
+      env:
+        R: ${{ matrix.repo }}
+        V: ${{ matrix.variant }}
+        C: ${{ matrix.copy }}
+      run: "git clone -q --depth 1 --branch v0.48.4 https://github.com/Bearer/bearer-rules.git \"${RUNNER_TEMP}/rules\"\ncd src\ncase \"${V}\" in\n  none) rm -f bearer.yml ;;\n  p1) printf 'scan:\\n  parallel: 1\\n' > bearer.yml ;;\n  asis) ;;\nesac\ns=$(date +%s)\nmise --no-config x aqua:Bearer/bearer@2.1.3 -- bearer scan --scanner sast --report security --diff=false --log-level debug --quiet --disable-version-check --disable-default-rules --external-rule-dir \"${RUNNER_TEMP}/rules/rules\" --language python --severity critical,high,medium,low,warning --exit-code 0 --format jsonv2 --output \"${RUNNER_TEMP}/o.json\" . > \"${RUNNER_TEMP}/log\" 2>&1 || true\ne=$(date +%s)\necho \"MEAS|${R}|${V}|${C}|total=$((e - s))s|cpu=$(nproc)|errors=$(jq -c '[.errors[]?|.filename+\": \"+(.error|split(\":\")[-1])]' \"${RUNNER_TEMP}/o.json\")|findings=$(jq '(.findings//[])|length' \"${RUNNER_TEMP}/o.json\")\"\nsed 's/\\x1b\\[[0-9;]*m//g' \"${RUNNER_TEMP}/log\" | grep -oE 'processing complete for .*' | sed\
+        \ -E 's/processing complete for (.*) \\[(.*)\\]/\\2 \\1/' | awk '{t=$1; ms=(t ~ /ms$/)?t+0:((t ~ /m/)?60000+0:(t+0)*1000); print ms, $2}' | sort -rn | head -4 | while read -r ms f; do echo \"FILE|${R}|${V}|${C}|${ms}|${f}|$(stat -c %s \"${f}\" 2>/dev/null || echo \"?\")\"; done\n"
