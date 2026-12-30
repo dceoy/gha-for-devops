@@ -1,0 +1,81 @@
+---
+name: Rust package tests
+on:
+  workflow_call:
+    inputs:
+      package-path:
+        required: false
+        type: string
+        description: Path to a Rust crate or workspace
+        default: .
+      rust-toolchain:
+        required: false
+        type: string
+        description: Rust toolchain specification (e.g. stable, 1.89.0, nightly)
+        default: stable
+      enable-cache:
+        required: false
+        type: boolean
+        description: Whether to cache Cargo dependencies and build artifacts
+        default: true
+      test-args:
+        required: false
+        type: string
+        description: Arguments passed to cargo test
+        default: --all-features
+      runs-on:
+        required: false
+        type: string
+        description: GitHub Actions runner to use for Rust tests
+        default: ubuntu-latest
+      timeout-minutes:
+        required: false
+        type: number
+        description: Maximum duration of the test job
+        default: 30
+permissions: {}
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+    working-directory: .
+jobs:
+  rust-package-test:
+    permissions:
+      contents: read
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Set up Rust toolchain
+        id: rust-toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31  # v1
+        with:
+          toolchain: ${{ inputs.rust-toolchain }}
+      - name: Locate Cargo workspace root
+        id: cargo-workspace
+        if: inputs.enable-cache
+        working-directory: ${{ inputs.package-path }}
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.name }}
+        run: |
+          workspace_manifest="$(cargo locate-project --workspace --message-format plain)"
+          echo "root=$(dirname "${workspace_manifest}")" >> "${GITHUB_OUTPUT}"
+      - name: Cache Cargo dependencies
+        if: inputs.enable-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.name }}
+        with:
+          workspaces: ${{ steps.cargo-workspace.outputs.root }}
+      - name: Run tests with cargo test
+        working-directory: ${{ inputs.package-path }}
+        env:
+          TEST_ARGS: ${{ inputs.test-args }}
+          RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.name }}
+        run: |
+          read -r -a args <<< "${TEST_ARGS//$'\n'/ }"
+          cargo test "${args[@]+"${args[@]}"}"
