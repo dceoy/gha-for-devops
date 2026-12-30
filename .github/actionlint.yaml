@@ -69,6 +69,9 @@ paths:
   .github/workflows/python-package-lint-and-scan.yml:
     ignore:
       - 'reusable workflow call "\$/.+" at "uses" is not following the format'
+  .github/workflows/rust-package-lint-and-scan.yml:
+    ignore:
+      - 'reusable workflow call "\$/.+" at "uses" is not following the format'
   .github/workflows/terraform-lint-and-scan.yml:
     ignore:
       - 'reusable workflow call "\$/.+" at "uses" is not following the format'

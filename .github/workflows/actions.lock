@@ -199,6 +199,11 @@ workflows:
     '.github/workflows/renovate.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'renovatebot/github-action@6207c0d561960041bfbfef7521f6603c895b286a'
+    '.github/workflows/rust-package-lint-and-scan.yml':
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31'
+        - 'jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01'
+        - 'swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0'
     '.github/workflows/sca-scan.yml': []
     '.github/workflows/scorecard.yml':
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
@@ -436,6 +441,11 @@ dependencies:
         commit: 'sha1-99012661954931238ded8c8b007157a8430204e1'
         owner_id: 5429470
         repo_id: 288487894
+    'dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31':
+        ref: 'v1'
+        commit: 'sha1-d915a31d3cb64096b97269d1c7dd6373c82e7d31'
+        owner_id: 1940490
+        repo_id: 260749683
     'endbug/add-and-commit@cc9c08ba6c8df3b93a8f2db63e89b98368ae2ae8':
         ref: 'v11.1.1'
         commit: 'sha1-cc9c08ba6c8df3b93a8f2db63e89b98368ae2ae8'
@@ -560,6 +570,11 @@ dependencies:
         commit: 'sha1-3d0d9888cb7fd7b750713d6e236d1fcb99157228'
         owner_id: 2242
         repo_id: 204253808
+    'swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0':
+        ref: 'v2.9.3'
+        commit: 'sha1-d1527c8f67ef9af357290475d4af4b0fab8f12e0'
+        owner_id: 580492
+        repo_id: 298565987
     'terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337':
         ref: 'v6.3.2'
         commit: 'sha1-6ffdbaa3be476b3431f7275c26966ef32ff60337'

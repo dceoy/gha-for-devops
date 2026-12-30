@@ -8,6 +8,7 @@ setup() {
     python-package-lint-and-scan.yml
     typescript-package-lint-and-scan.yml
     go-package-lint-and-scan.yml
+    rust-package-lint-and-scan.yml
     shell-lint.yml
     github-actions-lint-and-scan.yml
     terraform-lint-and-scan.yml
@@ -16,7 +17,7 @@ setup() {
   )
 }
 
-@test "All eight linters delegate Semgrep to the shared SAST workflow" {
+@test "All nine linters delegate Semgrep to the shared SAST workflow" {
   for workflow in "${WORKFLOWS[@]}"; do
     local path="${REPO_ROOT}/.github/workflows/${workflow}"
     [ "$(yq -r '.on.workflow_call.inputs."use-semgrep".default' "${path}")" = true ]
@@ -38,6 +39,7 @@ setup() {
     case "${workflow}" in
       python*) [[ "${includes}" == *'*.py'* ]] ;;
       go-*) [[ "${includes}" == *'*.go'* ]] ;;
+      rust-*) [[ "${includes}" == *'*.rs'* ]] ;;
       typescript*) [[ "${includes}" == *'*.ts'* && "${includes}" == *'*.cjs'* ]] ;;
       html*) [[ "${includes}" == *'*.html'* && "${includes}" == *'*.htm'* ]] ;;
       shell*)
