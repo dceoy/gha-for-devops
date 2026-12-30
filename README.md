@@ -73,6 +73,7 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | [r-package-lint.yml](.github/workflows/r-package-lint.yml)                                                       | R lint                                               |
 | [renovate.yml](.github/workflows/renovate.yml)                                                                   | Renovate dependency update                           |
 | [rust-package-lint-and-scan.yml](.github/workflows/rust-package-lint-and-scan.yml)                               | Rust lint and security scan                          |
+| [rust-package-test.yml](.github/workflows/rust-package-test.yml)                                                 | Rust package tests                                   |
 | [sca-scan.yml](.github/workflows/sca-scan.yml)                                                                   | SCA scan                                             |
 | [scorecard.yml](.github/workflows/scorecard.yml)                                                                 | OpenSSF Scorecard assessment                         |
 | [security-scan.yml](.github/workflows/security-scan.yml)                                                         | Repository security scan                             |
