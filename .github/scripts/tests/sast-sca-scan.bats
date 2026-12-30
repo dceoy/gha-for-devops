@@ -181,8 +181,8 @@ JS
     [ "$(yq -r '.on.workflow_call.inputs."sast-scan-id".default' "${file}")" = null ]
     for tool in semgrep opengrep bearer sonarqube trivy-misconfig; do
       supported=true
-      # SonarQube Community Build has no shell or GitHub Actions analyzer and no Go security rules.
-      if [[ "${tool}/${name}" =~ ^sonarqube/(shell-lint|github-actions-lint-and-scan|go-package-lint-and-scan)\.yml$ ]]; then
+      # SonarQube Community Build has no shell, GitHub Actions, or default Rust analyzer and no Go security rules.
+      if [[ "${tool}/${name}" =~ ^sonarqube/(shell-lint|github-actions-lint-and-scan|go-package-lint-and-scan|rust-package-lint-and-scan)\.yml$ ]]; then
         supported=false
       fi
       if [[ "${tool}" == bearer ]]; then
@@ -215,7 +215,7 @@ JS
       [ "$(yq -r '.jobs."checkov".uses' "${file}")" = '$/.github/workflows/checkov.yml' ]
     fi
   done
-  [ "${count}" -eq 8 ]
+  [ "${count}" -eq 9 ]
 }
 
 @test "Trivy scans misconfigurations as SAST and leaves them out of SCA" {
@@ -337,12 +337,13 @@ JS
 }
 
 @test "Package lint workflows delegate optional scans to the shared SCA workflow" {
-  for name in go python typescript html; do
+  for name in go python typescript html rust; do
     case "${name}" in
       go) file=go-package-lint-and-scan.yml ;;
       python) file=python-package-lint-and-scan.yml ;;
       typescript) file=typescript-package-lint-and-scan.yml ;;
       html) file=html-lint-and-scan.yml ;;
+      rust) file=rust-package-lint-and-scan.yml ;;
     esac
     path="${REPO_ROOT}/.github/workflows/${file}"
     [ "$(yq -r '.on.workflow_call.inputs."use-osv-scanner".default' "${path}")" = false ]

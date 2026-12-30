@@ -72,6 +72,7 @@ See each workflow for inputs, secrets, permissions, and defaults.
 | [r-package-format-and-pr.yml](.github/workflows/r-package-format-and-pr.yml)                                     | R formatting and pull request creation               |
 | [r-package-lint.yml](.github/workflows/r-package-lint.yml)                                                       | R lint                                               |
 | [renovate.yml](.github/workflows/renovate.yml)                                                                   | Renovate dependency update                           |
+| [rust-package-lint-and-scan.yml](.github/workflows/rust-package-lint-and-scan.yml)                               | Rust lint and security scan                          |
 | [sca-scan.yml](.github/workflows/sca-scan.yml)                                                                   | SCA scan                                             |
 | [scorecard.yml](.github/workflows/scorecard.yml)                                                                 | OpenSSF Scorecard assessment                         |
 | [security-scan.yml](.github/workflows/security-scan.yml)                                                         | Repository security scan                             |

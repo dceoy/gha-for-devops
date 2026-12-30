@@ -1,0 +1,235 @@
+---
+name: Rust lint and security scan
+on:
+  workflow_call:
+    inputs:
+      package-path:
+        required: false
+        type: string
+        description: Path to a Rust crate or workspace
+        default: .
+      rust-toolchain:
+        required: false
+        type: string
+        description: Rust toolchain specification (e.g. stable, 1.89.0, nightly)
+        default: stable
+      enable-cache:
+        required: false
+        type: boolean
+        description: Whether to cache Cargo dependencies and build artifacts
+        default: true
+      use-rustfmt:
+        required: false
+        type: boolean
+        description: Whether to check formatting with rustfmt
+        default: true
+      use-clippy:
+        required: false
+        type: boolean
+        description: Whether to lint with Clippy
+        default: true
+      clippy-args:
+        required: false
+        type: string
+        description: Arguments passed to cargo clippy
+        default: --all-targets --all-features -- -D warnings
+      use-cargo-audit:
+        required: false
+        type: boolean
+        description: Whether to audit Cargo.lock for security advisories with cargo-audit
+        default: true
+      use-cargo-deny:
+        required: false
+        type: boolean
+        description: Whether to check dependencies, licenses, and advisories with cargo-deny
+        default: false
+      use-osv-scanner:
+        required: false
+        type: boolean
+        description: Whether to scan dependencies using OSV-Scanner
+        default: false
+      use-trivy:
+        required: false
+        type: boolean
+        description: Whether to scan dependencies and secrets using Trivy
+        default: true
+      trivy-report-artifact-name:
+        required: false
+        type: string
+        description: Optional artifact name for the Trivy SARIF report
+        default: ""
+      semgrep-exclude-cooldown-rules:
+        type: boolean
+        default: false
+        description: Exclude Semgrep p/default dependency cooldown and minimum release age rules
+      use-semgrep:
+        required: false
+        type: boolean
+        description: Whether to run Semgrep OSS SAST scan using p/default rules
+        default: true
+      use-opengrep:
+        required: false
+        type: boolean
+        description: Whether to run Opengrep SAST
+        default: true
+      sast-fail-on:
+        required: false
+        type: string
+        description: Minimum SAST severity that fails the scan (error, warning, info, or none); lower severities are only reported
+        default: error
+      sast-report-to:
+        required: false
+        type: string
+        description: Where to report SAST findings besides the job summary (code-scanning, pr-review, or auto); auto uses code scanning in public repositories and pull request review comments elsewhere
+        default: auto
+      sast-scan-id:
+        required: false
+        type: string
+        description: Stable name for the scan, unique among the repository's SAST scans (letters, digits, dots, underscores, and hyphens; at most 100); empty derives one from the workflow name and the inputs, so changing those starts a new scan and leaves the old one's findings behind
+        default: null
+      runs-on:
+        required: false
+        type: string
+        description: GitHub Actions runner to use for Rust builds and lints
+        default: ubuntu-latest
+      security-runs-on:
+        required: false
+        type: string
+        description: Runner for Docker-free source security scans (Trivy and Semgrep)
+        default: ubuntu-slim
+permissions: {}
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+    working-directory: .
+jobs:
+  sca-scan:
+    permissions:
+      contents: read
+    if: inputs.use-osv-scanner || inputs.use-trivy
+    uses: $/.github/workflows/sca-scan.yml
+    with:
+      runs-on: ${{ inputs.security-runs-on }}
+      package-path: ${{ inputs.package-path }}
+      use-osv-scanner: ${{ inputs.use-osv-scanner }}
+      use-trivy: ${{ inputs.use-trivy }}
+      trivy-report-artifact-name: ${{ inputs.trivy-report-artifact-name }}
+  sast-scan:
+    permissions:
+      contents: read
+      security-events: write
+      pull-requests: write
+    if: inputs.use-semgrep || inputs.use-opengrep
+    uses: dceoy/sast-action/.github/workflows/sast-scan.yml@8d364aba7f38508088cf5f7ccd42e8b189f82474  # v0.2.2
+    with:
+      runs-on: ${{ inputs.security-runs-on }}
+      package-path: ${{ inputs.package-path }}
+      includes: |
+        *.rs
+      use-semgrep: ${{ inputs.use-semgrep }}
+      semgrep-exclude-cooldown-rules: ${{ inputs.semgrep-exclude-cooldown-rules }}
+      use-opengrep: ${{ inputs.use-opengrep }}
+      use-bearer: false
+      use-sonarqube: false
+      use-trivy-misconfig: false
+      sast-fail-on: ${{ inputs.sast-fail-on }}
+      sast-report-to: ${{ inputs.sast-report-to }}
+      sast-scan-id: ${{ inputs.sast-scan-id }}
+  rust-package-lint-and-scan:
+    permissions:
+      contents: read
+    runs-on: ${{ inputs.runs-on }}
+    env:
+      MISE_USE_VERSIONS_HOST_TRACK: 'false'
+      # renovate: datasource=crate depName=cargo-audit
+      CARGO_AUDIT_VERSION: 0.23.0
+      # renovate: datasource=github-releases depName=EmbarkStudios/cargo-deny
+      CARGO_DENY_VERSION: 0.22.3
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Set up Rust toolchain
+        id: rust-toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31  # v1
+        with:
+          toolchain: ${{ inputs.rust-toolchain }}
+          components: ${{ inputs.use-rustfmt && inputs.use-clippy && 'rustfmt,clippy' || (inputs.use-rustfmt && 'rustfmt' || (inputs.use-clippy && 'clippy' || '')) }}
+      - name: Locate Cargo workspace root
+        id: cargo-workspace
+        if: inputs.enable-cache || inputs.use-cargo-audit
+        working-directory: ${{ inputs.package-path }}
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.name }}
+        run: |
+          workspace_manifest="$(cargo locate-project --workspace --message-format plain)"
+          echo "root=$(dirname "${workspace_manifest}")" >> "${GITHUB_OUTPUT}"
+      - name: Cache Cargo dependencies
+        if: inputs.enable-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.name }}
+        with:
+          workspaces: ${{ steps.cargo-workspace.outputs.root }}
+      - name: Write pinned Rust scanners mise config
+        if: inputs.use-cargo-audit || inputs.use-cargo-deny
+        env:
+          USE_CARGO_AUDIT: ${{ inputs.use-cargo-audit }}
+          USE_CARGO_DENY: ${{ inputs.use-cargo-deny }}
+        run: |
+          [[ "${CARGO_AUDIT_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid CARGO_AUDIT_VERSION: ${CARGO_AUDIT_VERSION}"; exit 1; }
+          [[ "${CARGO_DENY_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid CARGO_DENY_VERSION: ${CARGO_DENY_VERSION}"; exit 1; }
+          config_dir="${RUNNER_TEMP}/rust-lint-mise"
+          mkdir -p "${config_dir}"
+          {
+            printf '[tools]\n'
+            if [[ "${USE_CARGO_AUDIT}" == 'true' ]]; then
+              printf '"aqua:rustsec/rustsec/cargo-audit" = "%s"\n' "${CARGO_AUDIT_VERSION}"
+            fi
+            if [[ "${USE_CARGO_DENY}" == 'true' ]]; then
+              printf '"aqua:EmbarkStudios/cargo-deny" = "%s"\n' "${CARGO_DENY_VERSION}"
+            fi
+          } > "${config_dir}/mise.toml"
+      - name: Set up Rust scanners with mise
+        if: inputs.use-cargo-audit || inputs.use-cargo-deny
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01  # v5.6.2
+        env:
+          MISE_CEILING_PATHS: ${{ runner.temp }}
+          MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}
+        with:
+          working_directory: ${{ runner.temp }}/rust-lint-mise
+          add_shims_to_path: false
+          cache: true
+          cache_key_prefix: rust-tools-v1
+      - name: Check formatting with rustfmt
+        if: inputs.use-rustfmt
+        working-directory: ${{ inputs.package-path }}
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.name }}
+        run: |
+          cargo fmt --all -- --check
+      - name: Lint with Clippy
+        if: inputs.use-clippy
+        working-directory: ${{ inputs.package-path }}
+        env:
+          CLIPPY_ARGS: ${{ inputs.clippy-args }}
+          RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.name }}
+        run: |
+          read -r -a args <<< "${CLIPPY_ARGS//$'\n'/ }"
+          cargo clippy "${args[@]}"
+      - name: Run cargo-audit
+        if: inputs.use-cargo-audit
+        working-directory: ${{ steps.cargo-workspace.outputs.root }}
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.name }}
+        run: |
+          cargo audit
+      - name: Run cargo-deny
+        if: inputs.use-cargo-deny
+        working-directory: ${{ inputs.package-path }}
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.name }}
+        run: |
+          cargo deny check
