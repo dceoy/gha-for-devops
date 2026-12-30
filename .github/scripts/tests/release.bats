@@ -90,8 +90,7 @@ setup() {
   [ "$(yq -r '.jobs."github-major-version-tag".needs' "${WORKFLOW_FILE}")" = github-release ]
   local condition
   condition="$(yq -r '.jobs."github-major-version-tag".if' "${WORKFLOW_FILE}")"
-  [[ "${condition}" == *"!cancelled()"* ]]
-  [[ "${condition}" == *"needs.github-release.result == 'success'"* ]]
+  [ "${condition}" = "!cancelled() && needs.github-release.result == 'success'" ]
   [ "$(yq -r '.jobs."github-major-version-tag".permissions.contents' "${WORKFLOW_FILE}")" = write ]
   [ "$(yq -r '.jobs | has("major-version-tag-manual")' "${WORKFLOW_FILE}")" = false ]
 }
