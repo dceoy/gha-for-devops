@@ -81,9 +81,16 @@ setup() {
   [ "$(yq -r '.on.workflow_call.inputs."release-trigger-paths".default' "${RELEASE_WORKFLOW}")" = . ]
 }
 
+@test 'direct dispatch of the release workflow falls back to the default runner' {
+  [ "$(yq -r '.jobs."github-release".runs-on' "${RELEASE_WORKFLOW}")" = "\${{ inputs.runs-on || 'ubuntu-latest' }}" ]
+  [ "$(yq -r '.on.workflow_call.inputs."runs-on".default' "${RELEASE_WORKFLOW}")" = ubuntu-latest ]
+}
+
 @test 'major tag sync runs only when the single release succeeds' {
   [ "$(yq -r '.jobs."github-major-version-tag".needs' "${WORKFLOW_FILE}")" = github-release ]
-  [ "$(yq -r '.jobs."github-major-version-tag".if' "${WORKFLOW_FILE}")" = "needs.github-release.result == 'success'" ]
+  local condition
+  condition="$(yq -r '.jobs."github-major-version-tag".if' "${WORKFLOW_FILE}")"
+  [ "${condition}" = "!cancelled() && needs.github-release.result == 'success'" ]
   [ "$(yq -r '.jobs."github-major-version-tag".permissions.contents' "${WORKFLOW_FILE}")" = write ]
   [ "$(yq -r '.jobs | has("major-version-tag-manual")' "${WORKFLOW_FILE}")" = false ]
 }

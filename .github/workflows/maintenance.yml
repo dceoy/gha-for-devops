@@ -67,7 +67,8 @@ jobs:
       runs-on: ubuntu-slim
   github-major-version-tag:
     needs: github-release
-    if: needs.github-release.result == 'success'
+    if: >-
+      !cancelled() && needs.github-release.result == 'success'
     permissions:
       contents: write
     uses: $/.github/workflows/github-major-version-tag.yml
