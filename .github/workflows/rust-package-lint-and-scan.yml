@@ -152,6 +152,7 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
       - name: Set up Rust toolchain
+        id: rust-toolchain
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31  # v1
         with:
           toolchain: ${{ inputs.rust-toolchain }}
@@ -159,6 +160,8 @@ jobs:
       - name: Cache Cargo dependencies
         if: inputs.enable-cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.name }}
         with:
           workspaces: ${{ inputs.package-path }}
       - name: Write pinned Rust scanners mise config
@@ -194,6 +197,8 @@ jobs:
       - name: Check formatting with rustfmt
         if: inputs.use-rustfmt
         working-directory: ${{ inputs.package-path }}
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.name }}
         run: |
           cargo fmt --all -- --check
       - name: Lint with Clippy
@@ -201,12 +206,15 @@ jobs:
         working-directory: ${{ inputs.package-path }}
         env:
           CLIPPY_ARGS: ${{ inputs.clippy-args }}
+          RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.name }}
         run: |
-          read -r -a args <<< "${CLIPPY_ARGS}"
+          read -r -a args <<< "${CLIPPY_ARGS//$'\n'/ }"
           cargo clippy "${args[@]}"
       - name: Run cargo-audit
         if: inputs.use-cargo-audit
         working-directory: ${{ inputs.package-path }}
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.name }}
         run: |
           workspace_manifest="$(cargo locate-project --workspace --message-format plain)"
           cd "$(dirname "${workspace_manifest}")"
@@ -214,5 +222,7 @@ jobs:
       - name: Run cargo-deny
         if: inputs.use-cargo-deny
         working-directory: ${{ inputs.package-path }}
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.name }}
         run: |
           cargo deny check

@@ -33,6 +33,15 @@ setup() {
   [ "$(yq -r '.jobs."rust-package-lint-and-scan".steps[] | select(.name == "Set up Rust scanners with mise") | .with.cache_key_prefix' "${WORKFLOW}")" = rust-tools-v1 ]
 }
 
+# shellcheck disable=SC2016
+@test "Cargo steps run the requested toolchain over a caller's toolchain file" {
+  local job='.jobs."rust-package-lint-and-scan"' step
+  [ "$(yq -r "${job}.steps[] | select(.id == \"rust-toolchain\") | .with.toolchain" "${WORKFLOW}")" = '${{ inputs.rust-toolchain }}' ]
+  for step in "Cache Cargo dependencies" "Check formatting with rustfmt" "Lint with Clippy" "Run cargo-audit" "Run cargo-deny"; do
+    [ "$(yq -r "${job}.steps[] | select(.name == \"${step}\") | .env.RUSTUP_TOOLCHAIN" "${WORKFLOW}")" = '${{ steps.rust-toolchain.outputs.name }}' ]
+  done
+}
+
 @test "Rust scanner mise config writes only enabled pinned tools and rejects invalid versions" {
   local script="${BATS_TEST_TMPDIR}/write-mise.sh"
   yq -r '.jobs."rust-package-lint-and-scan".steps[] | select(.name == "Write pinned Rust scanners mise config") | .run' "${WORKFLOW}" > "${script}"
@@ -69,12 +78,13 @@ printf '%s\n' "$@" > "${STUB_ARGS}"
 SH
   chmod +x "${BATS_TEST_TMPDIR}/bin/cargo"
 
-  local default_args
+  local default_args clippy_args
   default_args="$(yq -r '.on.workflow_call.inputs."clippy-args".default' "${WORKFLOW}")"
-  run env CLIPPY_ARGS="${default_args}" bash -euo pipefail "${script}"
-  [ "${status}" -eq 0 ]
-  mapfile -t args < "${STUB_ARGS}"
-  [ "${args[*]}" = "clippy --all-targets --all-features -- -D warnings" ]
+  for clippy_args in "${default_args}" $'--all-targets --all-features\n-- -D warnings\n'; do
+    run env CLIPPY_ARGS="${clippy_args}" bash -euo pipefail "${script}"
+    [ "${status}" -eq 0 ]
+    diff -u <(printf '%s\n' clippy --all-targets --all-features -- -D warnings) "${STUB_ARGS}"
+  done
 }
 
 @test "cargo-audit runs from the workspace root for a member with only a root lockfile" {
