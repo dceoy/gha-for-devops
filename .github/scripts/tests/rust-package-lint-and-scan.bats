@@ -37,7 +37,7 @@ setup() {
 @test "Cargo steps run the requested toolchain over a caller's toolchain file" {
   local job='.jobs."rust-package-lint-and-scan"' step
   [ "$(yq -r "${job}.steps[] | select(.id == \"rust-toolchain\") | .with.toolchain" "${WORKFLOW}")" = '${{ inputs.rust-toolchain }}' ]
-  for step in "Cache Cargo dependencies" "Check formatting with rustfmt" "Lint with Clippy" "Run cargo-audit" "Run cargo-deny"; do
+  for step in "Locate Cargo workspace root" "Cache Cargo dependencies" "Check formatting with rustfmt" "Lint with Clippy" "Run cargo-audit" "Run cargo-deny"; do
     [ "$(yq -r "${job}.steps[] | select(.name == \"${step}\") | .env.RUSTUP_TOOLCHAIN" "${WORKFLOW}")" = '${{ steps.rust-toolchain.outputs.name }}' ]
   done
 }
@@ -87,27 +87,33 @@ SH
   done
 }
 
-@test "cargo-audit runs from the workspace root for a member with only a root lockfile" {
-  local script="${BATS_TEST_TMPDIR}/cargo-audit.sh" workspace="${BATS_TEST_TMPDIR}/work space"
-  yq -r '.jobs."rust-package-lint-and-scan".steps[] | select(.name == "Run cargo-audit") | .run' "${WORKFLOW}" > "${script}"
+# shellcheck disable=SC2016
+@test "Cache and cargo-audit use the workspace root for a member with only a root lockfile" {
+  local job='.jobs."rust-package-lint-and-scan"' root_output='${{ steps.cargo-workspace.outputs.root }}'
+  local script="${BATS_TEST_TMPDIR}/locate-workspace.sh" workspace="${BATS_TEST_TMPDIR}/work space"
+  yq -r "${job}.steps[] | select(.id == \"cargo-workspace\") | .run" "${WORKFLOW}" > "${script}"
   mkdir -p "${workspace}/crates/api"
   touch "${workspace}/Cargo.toml" "${workspace}/Cargo.lock" "${workspace}/crates/api/Cargo.toml"
 
   export WORKSPACE_MANIFEST="${workspace}/Cargo.toml"
   cat > "${BATS_TEST_TMPDIR}/bin/cargo" << 'SH'
 #!/usr/bin/env bash
-case "$*" in
-  'locate-project --workspace --message-format plain') printf '%s\n' "${WORKSPACE_MANIFEST}" ;;
-  audit) [[ -f Cargo.lock ]] && pwd ;;
-  *) exit 2 ;;
-esac
+[[ "$*" == 'locate-project --workspace --message-format plain' ]] || exit 2
+printf '%s\n' "${WORKSPACE_MANIFEST}"
 SH
   chmod +x "${BATS_TEST_TMPDIR}/bin/cargo"
 
   cd "${workspace}/crates/api"
-  run bash -euo pipefail "${script}"
+  run env GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" bash -euo pipefail "${script}"
   [ "${status}" -eq 0 ]
-  [ "${output}" = "${workspace}" ]
+  [ "$(cat "${BATS_TEST_TMPDIR}/output")" = "root=${workspace}" ]
+
+  [ "$(yq -r "${job}.steps[] | select(.name == \"Locate Cargo workspace root\") | .\"working-directory\"" "${WORKFLOW}")" = '${{ inputs.package-path }}' ]
+  [ "$(yq -r "${job}.steps[] | select(.name == \"Cache Cargo dependencies\") | .with.workspaces" "${WORKFLOW}")" = "${root_output}" ]
+  [ "$(yq -r "${job}.steps[] | select(.name == \"Run cargo-audit\") | .\"working-directory\"" "${WORKFLOW}")" = "${root_output}" ]
+  [ "$(yq -r "${job}.steps[] | select(.name == \"Run cargo-audit\") | .run" "${WORKFLOW}")" = 'cargo audit' ]
+  # The lookup must run before the cache step that consumes its output.
+  yq -r "${job}.steps[].name" "${WORKFLOW}" | grep -A 1 -Fx 'Locate Cargo workspace root' | grep -Fxq 'Cache Cargo dependencies'
 }
 
 @test "Renovate extracts pinned cargo-audit and cargo-deny versions" {

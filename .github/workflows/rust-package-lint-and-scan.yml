@@ -157,13 +157,22 @@ jobs:
         with:
           toolchain: ${{ inputs.rust-toolchain }}
           components: ${{ inputs.use-rustfmt && inputs.use-clippy && 'rustfmt,clippy' || (inputs.use-rustfmt && 'rustfmt' || (inputs.use-clippy && 'clippy' || '')) }}
+      - name: Locate Cargo workspace root
+        id: cargo-workspace
+        if: inputs.enable-cache || inputs.use-cargo-audit
+        working-directory: ${{ inputs.package-path }}
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.name }}
+        run: |
+          workspace_manifest="$(cargo locate-project --workspace --message-format plain)"
+          echo "root=$(dirname "${workspace_manifest}")" >> "${GITHUB_OUTPUT}"
       - name: Cache Cargo dependencies
         if: inputs.enable-cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
         env:
           RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.name }}
         with:
-          workspaces: ${{ inputs.package-path }}
+          workspaces: ${{ steps.cargo-workspace.outputs.root }}
       - name: Write pinned Rust scanners mise config
         if: inputs.use-cargo-audit || inputs.use-cargo-deny
         env:
@@ -212,12 +221,10 @@ jobs:
           cargo clippy "${args[@]}"
       - name: Run cargo-audit
         if: inputs.use-cargo-audit
-        working-directory: ${{ inputs.package-path }}
+        working-directory: ${{ steps.cargo-workspace.outputs.root }}
         env:
           RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.name }}
         run: |
-          workspace_manifest="$(cargo locate-project --workspace --message-format plain)"
-          cd "$(dirname "${workspace_manifest}")"
           cargo audit
       - name: Run cargo-deny
         if: inputs.use-cargo-deny
