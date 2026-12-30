@@ -51,7 +51,7 @@ on:
       use-trivy:
         required: false
         type: boolean
-        description: Whether to scan dependencies, secrets, and misconfiguration using Trivy
+        description: Whether to scan dependencies and secrets using Trivy
         default: true
       trivy-report-artifact-name:
         required: false
@@ -208,6 +208,8 @@ jobs:
         if: inputs.use-cargo-audit
         working-directory: ${{ inputs.package-path }}
         run: |
+          workspace_manifest="$(cargo locate-project --workspace --message-format plain)"
+          cd "$(dirname "${workspace_manifest}")"
           cargo audit
       - name: Run cargo-deny
         if: inputs.use-cargo-deny

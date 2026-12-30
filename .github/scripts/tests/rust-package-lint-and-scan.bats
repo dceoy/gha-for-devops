@@ -77,6 +77,29 @@ SH
   [ "${args[*]}" = "clippy --all-targets --all-features -- -D warnings" ]
 }
 
+@test "cargo-audit runs from the workspace root for a member with only a root lockfile" {
+  local script="${BATS_TEST_TMPDIR}/cargo-audit.sh" workspace="${BATS_TEST_TMPDIR}/work space"
+  yq -r '.jobs."rust-package-lint-and-scan".steps[] | select(.name == "Run cargo-audit") | .run' "${WORKFLOW}" > "${script}"
+  mkdir -p "${workspace}/crates/api"
+  touch "${workspace}/Cargo.toml" "${workspace}/Cargo.lock" "${workspace}/crates/api/Cargo.toml"
+
+  export WORKSPACE_MANIFEST="${workspace}/Cargo.toml"
+  cat > "${BATS_TEST_TMPDIR}/bin/cargo" << 'SH'
+#!/usr/bin/env bash
+case "$*" in
+  'locate-project --workspace --message-format plain') printf '%s\n' "${WORKSPACE_MANIFEST}" ;;
+  audit) [[ -f Cargo.lock ]] && pwd ;;
+  *) exit 2 ;;
+esac
+SH
+  chmod +x "${BATS_TEST_TMPDIR}/bin/cargo"
+
+  cd "${workspace}/crates/api"
+  run bash -euo pipefail "${script}"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = "${workspace}" ]
+}
+
 @test "Renovate extracts pinned cargo-audit and cargo-deny versions" {
   node --input-type=module - "${REPO_ROOT}" << 'JS'
 import assert from 'node:assert/strict';
