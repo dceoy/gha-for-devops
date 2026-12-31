@@ -44,7 +44,7 @@ jobs:
           platforms = { linux-x64 = { asset_pattern = "tomll_*_linux_amd64.tar.xz" }, linux-arm64 = { asset_pattern = "tomll_*_linux_arm64.tar.xz" } }
           EOF
       - name: Set up tomll with mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01  # v5.6.2
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28  # v5.7.0
         env:
           MISE_CEILING_PATHS: ${{ runner.temp }}
           MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}
