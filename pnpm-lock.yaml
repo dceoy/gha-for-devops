@@ -612,8 +612,8 @@ packages:
     resolution: {integrity: sha512-c8B/VNLmxRcmqqenRA9t+9IyOjf9+V6lTxPaUJLqOCONdQkWZ0ETYgX0qbtJqPsgCNusT9MZ5Jeidw8Eb9tn2g==}
     engines: {node: '>=20'}
 
-  ignore@7.0.18:
-    resolution: {integrity: sha512-bI/oTzsM5+A0ZoAToYlhqkGAsbmxf8P2umUxhZXW12h2OzBYmy5BqRITFzd7FIzbS7fK15X4t6JmyzXgzdel+g==}
+  ignore@7.0.19:
+    resolution: {integrity: sha512-dCpERGuqnM2t8mqY1DeOi3McgAs3IgQvh/VR26Zlh6MAxw8xjhTt3P07W4jSxHltgraoTQ7cGosQpGmvB6by3A==}
     engines: {node: '>= 4'}
 
   ini@7.0.0:
@@ -1360,13 +1360,13 @@ snapshots:
     dependencies:
       '@sindresorhus/merge-streams': 4.0.0
       fast-glob: 3.3.3
-      ignore: 7.0.18
+      ignore: 7.0.19
       is-path-inside: 4.0.0
       micromatch: 4.0.8
       slash: 5.1.0
       unicorn-magic: 0.4.1
 
-  ignore@7.0.18: {}
+  ignore@7.0.19: {}
 
   ini@7.0.0: {}
 
@@ -1451,7 +1451,7 @@ snapshots:
     dependencies:
       commander: 15.1.0
       deep-extend: 0.6.0
-      ignore: 7.0.18
+      ignore: 7.0.19
       js-yaml: 5.6.2
       jsonc-parser: 3.3.1
       jsonpointer: 5.0.1
